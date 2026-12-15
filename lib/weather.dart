@@ -338,8 +338,8 @@ class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProvider
                       ),
                     ]),
                   ),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
+                  if (raining || soon) const SizedBox(width: 8),
+                  if (raining || soon) ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .42),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
