@@ -103,6 +103,7 @@ class _RootState extends State<Root> {
       if (sb.auth.currentSession != null) await loadAll();
     } catch (_) {}
     if (mounted) setState(() => loading = false);
+    initLocation();
   }
 
   @override
@@ -215,6 +216,29 @@ class _HomeShellState extends State<HomeShell> {
     busyTick = true;
     try {
       await loadAll(light: n % 5 != 0);
+      if (n % 2 == 0) {
+        final before = {for (final c in convs) c.key: c.at};
+        await loadConvs();
+        if (mounted && before.isNotEmpty) {
+          for (final c in convs) {
+            final old = before[c.key];
+            if (c.unread && (old == null || c.at.isAfter(old))) {
+              final from = c.runId != null ? '${people[c.lastSender]?.prenom ?? 'Quelqu\u2019un'} (${c.title})' : c.title;
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                behavior: SnackBarBehavior.floating,
+                backgroundColor: kAsphalt,
+                duration: const Duration(seconds: 4),
+                content: Row(children: [
+                  if (c.person != null) Padding(padding: const EdgeInsets.only(right: 10), child: Avatar(c.person!, size: 32)),
+                  Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(from, style: const TextStyle(color: kYellow, fontWeight: FontWeight.w800)), Text(c.last, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white))])),
+                ]),
+                action: SnackBarAction(label: 'Voir', textColor: kYellow, onPressed: () => setState(() => tab = 3)),
+              ));
+              break;
+            }
+          }
+        }
+      }
       n++;
     } catch (_) {}
     busyTick = false;
@@ -270,7 +294,7 @@ class _HomeShellState extends State<HomeShell> {
           const NavigationDestination(icon: Icon(Icons.directions_run), label: 'Courses'),
           const NavigationDestination(icon: Icon(Icons.check_circle_outline), label: 'Mes courses'),
           if (admin) const NavigationDestination(icon: Icon(Icons.add_circle_outline), label: 'Programmer'),
-          const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Messages'),
+          NavigationDestination(icon: Badge(isLabelVisible: unreadCount > 0, label: Text('$unreadCount'), child: const Icon(Icons.chat_bubble_outline)), label: 'Messages'),
           const NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profil'),
         ],
           ),
@@ -1251,24 +1275,39 @@ class RunChatScreen extends StatefulWidget {
 
 class _RunChatScreenState extends State<RunChatScreen> {
   final ctrl = TextEditingController();
+  final scroll = ScrollController();
   Timer? poll;
-  List<Map<String, dynamic>> msgs = [];
+  List<Bubble> msgs = [];
   String? error;
+  String get key => 'run:${widget.run.id}';
 
   @override
   void initState() {
     super.initState();
+    openChat = key;
     load();
     poll = Timer.periodic(const Duration(seconds: 3), (_) => load());
+  }
+
+  void toBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
   }
 
   Future<void> load() async {
     try {
       final rows = await sb.from('run_messages').select().eq('run_id', widget.run.id).order('created_at');
+      final list = <Bubble>[
+        for (final m in rows) Bubble(text: '${m['body']}', mine: m['user_id'] == me?.id, at: DateTime.parse('${m['created_at']}').toLocal(), sender: people[m['user_id']]),
+      ];
+      final grew = list.length != msgs.length;
       if (mounted) setState(() {
-        msgs = List<Map<String, dynamic>>.from(rows);
+        msgs = list;
         error = null;
       });
+      if (grew) toBottom();
+      markRead(key);
     } catch (e) {
       if (mounted) setState(() => error = 'Discussion indisponible pour le moment.');
     }
@@ -1278,9 +1317,10 @@ class _RunChatScreenState extends State<RunChatScreen> {
     t = t.trim();
     if (t.isEmpty) return;
     ctrl.clear();
+    setState(() => msgs = [...msgs, Bubble(text: t, mine: true, at: DateTime.now(), sender: me)]);
+    toBottom();
     try {
       await sb.from('run_messages').insert({'run_id': widget.run.id, 'body': t});
-      await load();
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message non envoyé.')));
     }
@@ -1288,8 +1328,10 @@ class _RunChatScreenState extends State<RunChatScreen> {
 
   @override
   void dispose() {
+    if (openChat == key) openChat = null;
     poll?.cancel();
     ctrl.dispose();
+    scroll.dispose();
     super.dispose();
   }
 
@@ -1297,55 +1339,29 @@ class _RunChatScreenState extends State<RunChatScreen> {
   Widget build(BuildContext context) {
     const quick = ['J\u2019arrive dans 5 min', 'Je suis en retard', 'Je suis au point de départ', 'Je ne pourrai pas venir'];
     return Scaffold(
-      appBar: AppBar(title: Text('Discussion · ${widget.run.long}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17))),
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Row(children: [
+          Container(width: 38, height: 38, decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [kYellow, Color(0xFFF59E0B)])), child: const Icon(Icons.directions_run, color: kAsphalt, size: 22)),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.run.long, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)), Text('${widget.run.count} inscrits', style: const TextStyle(fontSize: 12, color: kMuted))])),
+        ]),
+      ),
       body: Column(children: [
         Expanded(
           child: error != null
               ? Center(child: Text(error!, style: const TextStyle(color: kMuted)))
               : msgs.isEmpty
-                  ? const Center(child: Text('Aucun message. Préviens les autres si tu es en retard !', textAlign: TextAlign.center, style: TextStyle(color: kMuted)))
-                  : ListView(padding: const EdgeInsets.all(16), children: [
-                      for (final m in msgs)
-                        Builder(builder: (_) {
-                          final mine = m['user_id'] == me?.id;
-                          final p = people[m['user_id']];
-                          final t = DateTime.tryParse('${m['created_at']}')?.toLocal();
-                          return Align(
-                            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                            child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                              if (!mine && p != null) Padding(padding: const EdgeInsets.only(right: 6), child: Avatar(p, size: 28)),
-                              Container(
-                                margin: const EdgeInsets.symmetric(vertical: 3),
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                                constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .7),
-                                decoration: BoxDecoration(color: mine ? kYellow : cardColor(context), borderRadius: BorderRadius.circular(18)),
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  if (!mine) Text(p?.prenom ?? 'Coureur', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kOrange)),
-                                  Text('${m['body']}', style: TextStyle(color: mine ? kAsphalt : null)),
-                                  if (t != null) Text('${t.hour.toString().padLeft(2, '0')}h${t.minute.toString().padLeft(2, '0')}', style: TextStyle(fontSize: 10, color: mine ? const Color(0x992A2D32) : kMuted)),
-                                ]),
-                              ),
-                            ]),
-                          );
-                        }),
-                    ]),
+                  ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Aucun message. Préviens les autres si tu es en retard !', textAlign: TextAlign.center, style: TextStyle(color: kMuted))))
+                  : BubbleList(items: msgs, controller: scroll, showNames: true),
         ),
         SizedBox(
-          height: 44,
-          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+          height: 42,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10), children: [
             for (final q in quick) Padding(padding: const EdgeInsets.only(right: 6), child: ActionChip(label: Text(q), onPressed: () => send(q))),
           ]),
         ),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-            child: Row(children: [
-              Expanded(child: TextField(controller: ctrl, onSubmitted: send, decoration: InputDecoration(hintText: 'Message aux inscrits…', border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)))),
-              const SizedBox(width: 8),
-              IconButton.filled(style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt), onPressed: () => send(ctrl.text), icon: const Icon(Icons.send)),
-            ]),
-          ),
-        ),
+        Composer(ctrl: ctrl, onSend: send, hint: 'Message aux inscrits…'),
       ]),
     );
   }

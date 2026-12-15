@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter/scheduler.dart';
 
 enum Sky { clear, partly, cloudy, fog, rain, snow, storm }
@@ -105,11 +106,46 @@ RainInfo rainInfo(WeatherNow w, DateTime now) {
   return RainInfo('Pas de pluie dans les $hoursAhead prochaines heures', false, false);
 }
 
-// Porcelette (Moselle), position approximative
+// Position utilisée pour la météo : celle du téléphone si autorisée, sinon Porcelette
+double wLat = 49.22;
+double wLon = 6.68;
+String wPlace = 'Porcelette';
+final ValueNotifier<int> locTick = ValueNotifier(0);
+bool _locAsked = false;
+
+Future<void> initLocation() async {
+  if (_locAsked) return;
+  _locAsked = true;
+  try {
+    if (!await Geolocator.isLocationServiceEnabled()) return;
+    var perm = await Geolocator.checkPermission();
+    if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+    if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return;
+    Position? p = await Geolocator.getLastKnownPosition();
+    p ??= await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 10)));
+    wLat = double.parse(p.latitude.toStringAsFixed(3));
+    wLon = double.parse(p.longitude.toStringAsFixed(3));
+    wPlace = 'Ma position';
+    locTick.value++;
+    try {
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+      final req = await client.getUrl(Uri.parse('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=$wLat&longitude=$wLon&localityLanguage=fr'));
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      final j = jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
+      client.close();
+      final name = (j['city'] as String?)?.trim().isNotEmpty == true ? j['city'] as String : (j['locality'] as String? ?? '');
+      if (name.isNotEmpty) {
+        wPlace = name;
+        locTick.value++;
+      }
+    } catch (_) {}
+  } catch (_) {}
+}
+
 Future<WeatherNow?> fetchWeather() async {
   try {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-    final req = await client.getUrl(Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=49.22&longitude=6.68'
+    final req = await client.getUrl(Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=$wLat&longitude=$wLon'
         '&current=temperature_2m,weather_code,wind_speed_10m,is_day,precipitation'
         '&minutely_15=precipitation&forecast_minutely_15=16&timezone=auto'));
     final res = await req.close().timeout(const Duration(seconds: 10));
@@ -193,6 +229,7 @@ class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProvider
       par.value = Offset(par.value.dx + (tx - par.value.dx) * .08, par.value.dy + (ty - par.value.dy) * .08);
     })..start();
     load();
+    locTick.addListener(load);
     refresh = Timer.periodic(const Duration(minutes: 5), (_) => load());
     clock = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
@@ -210,6 +247,7 @@ class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProvider
 
   @override
   void dispose() {
+    locTick.removeListener(load);
     ticker.dispose();
     refresh?.cancel();
     clock?.cancel();
@@ -280,7 +318,7 @@ class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProvider
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                       Text(skyLabel(w.sky, w.day), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white, shadows: shadow)),
                       Text(
-                        (w.wind == null ? 'Porcelette' : 'Porcelette · vent ${w.wind!.round()} km/h'),
+                        (w.wind == null ? wPlace : '$wPlace · vent ${w.wind!.round()} km/h'),
                         style: const TextStyle(fontSize: 12, color: Colors.white, shadows: shadow),
                       ),
                     ]),
@@ -788,6 +826,7 @@ class _AppBackdropState extends State<AppBackdrop> {
   void initState() {
     super.initState();
     load();
+    locTick.addListener(load);
     refresh = Timer.periodic(const Duration(minutes: 10), (_) => load());
     anim = Timer.periodic(const Duration(milliseconds: 250), (_) {
       t += .25;
@@ -802,6 +841,7 @@ class _AppBackdropState extends State<AppBackdrop> {
 
   @override
   void dispose() {
+    locTick.removeListener(load);
     anim?.cancel();
     refresh?.cancel();
     time.dispose();
@@ -853,7 +893,7 @@ Future<List<HourW>?> fetchSlotWeather(DateTime date, String slot) async {
   try {
     final d = '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-    final req = await client.getUrl(Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=49.22&longitude=6.68'
+    final req = await client.getUrl(Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=$wLat&longitude=$wLon'
         '&hourly=temperature_2m,weather_code,precipitation_probability&timezone=auto&start_date=$d&end_date=$d'));
     final res = await req.close().timeout(const Duration(seconds: 10));
     final body = await res.transform(utf8.decoder).join();
@@ -917,7 +957,7 @@ class DayW {
 Future<List<DayW>?> fetchWeek() async {
   try {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-    final req = await client.getUrl(Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=49.22&longitude=6.68'
+    final req = await client.getUrl(Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=$wLat&longitude=$wLon'
         '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&timezone=auto&forecast_days=10'));
     final res = await req.close().timeout(const Duration(seconds: 10));
     final body = await res.transform(utf8.decoder).join();
@@ -968,7 +1008,7 @@ class _WeekWeatherPageState extends State<WeekWeatherPage> {
       if (hi - lo < 1) hi = lo + 1;
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Météo à Porcelette', style: TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: Text('Météo à $wPlace', style: const TextStyle(fontWeight: FontWeight.w700))),
       body: loading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFFF5C518)))
           : d == null
@@ -1012,7 +1052,7 @@ class _WeekWeatherPageState extends State<WeekWeatherPage> {
                       ]),
                     ),
                   const SizedBox(height: 6),
-                  const Text('Prévisions Open-Meteo pour Porcelette. Le pourcentage bleu = risque de pluie.', style: TextStyle(fontSize: 12, color: Color(0xFF8E9197))),
+                  Text('Prévisions Open-Meteo pour $wPlace. Le pourcentage bleu = risque de pluie.', style: TextStyle(fontSize: 12, color: Color(0xFF8E9197))),
                 ]),
     );
   }

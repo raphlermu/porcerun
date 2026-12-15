@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'gpx.dart';
 import 'main.dart';
@@ -137,4 +139,87 @@ Future<Stats?> myStats() async {
   }
   final rp = recent.isEmpty ? 0.0 : recent.reduce((a, b) => a + b) / recent.length;
   return Stats(rows.length, tk, ts, longest, best, rp, wk);
+}
+
+
+// ---------------------------------------------------------------------------
+// Boîte de réception façon Messenger
+// ---------------------------------------------------------------------------
+
+class Conv {
+  Conv({required this.key, this.person, this.runId, required this.title, required this.last, required this.at, required this.lastFromMe, this.lastSender});
+  final String key;
+  final Profile? person;
+  final String? runId;
+  final String title;
+  final String last;
+  final DateTime at;
+  final bool lastFromMe;
+  final String? lastSender;
+  bool unread = false;
+}
+
+List<Conv> convs = [];
+int unreadCount = 0;
+String? openChat;
+Map<String, int> _lastRead = {};
+bool _readLoaded = false;
+
+Future<void> _loadRead() async {
+  if (_readLoaded) return;
+  try {
+    final p = await SharedPreferences.getInstance();
+    final raw = p.getString('lastRead');
+    if (raw != null) _lastRead = Map<String, int>.from((jsonDecode(raw) as Map).map((k, v) => MapEntry('$k', (v as num).toInt())));
+  } catch (_) {}
+  _readLoaded = true;
+}
+
+Future<void> markRead(String key) async {
+  _lastRead[key] = DateTime.now().millisecondsSinceEpoch;
+  for (final c in convs) {
+    if (c.key == key) c.unread = false;
+  }
+  unreadCount = convs.where((c) => c.unread).length;
+  try {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('lastRead', jsonEncode(_lastRead));
+  } catch (_) {}
+}
+
+Future<void> loadConvs() async {
+  final uid = sb.auth.currentUser?.id;
+  if (uid == null) return;
+  await _loadRead();
+  final out = <String, Conv>{};
+  try {
+    final dm = await sb.from('messages').select('from_id,to_id,body,created_at').order('created_at', ascending: false).limit(400);
+    for (final m in dm) {
+      final other = (m['from_id'] == uid ? m['to_id'] : m['from_id']) as String;
+      final key = 'dm:$other';
+      if (out.containsKey(key)) continue;
+      final p = people[other];
+      out[key] = Conv(key: key, person: p, title: p?.full ?? 'Coureur', last: '${m['body']}', at: DateTime.parse('${m['created_at']}').toLocal(), lastFromMe: m['from_id'] == uid, lastSender: m['from_id'] as String?);
+    }
+  } catch (_) {}
+  try {
+    final rm = await sb.from('run_messages').select('run_id,user_id,body,created_at').order('created_at', ascending: false).limit(400);
+    for (final m in rm) {
+      final rid = m['run_id'] as String;
+      final key = 'run:$rid';
+      if (out.containsKey(key)) continue;
+      Run? r;
+      for (final x in runs) {
+        if (x.id == rid) r = x;
+      }
+      out[key] = Conv(key: key, runId: rid, title: r == null ? 'Course' : 'Course du ${r.long.toLowerCase()}', last: '${m['body']}', at: DateTime.parse('${m['created_at']}').toLocal(), lastFromMe: m['user_id'] == uid, lastSender: m['user_id'] as String?);
+    }
+  } catch (_) {}
+  final list = out.values.toList()..sort((a, b) => b.at.compareTo(a.at));
+  for (final c in list) {
+    final lr = _lastRead[c.key] ?? 0;
+    c.unread = !c.lastFromMe && c.at.millisecondsSinceEpoch > lr && c.key != openChat;
+  }
+  convs = list;
+  unreadCount = list.where((c) => c.unread).length;
 }

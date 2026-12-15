@@ -43,11 +43,6 @@ Profile? me;
 // Les autres coureurs
 final List<Profile> crew = [];
 
-class ChatMsg {
-  ChatMsg(this.text, this.mine);
-  final String text;
-  final bool mine;
-}
 
 class Avatar extends StatelessWidget {
   const Avatar(this.p, {super.key, this.size = 44});
@@ -211,6 +206,15 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 }
 
+String shortTime(DateTime t) {
+  final now = DateTime.now();
+  final d = DateTime(now.year, now.month, now.day).difference(DateTime(t.year, t.month, t.day)).inDays;
+  if (d == 0) return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  if (d == 1) return 'Hier';
+  if (d < 7) return const ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'][t.weekday - 1];
+  return '${t.day}/${t.month}';
+}
+
 class MessagesPage extends StatefulWidget {
   const MessagesPage({super.key, required this.onReset});
   final VoidCallback onReset;
@@ -220,37 +224,272 @@ class MessagesPage extends StatefulWidget {
 
 class _MessagesPageState extends State<MessagesPage> {
   String q = '';
+  Timer? poll;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+    poll = Timer.periodic(const Duration(seconds: 4), (_) => refresh());
+  }
+
+  Future<void> refresh() async {
+    await loadConvs();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> openConv(Conv c) async {
+    await markRead(c.key);
+    if (!mounted) return;
+    if (c.person != null) {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: c.person!)));
+    } else if (c.runId != null) {
+      Run? r;
+      for (final x in runs) {
+        if (x.id == c.runId) r = x;
+      }
+      if (r != null) await Navigator.push(context, MaterialPageRoute(builder: (_) => RunChatScreen(run: r!)));
+    }
+    refresh();
+  }
+
+  void newMessage() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (c) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: .75,
+        builder: (_, sc) => _PeoplePicker(controller: sc, onPick: (p) {
+          Navigator.pop(c);
+          Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh());
+        }),
+      ),
+    );
+  }
+
+  Widget convTile(Conv c) {
+    final bold = c.unread;
+    Widget avatar;
+    if (c.person != null) {
+      avatar = Avatar(c.person!, size: 54);
+    } else {
+      avatar = Container(
+        width: 54,
+        height: 54,
+        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [kYellow, Color(0xFFF59E0B)])),
+        child: const Icon(Icons.directions_run, color: kAsphalt, size: 28),
+      );
+    }
+    String who = '';
+    if (c.lastFromMe) {
+      who = 'Toi : ';
+    } else if (c.runId != null && c.lastSender != null) {
+      who = '${people[c.lastSender]?.prenom ?? 'Quelqu\u2019un'} : ';
+    }
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => openConv(c),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        child: Row(children: [
+          avatar,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: bold ? FontWeight.w800 : FontWeight.w600)),
+              const SizedBox(height: 2),
+              Row(children: [
+                Flexible(child: Text('$who${c.last}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: bold ? null : kMuted, fontWeight: bold ? FontWeight.w700 : FontWeight.w400))),
+                Text(' · ${shortTime(c.at)}', style: const TextStyle(color: kMuted, fontSize: 13)),
+              ]),
+            ]),
+          ),
+          if (bold) Container(width: 12, height: 12, margin: const EdgeInsets.only(left: 8), decoration: const BoxDecoration(color: kOrange, shape: BoxShape.circle)),
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
+    final list = convs.where((c) => q.isEmpty || c.title.toLowerCase().contains(q)).toList();
+    final others = crew.where((c) => q.isNotEmpty && c.full.toLowerCase().contains(q) && !convs.any((v) => v.person?.id == c.id)).toList();
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 20), children: [
+      Row(children: [
+        const Expanded(child: Text('Discussions', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
+        IconButton.filled(
+          style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt),
+          onPressed: newMessage,
+          icon: const Icon(Icons.edit_square),
+          tooltip: 'Nouveau message',
+        ),
+      ]),
       const SizedBox(height: 12),
-      const Text('Messages', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
-      const Text('Écris en privé aux autres coureurs', style: TextStyle(color: kMuted)),
-      const SizedBox(height: 14),
-      const SizedBox(height: 14),
       TextField(
         onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
-        decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Rechercher un coureur', border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
+        decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Rechercher', contentPadding: const EdgeInsets.symmetric(vertical: 10), border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)),
       ),
-      const SizedBox(height: 10),
-      if (crew.isEmpty) const Padding(padding: EdgeInsets.only(top: 30), child: Center(child: Text('Aucun autre coureur inscrit pour le moment.', style: TextStyle(color: kMuted)))),
-      for (final c in crew.where((c) => q.isEmpty || c.full.toLowerCase().contains(q)))
+      const SizedBox(height: 14),
+      if (crew.isNotEmpty && q.isEmpty)
+        SizedBox(
+          height: 86,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final c in crew)
+              GestureDetector(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: c))).then((_) => refresh()),
+                child: Container(
+                  width: 70,
+                  margin: const EdgeInsets.only(right: 6),
+                  child: Column(children: [
+                    Avatar(c, size: 56),
+                    const SizedBox(height: 4),
+                    Text(c.prenom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      const SizedBox(height: 6),
+      if (list.isEmpty && others.isEmpty)
         Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Glass(
-          padding: EdgeInsets.zero,
-          child: ListTile(
-            leading: Avatar(c),
-            title: Text(c.full, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(c.niveau),
-            trailing: const Icon(Icons.chat_bubble_outline),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: c))),
-          ),
+          padding: const EdgeInsets.only(top: 40),
+          child: Column(children: [
+            const Icon(Icons.forum_outlined, size: 48, color: kMuted),
+            const SizedBox(height: 10),
+            const Text('Aucune discussion pour le moment', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            const Text('Touche un coureur ci-dessus ou le crayon pour écrire.', textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+          ]),
         ),
-        ),
+      for (final c in list) convTile(c),
+      for (final p in others)
+        ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 4), leading: Avatar(p, size: 54), title: Text(p.full, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: const Text('Nouvelle discussion'), tileColor: Colors.transparent, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh())),
     ]);
+  }
+}
+
+class _PeoplePicker extends StatefulWidget {
+  const _PeoplePicker({required this.controller, required this.onPick});
+  final ScrollController controller;
+  final void Function(Profile) onPick;
+  @override
+  State<_PeoplePicker> createState() => _PeoplePickerState();
+}
+
+class _PeoplePickerState extends State<_PeoplePicker> {
+  String q = '';
+  @override
+  Widget build(BuildContext context) {
+    final list = crew.where((c) => q.isEmpty || c.full.toLowerCase().contains(q)).toList();
+    return ListView(controller: widget.controller, padding: const EdgeInsets.all(16), children: [
+      Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: kMuted, borderRadius: BorderRadius.circular(3)))),
+      const SizedBox(height: 12),
+      const Text('Nouveau message', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 10),
+      TextField(
+        autofocus: true,
+        onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
+        decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'À : nom du coureur', border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)),
+      ),
+      const SizedBox(height: 8),
+      if (list.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Center(child: Text('Aucun coureur trouvé', style: TextStyle(color: kMuted)))),
+      for (final p in list)
+        ListTile(tileColor: Colors.transparent, leading: Avatar(p, size: 46), title: Text(p.full, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: Text(p.niveau), onTap: () => widget.onPick(p)),
+    ]);
+  }
+}
+
+// Bulles façon Messenger : moi à droite (jaune), les autres à gauche avec leur photo
+class Bubble {
+  const Bubble({required this.text, required this.mine, required this.at, this.sender});
+  final String text;
+  final bool mine;
+  final DateTime at;
+  final Profile? sender;
+}
+
+class BubbleList extends StatelessWidget {
+  const BubbleList({super.key, required this.items, required this.controller, this.showNames = false});
+  final List<Bubble> items;
+  final ScrollController controller;
+  final bool showNames;
+
+  @override
+  Widget build(BuildContext context) {
+    final maxW = MediaQuery.of(context).size.width * .72;
+    final children = <Widget>[];
+    for (var i = 0; i < items.length; i++) {
+      final m = items[i];
+      final prev = i > 0 ? items[i - 1] : null;
+      final next = i < items.length - 1 ? items[i + 1] : null;
+      bool same(Bubble? a) => a != null && a.mine == m.mine && a.sender?.id == m.sender?.id && m.at.difference(a.at).inMinutes.abs() < 10;
+      final first = !same(prev);
+      final last = !(next != null && next.mine == m.mine && next.sender?.id == m.sender?.id && next.at.difference(m.at).inMinutes.abs() < 10);
+      if (prev == null || m.at.difference(prev.at).inMinutes > 30) {
+        children.add(Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Center(child: Text('${shortTime(m.at) == '${m.at.hour.toString().padLeft(2, '0')}:${m.at.minute.toString().padLeft(2, '0')}' ? 'Aujourd\u2019hui' : shortTime(m.at)} · ${m.at.hour.toString().padLeft(2, '0')}:${m.at.minute.toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 12, color: kMuted))),
+        ));
+      }
+      const r = Radius.circular(20);
+      const s = Radius.circular(5);
+      final radius = m.mine
+          ? BorderRadius.only(topLeft: r, bottomLeft: r, topRight: first ? r : s, bottomRight: last ? r : s)
+          : BorderRadius.only(topRight: r, bottomRight: r, topLeft: first ? r : s, bottomLeft: last ? r : s);
+      children.add(Padding(
+        padding: EdgeInsets.only(top: first ? 6 : 1.5),
+        child: Row(mainAxisAlignment: m.mine ? MainAxisAlignment.end : MainAxisAlignment.start, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          if (!m.mine) SizedBox(width: 34, child: last && m.sender != null ? Avatar(m.sender!, size: 28) : null),
+          Column(crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
+            if (!m.mine && showNames && first && m.sender != null) Padding(padding: const EdgeInsets.only(left: 12, bottom: 2), child: Text(m.sender!.prenom, style: const TextStyle(fontSize: 12, color: kMuted))),
+            Container(
+              constraints: BoxConstraints(maxWidth: maxW),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(color: m.mine ? kYellow : cardColor(context), borderRadius: radius),
+              child: Text(m.text, style: TextStyle(fontSize: 15.5, color: m.mine ? kAsphalt : null)),
+            ),
+          ]),
+        ]),
+      ));
+    }
+    return ListView(controller: controller, reverse: false, padding: const EdgeInsets.fromLTRB(12, 8, 12, 12), children: children);
+  }
+}
+
+class Composer extends StatelessWidget {
+  const Composer({super.key, required this.ctrl, required this.onSend, this.hint = 'Message…'});
+  final TextEditingController ctrl;
+  final void Function(String) onSend;
+  final String hint;
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(
+            child: TextField(
+              controller: ctrl,
+              minLines: 1,
+              maxLines: 5,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(hintText: hint, contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton.filled(style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt), onPressed: () => onSend(ctrl.text), icon: const Icon(Icons.send_rounded)),
+        ]),
+      ),
+    );
   }
 }
 
@@ -263,14 +502,23 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final ctrl = TextEditingController();
+  final scroll = ScrollController();
   Timer? poll;
-  List<ChatMsg> msgs = [];
+  List<Bubble> msgs = [];
+  String get key => 'dm:${widget.who.id}';
 
   @override
   void initState() {
     super.initState();
+    openChat = key;
     load();
     poll = Timer.periodic(const Duration(seconds: 3), (_) => load());
+  }
+
+  void toBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
   }
 
   Future<void> load() async {
@@ -279,19 +527,22 @@ class _ChatScreenState extends State<ChatScreen> {
     final other = widget.who.id;
     try {
       final rows = await sb.from('messages').select().or('and(from_id.eq.$mine,to_id.eq.$other),and(from_id.eq.$other,to_id.eq.$mine)').order('created_at');
-      final list = <ChatMsg>[];
-      for (final r in rows) {
-        list.add(ChatMsg(r['body'] as String, r['from_id'] == mine));
-      }
+      final list = <Bubble>[
+        for (final r in rows) Bubble(text: '${r['body']}', mine: r['from_id'] == mine, at: DateTime.parse('${r['created_at']}').toLocal(), sender: r['from_id'] == mine ? me : widget.who),
+      ];
+      final grew = list.length != msgs.length;
       if (mounted) setState(() => msgs = list);
+      if (grew) toBottom();
+      markRead(key);
     } catch (_) {}
   }
 
-  Future<void> send() async {
-    final t = ctrl.text.trim();
+  Future<void> send(String t) async {
+    t = t.trim();
     if (t.isEmpty) return;
     ctrl.clear();
-    setState(() => msgs = [...msgs, ChatMsg(t, true)]);
+    setState(() => msgs = [...msgs, Bubble(text: t, mine: true, at: DateTime.now(), sender: me)]);
+    toBottom();
     try {
       await sb.from('messages').insert({'to_id': widget.who.id, 'body': t});
     } catch (_) {
@@ -301,43 +552,34 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    if (openChat == key) openChat = null;
     poll?.cancel();
     ctrl.dispose();
+    scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(p: widget.who))), child: Row(children: [Avatar(widget.who, size: 34), const SizedBox(width: 10), Text(widget.who.prenom, style: const TextStyle(fontWeight: FontWeight.w700))]))),
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: GestureDetector(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(p: widget.who))),
+          child: Row(children: [
+            Avatar(widget.who, size: 38),
+            const SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.who.full, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)), Text(widget.who.niveau, style: const TextStyle(fontSize: 12, color: kMuted))])),
+          ]),
+        ),
+      ),
       body: Column(children: [
         Expanded(
           child: msgs.isEmpty
-              ? const Center(child: Text('Dis bonjour 👋', style: TextStyle(color: kMuted)))
-              : ListView(padding: const EdgeInsets.all(16), children: [
-                  for (final m in msgs)
-                    Align(
-                      alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 3),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .75),
-                        decoration: BoxDecoration(color: m.mine ? kYellow : cardColor(context), borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 3))]),
-                        child: Text(m.text, style: TextStyle(color: m.mine ? kAsphalt : null)),
-                      ),
-                    ),
-                ]),
+              ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Avatar(widget.who, size: 80), const SizedBox(height: 10), Text(widget.who.full, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)), const SizedBox(height: 4), const Text('Dis bonjour 👋', style: TextStyle(color: kMuted))]))
+              : BubbleList(items: msgs, controller: scroll),
         ),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-            child: Row(children: [
-              Expanded(child: TextField(controller: ctrl, onSubmitted: (_) => send(), decoration: InputDecoration(hintText: 'Message privé…', border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)))),
-              const SizedBox(width: 8),
-              IconButton.filled(style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt), onPressed: send, icon: const Icon(Icons.send)),
-            ]),
-          ),
-        ),
+        Composer(ctrl: ctrl, onSend: send),
       ]),
     );
   }
