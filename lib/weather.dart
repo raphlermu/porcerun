@@ -182,7 +182,8 @@ Future<WeatherNow?> fetchWeather() async {
 // ---------------------------------------------------------------------------
 
 class WeatherHeader extends StatefulWidget {
-  const WeatherHeader({super.key});
+  const WeatherHeader({super.key, this.hint = true});
+  final bool hint;
   @override
   State<WeatherHeader> createState() => _WeatherHeaderState();
 }
@@ -310,6 +311,20 @@ class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProvider
                 const SizedBox(height: 10),
                 const Text("Porce'run", style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white, shadows: shadow)),
                 const Text('Les courses à pied du village', style: TextStyle(fontSize: 13, color: Colors.white, shadows: shadow)),
+                if (widget.hint)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(color: const Color(0x40000000), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0x55FFFFFF))),
+                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.calendar_view_week, size: 14, color: Colors.white),
+                        SizedBox(width: 5),
+                        Text('Météo de la semaine', style: TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w700)),
+                        Icon(Icons.chevron_right, size: 16, color: Colors.white),
+                      ]),
+                    ),
+                  ),
                 const Spacer(),
                 Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text(w.temp == null ? '--°' : '${w.temp!.round()}°', style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w800, color: Colors.white, height: 1, shadows: shadow)),
@@ -1014,7 +1029,7 @@ class _WeekWeatherPageState extends State<WeekWeatherPage> {
           : d == null
               ? const Center(child: Text('Météo indisponible pour le moment.'))
               : ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), children: [
-                  const WeatherHeader(),
+                  const WeatherHeader(hint: false),
                   const SizedBox(height: 16),
                   for (var i = 0; i < d.length; i++)
                     Container(
