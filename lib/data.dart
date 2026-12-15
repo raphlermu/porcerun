@@ -60,7 +60,12 @@ Future<void> loadAll({bool light = false}) async {
   }
   me = people[uid];
   final regs = regsCache;
-  final rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at').order('run_date');
+  List<Map<String, dynamic>> rr;
+  try {
+    rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at,lieu').order('run_date');
+  } catch (_) {
+    rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at').order('run_date');
+  }
   final limit = DateTime.now().subtract(const Duration(days: 1));
   final list = <Run>[];
   for (final r in rr) {

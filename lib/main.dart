@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:ui' as ui;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/cupertino.dart' show CupertinoDatePicker, CupertinoDatePickerMode;
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'weather.dart';
 import 'social.dart';
 import 'data.dart';
+import 'update.dart';
 import 'gpx.dart';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
@@ -30,9 +33,21 @@ class PorceRunApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: "Porce'run",
+      locale: const Locale('fr', 'FR'),
+      supportedLocales: const [Locale('fr', 'FR')],
+      localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        filledButtonTheme: FilledButtonThemeData(
+          style: ButtonStyle(
+            elevation: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.pressed) ? 1 : 8),
+            shadowColor: const WidgetStatePropertyAll(Color(0x80C99A00)),
+            overlayColor: const WidgetStatePropertyAll(Color(0x33FFFFFF)),
+            animationDuration: const Duration(milliseconds: 160),
+          ),
+        ),
+        chipTheme: const ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: Color(0x33000000)),
         scaffoldBackgroundColor: Colors.transparent,
         colorScheme: ColorScheme.fromSeed(seedColor: kYellow, primary: kYellow, onPrimary: const Color(0xFF1B1B1B), surface: kCream),
         appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: kAsphalt, elevation: 0, scrolledUnderElevation: 0),
@@ -78,8 +93,9 @@ const kMonthsLong = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'jui
 const kDaysLong = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
 class Run {
-  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt});
+  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt, this.lieu});
   final String id, organizer, slot, level;
+  final String? lieu;
   final DateTime date;
   final double km;
   final Set<String> ids;
@@ -98,10 +114,11 @@ class Run {
       date: DateTime.parse(r['run_date'] as String),
       slot: (r['slot'] ?? '') as String,
       km: ((r['km'] ?? 10) as num).toDouble(),
-      level: (r['level'] ?? 'Régulier') as String,
+      level: (r['level'] ?? 'Tous niveaux') as String,
       ids: ids,
       joined: ids.contains(uid),
       startAt: st == null ? null : DateTime.parse(st as String).toLocal(),
+      lieu: r['lieu'] as String?,
     );
   }
 }
@@ -153,6 +170,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => checkUpdate(context));
     tick();
     watch = Timer.periodic(const Duration(seconds: 2), (_) => tick());
   }
@@ -289,7 +307,9 @@ class FeaturedCard extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return Bounce(
+      onTap: onTap,
+      child: Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF3A3E46), Color(0xFF1C1E22)]),
@@ -312,6 +332,7 @@ class FeaturedCard extends StatelessWidget {
           ),
         ),
       ]),
+    ),
     );
   }
 }
@@ -324,6 +345,8 @@ class RunTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
+      child: Bounce(
+      onTap: onTap,
       child: Glass(
       padding: EdgeInsets.zero,
       child: InkWell(
@@ -352,6 +375,7 @@ class RunTile extends StatelessWidget {
             if (run.joined) const Icon(Icons.check_circle, color: kOrange) else const Icon(Icons.chevron_right, color: Colors.black38),
           ]),
         ),
+      ),
       ),
       ),
     );
@@ -547,7 +571,11 @@ class _RunDetailState extends State<RunDetail> {
           Stat('${r.count}', 'Inscrits'),
         ]),
         const SizedBox(height: 10),
-        Row(children: [Stat(r.level, 'Niveau conseillé')]),
+        Row(children: [Stat(r.level, 'Niveau')]),
+        if (r.lieu != null && r.lieu!.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Glass(padding: const EdgeInsets.all(14), child: Row(children: [const Icon(Icons.place, color: kOrange), const SizedBox(width: 10), Expanded(child: Text(r.lieu!, style: const TextStyle(fontWeight: FontWeight.w700)))])),
+        ],
         const SizedBox(height: 14),
         WeatherCard(date: r.date, slot: r.slot),
         const SizedBox(height: 16),
@@ -873,7 +901,9 @@ class _SchedulePageState extends State<SchedulePage> {
   List<Pt> pts = [];
   String? gpxText;
   String gpxName = '';
-  String level = 'Régulier';
+  String level = 'Tous niveaux';
+  double kmManual = 10;
+  final lieu = TextEditingController();
   bool publishing = false;
 
   Future<void> pickGpx() async {
@@ -916,7 +946,7 @@ class _SchedulePageState extends State<SchedulePage> {
         title: Text(dl),
         subtitle: const Text('Date'),
         onTap: () async {
-          final d = await showDatePicker(context: context, initialDate: date, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 365)));
+          final d = await pickDate(context, date);
           if (d != null) setState(() => date = d);
         },
       ),
@@ -929,7 +959,7 @@ class _SchedulePageState extends State<SchedulePage> {
             title: Text(t(from)),
             subtitle: const Text('De'),
             onTap: () async {
-              final x = await showTimePicker(context: context, initialTime: from);
+              final x = await pickTime(context, from);
               if (x != null) setState(() => from = x);
             },
           ),
@@ -942,12 +972,18 @@ class _SchedulePageState extends State<SchedulePage> {
             title: Text(t(to)),
             subtitle: const Text('À'),
             onTap: () async {
-              final x = await showTimePicker(context: context, initialTime: to);
+              final x = await pickTime(context, to);
               if (x != null) setState(() => to = x);
             },
           ),
         ),
       ]),
+      const SizedBox(height: 8),
+      TextField(
+        controller: lieu,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(prefixIcon: const Icon(Icons.place_outlined, color: kOrange), labelText: 'Lieu de départ (ex. place de l\u2019église)', filled: true, fillColor: const Color(0xC7FFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
+      ),
       const SizedBox(height: 14),
       WeatherCard(date: date, slot: '${t(from)} – ${t(to)}', title: 'Météo prévue sur ce créneau'),
       const SizedBox(height: 14),
@@ -961,34 +997,56 @@ class _SchedulePageState extends State<SchedulePage> {
           TextButton(onPressed: pickGpx, child: const Text('Changer')),
         ]),
       ] else
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 18), foregroundColor: kAsphalt),
-          onPressed: pickGpx,
-          icon: const Icon(Icons.upload_file),
-          label: const Text('Importer un fichier GPX'),
-        ),
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Glass(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(children: [
+              const Icon(Icons.straighten, color: kOrange),
+              const SizedBox(width: 10),
+              const Expanded(child: Text('Distance', style: TextStyle(fontWeight: FontWeight.w600))),
+              IconButton(onPressed: kmManual > 1 ? () => setState(() => kmManual -= 1) : null, icon: const Icon(Icons.remove_circle_outline)),
+              Text('${kmManual.round()} km', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: kAsphalt)),
+              IconButton(onPressed: kmManual < 50 ? () => setState(() => kmManual += 1) : null, icon: const Icon(Icons.add_circle_outline)),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16), foregroundColor: kAsphalt),
+            onPressed: pickGpx,
+            icon: const Icon(Icons.upload_file),
+            label: const Text('Importer un fichier GPX (facultatif)'),
+          ),
+        ]),
       const SizedBox(height: 14),
       const Text('Niveau', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: kAsphalt)),
       const SizedBox(height: 8),
       Wrap(spacing: 8, children: [
-        for (final l in ['Tranquille', 'Régulier', 'Rapide'])
+        for (final l in ['Tous niveaux', 'Débutant', 'Intermédiaire', 'Confirmé'])
           ChoiceChip(label: Text(l), selected: level == l, selectedColor: kYellow, onSelected: (_) => setState(() => level = l)),
       ]),
       const SizedBox(height: 4),
-      const Text('Tranquille > 6\'30/km · Régulier 5\'30–6\'30 · Rapide < 5\'30/km', style: TextStyle(fontSize: 12, color: Colors.black54)),
+      const Text('« Tous niveaux » : ouvert à tout le monde, chacun à son rythme.', style: TextStyle(fontSize: 12, color: Colors.black54)),
       const SizedBox(height: 20),
       FilledButton(
         style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
         onPressed: publishing ? null : () async {
           setState(() => publishing = true);
           try {
-            final row = await sb.from('runs').insert({
+            final data = <String, dynamic>{
               'run_date': date.toIso8601String().substring(0, 10),
               'slot': '${t(from)} – ${t(to)}',
-              'km': pts.length > 1 ? double.parse(lengthKm(pts).toStringAsFixed(1)) : 10.0,
+              'km': pts.length > 1 ? double.parse(lengthKm(pts).toStringAsFixed(1)) : kmManual,
               'gpx': gpxText,
               'level': level,
-            }).select().single();
+            };
+            if (lieu.text.trim().isNotEmpty) data['lieu'] = lieu.text.trim();
+            Map<String, dynamic> row;
+            try {
+              row = await sb.from('runs').insert(data).select().single();
+            } catch (_) {
+              data.remove('lieu');
+              row = await sb.from('runs').insert(data).select().single();
+            }
             await sb.from('registrations').insert({'run_id': row['id']});
             await loadAll();
             if (!mounted) return;
@@ -1031,4 +1089,73 @@ class Glass extends StatelessWidget {
       child: Material(type: MaterialType.transparency, child: Padding(padding: padding, child: child)),
     );
   }
+}
+
+
+// Effet « ressort » : la carte s'enfonce légèrement quand on appuie dessus
+class Bounce extends StatefulWidget {
+  const Bounce({super.key, required this.child, this.onTap});
+  final Widget child;
+  final VoidCallback? onTap;
+  @override
+  State<Bounce> createState() => _BounceState();
+}
+
+class _BounceState extends State<Bounce> {
+  bool down = false;
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => setState(() => down = true),
+      onPointerUp: (_) => setState(() => down = false),
+      onPointerCancel: (_) => setState(() => down = false),
+      child: AnimatedScale(scale: down ? .96 : 1, duration: const Duration(milliseconds: 140), curve: Curves.easeOut, child: widget.child),
+    );
+  }
+}
+
+
+// Sélecteurs de date et d'heure natifs : roue iPhone sur iOS, cadran Android sur Android
+Future<T?> _iosSheet<T>(BuildContext context, Widget picker, T Function() result) {
+  return showModalBottomSheet<T>(
+    context: context,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
+          TextButton(onPressed: () => Navigator.pop(c, result()), child: const Text('OK', style: TextStyle(fontWeight: FontWeight.w800))),
+        ]),
+        SizedBox(height: 220, child: picker),
+      ]),
+    ),
+  );
+}
+
+Future<DateTime?> pickDate(BuildContext context, DateTime initial) {
+  final now = DateTime.now();
+  final first = DateTime(now.year, now.month, now.day);
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    var v = initial;
+    return _iosSheet<DateTime>(
+      context,
+      CupertinoDatePicker(mode: CupertinoDatePickerMode.date, initialDateTime: initial, minimumDate: first, maximumDate: now.add(const Duration(days: 365)), onDateTimeChanged: (d) => v = d),
+      () => v,
+    );
+  }
+  return showDatePicker(context: context, initialDate: initial, firstDate: first, lastDate: now.add(const Duration(days: 365)));
+}
+
+Future<TimeOfDay?> pickTime(BuildContext context, TimeOfDay initial) {
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    var v = initial;
+    final base = DateTime(2026, 1, 1, initial.hour, initial.minute);
+    return _iosSheet<TimeOfDay>(
+      context,
+      CupertinoDatePicker(mode: CupertinoDatePickerMode.time, use24hFormat: true, minuteInterval: 5, initialDateTime: base.subtract(Duration(minutes: base.minute % 5)), onDateTimeChanged: (d) => v = TimeOfDay(hour: d.hour, minute: d.minute)),
+      () => v,
+    );
+  }
+  return showTimePicker(context: context, initialTime: initial, builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true), child: child!));
 }

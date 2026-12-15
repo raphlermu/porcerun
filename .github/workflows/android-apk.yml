@@ -34,7 +34,7 @@ jobs:
           cat $M | head -20
       - run: flutter pub get
       - name: Compiler l'APK
-        run: flutter build apk --release --build-number=${{ github.run_number }}
+        run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
       - name: Publier l'APK
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,3 +42,5 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk porcerun.apk
           gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Porce'run Android" --notes "Dernière version Android de Porce'run"
           gh release upload android-latest porcerun.apk --clobber
+          echo "${{ github.run_number }}" > android-build.txt
+          gh release upload android-latest android-build.txt --clobber

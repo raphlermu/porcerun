@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths-ignore: ['README.md', '.github/workflows/check-builds.yml']
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15-intel
@@ -47,7 +50,7 @@ jobs:
       - run: flutter pub get
 
       - name: Build Flutter (sans signature)
-        run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }}
+        run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
 
       - name: Clé App Store Connect
         env:
@@ -90,3 +93,10 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8" \
             -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER_ID"
+      - name: Signaler la nouvelle version iOS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "${{ github.run_number }}" > ios-build.txt
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Porce'run" --notes "Dernière version"
+          gh release upload android-latest ios-build.txt --clobber
