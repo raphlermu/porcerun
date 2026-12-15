@@ -21,5 +21,9 @@ jobs:
           print("builds", r.status_code)
           for b in r.json().get("data", []):
               a = b["attributes"]; print(a.get("version"), a.get("processingState"), a.get("uploadedDate"), a.get("expired"))
-          print(json.dumps(r.json().get("errors"), indent=1))
+          r = requests.get("https://api.appstoreconnect.apple.com/v1/apps/6847645824/buildUploads?limit=10", headers=h)
+          print("uploads", r.status_code)
+          print(json.dumps(r.json(), indent=1)[:3500])
+          r = requests.get("https://api.appstoreconnect.apple.com/v1/apps/6847645824/builds?limit=10", headers=h)
+          print("appbuilds", r.status_code, json.dumps(r.json().get("data"), indent=1)[:1500])
           PY
