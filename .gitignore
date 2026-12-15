@@ -1,0 +1,9 @@
+/ios/
+/android/
+/build/
+.dart_tool/
+.flutter-plugins*
+.packages
+.pub-cache/
+pubspec.lock
+*.p8
