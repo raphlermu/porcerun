@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
@@ -7,9 +8,10 @@ import 'main.dart';
 const kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
 class Profile {
-  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow, this.admin = false});
+  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow, this.admin = false, this.telephone, this.ville, this.club, this.bio});
   final String id;
   final bool admin;
+  String? telephone, ville, club, bio;
   String prenom, nom, niveau;
   int age;
   Color color;
@@ -26,6 +28,10 @@ class Profile {
       niveau: (r['niveau'] ?? 'Régulier') as String,
       color: kAvatarColors[ci.abs() % kAvatarColors.length],
       admin: r['admin'] == true,
+      telephone: r['telephone'] as String?,
+      ville: r['ville'] as String?,
+      club: r['club'] as String?,
+      bio: r['bio'] as String?,
     );
   }
 }
@@ -70,6 +76,8 @@ class _SignupScreenState extends State<SignupScreen> {
   final prenom = TextEditingController();
   final nom = TextEditingController();
   final age = TextEditingController();
+  final tel = TextEditingController();
+  final ville = TextEditingController();
   String niveau = 'Régulier';
   int colorIdx = 0;
   bool login = false;
@@ -112,7 +120,10 @@ class _SignupScreenState extends State<SignupScreen> {
           });
           return;
         }
-        await sb.from('profiles').insert({'id': u.id, 'prenom': prenom.text.trim(), 'nom': nom.text.trim(), 'age': a, 'niveau': niveau, 'avatar_color': '$colorIdx'});
+        final row = <String, dynamic>{'id': u.id, 'prenom': prenom.text.trim(), 'nom': nom.text.trim(), 'age': a, 'niveau': niveau, 'avatar_color': '$colorIdx'};
+        if (tel.text.trim().isNotEmpty) row['telephone'] = tel.text.trim();
+        if (ville.text.trim().isNotEmpty) row['ville'] = ville.text.trim();
+        await sb.from('profiles').insert(row);
       }
       await loadAll();
       if (me == null) {
@@ -169,6 +180,10 @@ class _SignupScreenState extends State<SignupScreen> {
             ]),
             const SizedBox(height: 10),
             TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge (facultatif)')),
+            const SizedBox(height: 10),
+            TextField(controller: tel, keyboardType: TextInputType.phone, decoration: deco('Téléphone (facultatif)')),
+            const SizedBox(height: 10),
+            TextField(controller: ville, textCapitalization: TextCapitalization.words, decoration: deco('Ville ou quartier (facultatif)')),
             const SizedBox(height: 16),
             const Text('Ton niveau', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
             const SizedBox(height: 6),
@@ -203,31 +218,12 @@ class _MessagesPageState extends State<MessagesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = me;
     return ListView(padding: const EdgeInsets.all(20), children: [
       Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
       const SizedBox(height: 12),
       const Text('Messages', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: kAsphalt)),
       const Text('Écris en privé aux autres coureurs', style: TextStyle(color: Colors.black54)),
       const SizedBox(height: 14),
-      if (p != null)
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: kLight, borderRadius: BorderRadius.circular(16)),
-          child: Row(children: [
-            Avatar(p),
-            const SizedBox(width: 12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(p.full, style: const TextStyle(fontWeight: FontWeight.w700)), Text(p.age > 0 ? '${p.age} ans · ${p.niveau}' : p.niveau, style: const TextStyle(fontSize: 12, color: Colors.black54))])),
-            TextButton(
-              onPressed: () async {
-                await sb.auth.signOut();
-                me = null;
-                widget.onReset();
-              },
-              child: const Text('Déconnexion', style: TextStyle(color: kOrange)),
-            ),
-          ]),
-        ),
       const SizedBox(height: 14),
       TextField(
         onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
@@ -236,10 +232,10 @@ class _MessagesPageState extends State<MessagesPage> {
       const SizedBox(height: 10),
       if (crew.isEmpty) const Padding(padding: EdgeInsets.only(top: 30), child: Center(child: Text('Aucun autre coureur inscrit pour le moment.', style: TextStyle(color: Colors.black54)))),
       for (final c in crew.where((c) => q.isEmpty || c.full.toLowerCase().contains(q)))
-        Card(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Glass(
+          padding: EdgeInsets.zero,
           child: ListTile(
             leading: Avatar(c),
             title: Text(c.full, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -247,6 +243,7 @@ class _MessagesPageState extends State<MessagesPage> {
             trailing: const Icon(Icons.chat_bubble_outline),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: c))),
           ),
+        ),
         ),
     ]);
   }
@@ -307,7 +304,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Row(children: [Avatar(widget.who, size: 34), const SizedBox(width: 10), Text(widget.who.prenom, style: const TextStyle(fontWeight: FontWeight.w700))])),
+      appBar: AppBar(title: GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(p: widget.who))), child: Row(children: [Avatar(widget.who, size: 34), const SizedBox(width: 10), Text(widget.who.prenom, style: const TextStyle(fontWeight: FontWeight.w700))]))),
       body: Column(children: [
         Expanded(
           child: msgs.isEmpty
@@ -320,7 +317,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         margin: const EdgeInsets.symmetric(vertical: 3),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .75),
-                        decoration: BoxDecoration(color: m.mine ? kYellow : Colors.white, borderRadius: BorderRadius.circular(16)),
+                        decoration: BoxDecoration(color: m.mine ? kYellow : const Color(0xD9FFFFFF), borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 3))]),
                         child: Text(m.text),
                       ),
                     ),
@@ -386,3 +383,184 @@ Widget _lockStat(String v, String l) => Column(crossAxisAlignment: CrossAxisAlig
       Text(v, style: const TextStyle(color: kYellow, fontSize: 20, fontWeight: FontWeight.w800)),
       Text(l, style: const TextStyle(color: Colors.white60, fontSize: 11)),
     ]);
+
+
+// ---------------------------------------------------------------------------
+// Mon profil (modifiable) et fiche d'un coureur
+// ---------------------------------------------------------------------------
+
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({super.key, required this.onReset});
+  final VoidCallback onReset;
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  final prenom = TextEditingController(text: me?.prenom ?? '');
+  final nom = TextEditingController(text: me?.nom ?? '');
+  final age = TextEditingController(text: (me?.age ?? 0) > 0 ? '${me!.age}' : '');
+  final tel = TextEditingController(text: me?.telephone ?? '');
+  final ville = TextEditingController(text: me?.ville ?? '');
+  final club = TextEditingController(text: me?.club ?? '');
+  final bio = TextEditingController(text: me?.bio ?? '');
+  String niveau = me?.niveau ?? 'Régulier';
+  int colorIdx = math.max(0, kAvatarColors.indexOf(me?.color ?? kYellow));
+  bool saving = false;
+  String? msg;
+
+  @override
+  void dispose() {
+    for (final c in [prenom, nom, age, tel, ville, club, bio]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String? opt(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
+
+  Future<void> save() async {
+    final a = int.tryParse(age.text.trim());
+    if (prenom.text.trim().isEmpty || nom.text.trim().isEmpty || (age.text.trim().isNotEmpty && (a == null || a < 10 || a > 99))) {
+      setState(() => msg = 'Vérifie ton prénom, ton nom et ton âge.');
+      return;
+    }
+    setState(() {
+      saving = true;
+      msg = null;
+    });
+    try {
+      await sb.from('profiles').update({
+        'prenom': prenom.text.trim(),
+        'nom': nom.text.trim(),
+        'age': a,
+        'niveau': niveau,
+        'avatar_color': '$colorIdx',
+        'telephone': opt(tel),
+        'ville': opt(ville),
+        'club': opt(club),
+        'bio': opt(bio),
+      }).eq('id', me!.id);
+      await loadAll();
+      msg = 'Profil enregistré';
+    } catch (e) {
+      msg = 'Erreur : $e';
+    }
+    if (mounted) setState(() => saving = false);
+  }
+
+  InputDecoration deco(String l) => InputDecoration(labelText: l, filled: true, fillColor: const Color(0xD9FFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none));
+
+  @override
+  Widget build(BuildContext context) {
+    final p = me;
+    if (p == null) return const SizedBox();
+    final preview = Profile(id: '', prenom: prenom.text.isEmpty ? '?' : prenom.text, nom: nom.text, age: 0, niveau: niveau, color: kAvatarColors[colorIdx]);
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
+      const SizedBox(height: 12),
+      const Text('Mon profil', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: kAsphalt)),
+      const SizedBox(height: 16),
+      Center(
+        child: GestureDetector(
+          onTap: () => setState(() => colorIdx = (colorIdx + 1) % kAvatarColors.length),
+          child: Container(
+            decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 20, offset: Offset(0, 8))]),
+            child: Avatar(preview, size: 100),
+          ),
+        ),
+      ),
+      const SizedBox(height: 6),
+      const Center(child: Text('Touche ta pastille pour changer de couleur', style: TextStyle(fontSize: 12, color: Colors.black45))),
+      const SizedBox(height: 18),
+      Row(children: [
+        Expanded(child: TextField(controller: prenom, textCapitalization: TextCapitalization.words, decoration: deco('Prénom'), onChanged: (_) => setState(() {}))),
+        const SizedBox(width: 10),
+        Expanded(child: TextField(controller: nom, textCapitalization: TextCapitalization.words, decoration: deco('Nom'), onChanged: (_) => setState(() {}))),
+      ]),
+      const SizedBox(height: 10),
+      TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge (facultatif)')),
+      const SizedBox(height: 14),
+      const Text('Niveau', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
+      const SizedBox(height: 6),
+      Wrap(spacing: 8, children: [
+        for (final n in const ['Tranquille', 'Régulier', 'Rapide'])
+          ChoiceChip(label: Text(n), selected: niveau == n, selectedColor: kYellow, onSelected: (_) => setState(() => niveau = n)),
+      ]),
+      const SizedBox(height: 16),
+      const Text('Pour te contacter (facultatif)', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
+      const Text('Visible par les autres coureurs inscrits.', style: TextStyle(fontSize: 12, color: Colors.black45)),
+      const SizedBox(height: 8),
+      TextField(controller: tel, keyboardType: TextInputType.phone, decoration: deco('Téléphone')),
+      const SizedBox(height: 10),
+      TextField(controller: ville, textCapitalization: TextCapitalization.words, decoration: deco('Ville ou quartier')),
+      const SizedBox(height: 10),
+      TextField(controller: club, decoration: deco('Club ou groupe de course')),
+      const SizedBox(height: 10),
+      TextField(controller: bio, maxLines: 3, decoration: deco('Présentation')),
+      if (msg != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(msg!, style: TextStyle(color: msg == 'Profil enregistré' ? Colors.green.shade700 : kOrange))),
+      const SizedBox(height: 18),
+      FilledButton(
+        style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), elevation: 6, shadowColor: const Color(0x66F5C518), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+        onPressed: saving ? null : save,
+        child: saving ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Enregistrer', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(foregroundColor: kOrange, side: const BorderSide(color: kOrange), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+        onPressed: () async {
+          await sb.auth.signOut();
+          me = null;
+          widget.onReset();
+        },
+        icon: const Icon(Icons.logout),
+        label: const Text('Me déconnecter'),
+      ),
+    ]);
+  }
+}
+
+class PersonPage extends StatelessWidget {
+  const PersonPage({super.key, required this.p});
+  final Profile p;
+
+  Widget line(IconData i, String label, String? v) {
+    if (v == null || v.isEmpty) return const SizedBox();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Glass(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(children: [
+          Icon(i, color: kOrange),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(fontSize: 12, color: Colors.black54)), SelectableText(v, style: const TextStyle(fontWeight: FontWeight.w600))])),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        Center(child: Container(decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 20, offset: Offset(0, 8))]), child: Avatar(p, size: 100))),
+        const SizedBox(height: 12),
+        Center(child: Text(p.full, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: kAsphalt))),
+        Center(child: Text(p.age > 0 ? '${p.age} ans · ${p.niveau}' : p.niveau, style: const TextStyle(color: Colors.black54))),
+        const SizedBox(height: 18),
+        line(Icons.phone, 'Téléphone', p.telephone),
+        line(Icons.place, 'Ville', p.ville),
+        line(Icons.groups, 'Club', p.club),
+        line(Icons.person, 'Présentation', p.bio),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))),
+          icon: const Icon(Icons.chat_bubble_outline),
+          label: const Text('Envoyer un message', style: TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      ]),
+    );
+  }
+}

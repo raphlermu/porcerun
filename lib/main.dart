@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
@@ -32,6 +33,7 @@ class PorceRunApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        pageTransitionsTheme: const PageTransitionsTheme(builders: {TargetPlatform.android: ZoomPageTransitionsBuilder(), TargetPlatform.iOS: CupertinoPageTransitionsBuilder()}),
         scaffoldBackgroundColor: Colors.transparent,
         colorScheme: ColorScheme.fromSeed(seedColor: kYellow, primary: kYellow, onPrimary: const Color(0xFF1B1B1B), surface: kCream),
         appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: kAsphalt, elevation: 0, scrolledUnderElevation: 0),
@@ -196,12 +198,28 @@ class _HomeShellState extends State<HomeShell> {
       RunsList(onChanged: () => setState(() {}), onlyMine: true),
       if (admin) SchedulePage(onPublished: () => setState(() => tab = 0)),
       MessagesPage(onReset: widget.onReset),
+      ProfilePage(onReset: widget.onReset),
     ];
     if (tab >= pages.length) tab = 0;
     return Scaffold(
-      body: SafeArea(child: pages[tab]),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xCCFFFFFF),
+      body: SafeArea(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 380),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, a) => FadeTransition(
+            opacity: a,
+            child: SlideTransition(position: Tween(begin: const Offset(0, .04), end: Offset.zero).animate(a), child: ScaleTransition(scale: Tween(begin: .97, end: 1.0).animate(a), child: child)),
+          ),
+          child: KeyedSubtree(key: ValueKey(tab), child: pages[tab]),
+        ),
+      ),
+      bottomNavigationBar: ClipRect(
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: NavigationBar(
+        labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
+        backgroundColor: const Color(0x99FFFFFF),
         indicatorColor: kLight,
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),
@@ -210,7 +228,10 @@ class _HomeShellState extends State<HomeShell> {
           const NavigationDestination(icon: Icon(Icons.check_circle_outline), label: 'Mes courses'),
           if (admin) const NavigationDestination(icon: Icon(Icons.add_circle_outline), label: 'Programmer'),
           const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Messages'),
+          const NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profil'),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -271,7 +292,11 @@ class FeaturedCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: kAsphalt, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF3A3E46), Color(0xFF1C1E22)]),
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 12))],
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('PROCHAINE COURSE', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
         const SizedBox(height: 8),
@@ -298,11 +323,10 @@ class RunTile extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Glass(
+      padding: EdgeInsets.zero,
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
@@ -329,6 +353,7 @@ class RunTile extends StatelessWidget {
             if (run.joined) const Icon(Icons.check_circle, color: kOrange) else const Icon(Icons.chevron_right, color: Colors.black38),
           ]),
         ),
+      ),
       ),
     );
   }
@@ -446,7 +471,7 @@ class _WeatherCardState extends State<WeatherCard> {
     final d = data;
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: kLight, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: const Color(0xB3FFF3C4), borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0x99FFFFFF)), boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 18, offset: Offset(0, 8))]),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
         const SizedBox(height: 12),
@@ -479,7 +504,7 @@ class Stat extends StatelessWidget {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(color: const Color(0xC7FFFFFF), borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0x99FFFFFF)), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 14, offset: Offset(0, 6))]),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: kAsphalt)),
           Text(label, style: const TextStyle(fontSize: 12, color: Colors.black54)),
@@ -537,7 +562,7 @@ class _RunDetailState extends State<RunDetail> {
             title: Text(c.full, style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text(c.niveau),
             trailing: const Icon(Icons.chat_bubble_outline, size: 20),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: c))),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(p: c))),
           ),
         if (r.joined && me != null)
           ListTile(contentPadding: EdgeInsets.zero, dense: true, leading: Avatar(me!, size: 38), title: Text('${me!.full} (toi)', style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: Text(me!.niveau)),
@@ -886,7 +911,7 @@ class _SchedulePageState extends State<SchedulePage> {
       const Text('Programmer une course', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: kAsphalt)),
       const SizedBox(height: 16),
       ListTile(
-        tileColor: Colors.white,
+        tileColor: const Color(0xC7FFFFFF),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         leading: const Icon(Icons.event),
         title: Text(dl),
@@ -900,7 +925,7 @@ class _SchedulePageState extends State<SchedulePage> {
       Row(children: [
         Expanded(
           child: ListTile(
-            tileColor: Colors.white,
+            tileColor: const Color(0xC7FFFFFF),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             title: Text(t(from)),
             subtitle: const Text('De'),
@@ -913,7 +938,7 @@ class _SchedulePageState extends State<SchedulePage> {
         const SizedBox(width: 8),
         Expanded(
           child: ListTile(
-            tileColor: Colors.white,
+            tileColor: const Color(0xC7FFFFFF),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             title: Text(t(to)),
             subtitle: const Text('À'),
@@ -987,3 +1012,24 @@ class _SchedulePageState extends State<SchedulePage> {
 }
 
 
+
+
+// Carte « verre dépoli » : translucide, bord clair et ombre douce
+class Glass extends StatelessWidget {
+  const Glass({super.key, required this.child, this.radius = 20, this.padding = const EdgeInsets.all(16)});
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        color: const Color(0xC7FFFFFF),
+        border: Border.all(color: const Color(0xB3FFFFFF)),
+        boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 18, offset: Offset(0, 8))],
+      ),
+      child: Material(type: MaterialType.transparency, child: Padding(padding: padding, child: child)),
+    );
+  }
+}

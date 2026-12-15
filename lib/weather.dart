@@ -271,7 +271,7 @@ class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProvider
                 Container(width: 48, height: 6, decoration: BoxDecoration(color: const Color(0xFFF5C518), borderRadius: BorderRadius.circular(3))),
                 const SizedBox(height: 10),
                 const Text("Porce'run", style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white, shadows: shadow)),
-                const Text('Courses solo de 10 km autour de Porcelette', style: TextStyle(fontSize: 13, color: Colors.white, shadows: shadow)),
+                const Text('Les courses à pied du village', style: TextStyle(fontSize: 13, color: Colors.white, shadows: shadow)),
                 const Spacer(),
                 Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text(w.temp == null ? '--°' : '${w.temp!.round()}°', style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w800, color: Colors.white, height: 1, shadows: shadow)),
