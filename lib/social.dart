@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 import 'main.dart';
@@ -8,10 +9,10 @@ import 'main.dart';
 const kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
 class Profile {
-  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow, this.admin = false, this.telephone, this.ville, this.club, this.bio});
+  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow, this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo});
   final String id;
   final bool admin;
-  String? telephone, ville, club, bio;
+  String? telephone, ville, club, bio, photo;
   String prenom, nom, niveau;
   int age;
   Color color;
@@ -32,6 +33,7 @@ class Profile {
       ville: r['ville'] as String?,
       club: r['club'] as String?,
       bio: r['bio'] as String?,
+      photo: r['avatar_url'] as String?,
     );
   }
 }
@@ -57,8 +59,11 @@ class Avatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: p.color, shape: BoxShape.circle),
-      child: Text(p.initials, style: TextStyle(fontWeight: FontWeight.w800, color: kAsphalt, fontSize: size * .38)),
+      child: p.photo != null && p.photo!.isNotEmpty
+          ? Image.network(p.photo!, width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Text(p.initials, style: TextStyle(fontWeight: FontWeight.w800, color: kAsphalt, fontSize: size * .38)))
+          : Text(p.initials, style: TextStyle(fontWeight: FontWeight.w800, color: kAsphalt, fontSize: size * .38)),
     );
   }
 }
@@ -165,7 +170,7 @@ class _SignupScreenState extends State<SignupScreen> {
               ),
             ),
             const SizedBox(height: 6),
-            const Center(child: Text('Photo : touche pour changer la couleur (vraie photo bientôt)', style: TextStyle(fontSize: 12, color: kMuted))),
+            const Center(child: Text('Tu pourras ajouter ta photo dans l\u2019onglet Profil', style: TextStyle(fontSize: 12, color: kMuted))),
             const SizedBox(height: 16),
           ],
           TextField(controller: email, keyboardType: TextInputType.emailAddress, autocorrect: false, decoration: deco('Adresse e-mail')),
@@ -407,7 +412,66 @@ class _ProfilePageState extends State<ProfilePage> {
   String niveau = me?.niveau ?? 'Régulier';
   int colorIdx = math.max(0, kAvatarColors.indexOf(me?.color ?? kYellow));
   bool saving = false;
+  bool uploading = false;
+  String? photo = me?.photo;
   String? msg;
+
+  Future<void> pickPhoto(ImageSource src) async {
+    try {
+      final x = await ImagePicker().pickImage(source: src, maxWidth: 600, maxHeight: 600, imageQuality: 82);
+      if (x == null) return;
+      setState(() => uploading = true);
+      final bytes = await x.readAsBytes();
+      final path = '${me!.id}/${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await sb.storage.from('avatars').uploadBinary(path, bytes, fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true));
+      final url = sb.storage.from('avatars').getPublicUrl(path);
+      await sb.from('profiles').update({'avatar_url': url}).eq('id', me!.id);
+      await loadAll();
+      if (mounted) setState(() {
+        photo = url;
+        msg = 'Photo enregistrée';
+      });
+    } catch (e) {
+      if (mounted) setState(() => msg = 'Photo non enregistrée : $e');
+    }
+    if (mounted) setState(() => uploading = false);
+  }
+
+  Future<void> removePhoto() async {
+    try {
+      await sb.from('profiles').update({'avatar_url': null}).eq('id', me!.id);
+      await loadAll();
+      if (mounted) setState(() => photo = null);
+    } catch (_) {}
+  }
+
+  void photoMenu() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Choisir dans mes photos'), onTap: () {
+            Navigator.pop(c);
+            pickPhoto(ImageSource.gallery);
+          }),
+          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Prendre une photo'), onTap: () {
+            Navigator.pop(c);
+            pickPhoto(ImageSource.camera);
+          }),
+          ListTile(leading: const Icon(Icons.palette_outlined), title: const Text('Changer la couleur'), onTap: () {
+            Navigator.pop(c);
+            setState(() => colorIdx = (colorIdx + 1) % kAvatarColors.length);
+          }),
+          if (photo != null)
+            ListTile(leading: const Icon(Icons.delete_outline, color: kOrange), title: const Text('Retirer la photo', style: TextStyle(color: kOrange)), onTap: () {
+              Navigator.pop(c);
+              removePhoto();
+            }),
+        ]),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -455,7 +519,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final p = me;
     if (p == null) return const SizedBox();
-    final preview = Profile(id: '', prenom: prenom.text.isEmpty ? '?' : prenom.text, nom: nom.text, age: 0, niveau: niveau, color: kAvatarColors[colorIdx]);
+    final preview = Profile(id: '', prenom: prenom.text.isEmpty ? '?' : prenom.text, nom: nom.text, age: 0, niveau: niveau, color: kAvatarColors[colorIdx], photo: photo);
     return ListView(padding: const EdgeInsets.all(20), children: [
       Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
       const SizedBox(height: 12),
@@ -463,15 +527,22 @@ class _ProfilePageState extends State<ProfilePage> {
       const SizedBox(height: 16),
       Center(
         child: GestureDetector(
-          onTap: () => setState(() => colorIdx = (colorIdx + 1) % kAvatarColors.length),
-          child: Container(
-            decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 20, offset: Offset(0, 8))]),
-            child: Avatar(preview, size: 100),
-          ),
+          onTap: uploading ? null : photoMenu,
+          child: Stack(children: [
+            Container(
+              decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 20, offset: Offset(0, 8))]),
+              child: Avatar(preview, size: 110),
+            ),
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: CircleAvatar(radius: 18, backgroundColor: kYellow, child: uploading ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: kAsphalt)) : const Icon(Icons.photo_camera, size: 18, color: kAsphalt)),
+            ),
+          ]),
         ),
       ),
       const SizedBox(height: 6),
-      const Center(child: Text('Touche ta pastille pour changer de couleur', style: TextStyle(fontSize: 12, color: kMuted))),
+      const Center(child: Text('Touche ta pastille pour ajouter une photo', style: TextStyle(fontSize: 12, color: kMuted))),
       const SizedBox(height: 18),
       Row(children: [
         Expanded(child: TextField(controller: prenom, textCapitalization: TextCapitalization.words, decoration: deco('Prénom'), onChanged: (_) => setState(() {}))),
@@ -498,7 +569,7 @@ class _ProfilePageState extends State<ProfilePage> {
       TextField(controller: club, decoration: deco('Club ou groupe de course')),
       const SizedBox(height: 10),
       TextField(controller: bio, maxLines: 3, decoration: deco('Présentation')),
-      if (msg != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(msg!, style: TextStyle(color: msg == 'Profil enregistré' ? Colors.green.shade700 : kOrange))),
+      if (msg != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(msg!, style: TextStyle(color: msg == 'Profil enregistré' || msg == 'Photo enregistrée' ? Colors.green.shade700 : kOrange))),
       const SizedBox(height: 18),
       FilledButton(
         style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), elevation: 6, shadowColor: const Color(0x66F5C518), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
