@@ -1,35 +1,43 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'data.dart';
 import 'main.dart';
 
+const kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
+
 class Profile {
-  Profile({required this.prenom, required this.nom, required this.age, required this.niveau, this.email = '', this.color = kYellow});
-  String prenom, nom, niveau, email;
+  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow});
+  final String id;
+  String prenom, nom, niveau;
   int age;
   Color color;
   String get full => '$prenom $nom';
   String get initials => '${prenom.isEmpty ? '' : prenom[0]}${nom.isEmpty ? '' : nom[0]}'.toUpperCase();
+
+  factory Profile.fromRow(Map<String, dynamic> r) {
+    final ci = int.tryParse('${r['avatar_color'] ?? 0}') ?? 0;
+    return Profile(
+      id: r['id'] as String,
+      prenom: (r['prenom'] ?? '') as String,
+      nom: (r['nom'] ?? '') as String,
+      age: ((r['age'] ?? 0) as num).toInt(),
+      niveau: (r['niveau'] ?? 'Régulier') as String,
+      color: kAvatarColors[ci.abs() % kAvatarColors.length],
+    );
+  }
 }
 
-// Profil de l'utilisateur connecté (démo : en mémoire)
+// Profil de l'utilisateur connecté
 Profile? me;
-
-// Coureurs fictifs pour la démo
-final List<Profile> crew = [
-  Profile(prenom: 'Camille', nom: 'Weber', age: 34, niveau: 'Régulier', color: const Color(0xFF6BA5D6)),
-  Profile(prenom: 'Thomas', nom: 'Klein', age: 41, niveau: 'Tranquille', color: const Color(0xFF8FBF7F)),
-  Profile(prenom: 'Léa', nom: 'Schmitt', age: 27, niveau: 'Rapide', color: const Color(0xFFE08A6B)),
-  Profile(prenom: 'Julien', nom: 'Muller', age: 38, niveau: 'Régulier', color: const Color(0xFFB59AD6)),
-  Profile(prenom: 'Sarah', nom: 'Becker', age: 30, niveau: 'Tranquille', color: const Color(0xFFD6B96B)),
-];
+// Les autres coureurs
+final List<Profile> crew = [];
 
 class ChatMsg {
   ChatMsg(this.text, this.mine);
   final String text;
   final bool mine;
 }
-
-final Map<String, List<ChatMsg>> chats = {};
 
 class Avatar extends StatelessWidget {
   const Avatar(this.p, {super.key, this.size = 44});
@@ -56,99 +64,135 @@ class SignupScreen extends StatefulWidget {
 
 class _SignupScreenState extends State<SignupScreen> {
   final email = TextEditingController();
+  final pass = TextEditingController();
   final prenom = TextEditingController();
   final nom = TextEditingController();
   final age = TextEditingController();
   String niveau = 'Régulier';
   int colorIdx = 0;
+  bool login = false;
+  bool busy = false;
   String? error;
-  static const colors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
   @override
   void dispose() {
     email.dispose();
+    pass.dispose();
     prenom.dispose();
     nom.dispose();
     age.dispose();
     super.dispose();
   }
 
-  void submit() {
-    final a = int.tryParse(age.text.trim());
-    if (!email.text.contains('@') || prenom.text.trim().isEmpty || nom.text.trim().isEmpty || a == null || a < 10 || a > 99) {
-      setState(() => error = 'Vérifie ton e-mail, ton nom, ton prénom et ton âge.');
+  Future<void> submit() async {
+    setState(() => error = null);
+    final mail = email.text.trim();
+    if (!mail.contains('@') || pass.text.length < 6) {
+      setState(() => error = 'Entre un e-mail valide et un mot de passe de 6 caractères minimum.');
       return;
     }
-    me = Profile(prenom: prenom.text.trim(), nom: nom.text.trim(), age: a, niveau: niveau, email: email.text.trim(), color: colors[colorIdx]);
-    widget.onDone();
+    final a = int.tryParse(age.text.trim());
+    if (!login && (prenom.text.trim().isEmpty || nom.text.trim().isEmpty || a == null || a < 10 || a > 99)) {
+      setState(() => error = 'Vérifie ton prénom, ton nom et ton âge.');
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      if (login) {
+        await sb.auth.signInWithPassword(email: mail, password: pass.text);
+      } else {
+        final res = await sb.auth.signUp(email: mail, password: pass.text);
+        final u = res.user;
+        if (u == null || res.session == null) {
+          setState(() {
+            error = 'Ce compte existe peut-être déjà : touche « J’ai déjà un compte ».';
+            busy = false;
+          });
+          return;
+        }
+        await sb.from('profiles').insert({'id': u.id, 'prenom': prenom.text.trim(), 'nom': nom.text.trim(), 'age': a, 'niveau': niveau, 'avatar_color': '$colorIdx'});
+      }
+      await loadAll();
+      if (me == null) {
+        setState(() => error = 'Profil introuvable : crée un compte.');
+      } else {
+        widget.onDone();
+        return;
+      }
+    } on AuthException catch (e) {
+      setState(() => error = e.message);
+    } catch (e) {
+      setState(() => error = 'Erreur : $e');
+    }
+    if (mounted) setState(() => busy = false);
   }
 
   InputDecoration deco(String l) => InputDecoration(labelText: l, filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none));
 
   @override
   Widget build(BuildContext context) {
-    final preview = Profile(prenom: prenom.text, nom: nom.text, age: 0, niveau: niveau, color: colors[colorIdx]);
+    final preview = Profile(id: '', prenom: prenom.text.isEmpty ? '?' : prenom.text, nom: nom.text, age: 0, niveau: niveau, color: kAvatarColors[colorIdx]);
     return Scaffold(
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(22), children: [
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),
-          const Text('Bienvenue sur Porce’run', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: kAsphalt)),
+          const Text('Porce’run', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: kAsphalt)),
           const SizedBox(height: 4),
-          const Text('Crée ton profil pour t’inscrire aux courses du village.', style: TextStyle(color: Colors.black54)),
+          Text(login ? 'Content de te revoir !' : 'Crée ton profil pour t’inscrire aux courses du village.', style: const TextStyle(color: Colors.black54)),
           const SizedBox(height: 20),
-          Center(
-            child: GestureDetector(
-              onTap: () => setState(() => colorIdx = (colorIdx + 1) % colors.length),
-              child: Stack(children: [
-                Avatar(preview.initials.isEmpty ? Profile(prenom: '?', nom: '', age: 0, niveau: '', color: colors[colorIdx]) : preview, size: 96),
-                const Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 16, backgroundColor: kAsphalt, child: Icon(Icons.photo_camera, size: 16, color: Colors.white))),
-              ]),
+          if (!login) ...[
+            Center(
+              child: GestureDetector(
+                onTap: () => setState(() => colorIdx = (colorIdx + 1) % kAvatarColors.length),
+                child: Stack(children: [
+                  Avatar(preview, size: 96),
+                  const Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 16, backgroundColor: kAsphalt, child: Icon(Icons.photo_camera, size: 16, color: Colors.white))),
+                ]),
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          const Center(child: Text('Photo : touche pour changer (démo, vraie photo bientôt)', style: TextStyle(fontSize: 12, color: Colors.black45))),
-          const SizedBox(height: 16),
-          TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: deco('Adresse e-mail'), onChanged: (_) => setState(() {})),
+            const SizedBox(height: 6),
+            const Center(child: Text('Photo : touche pour changer la couleur (vraie photo bientôt)', style: TextStyle(fontSize: 12, color: Colors.black45))),
+            const SizedBox(height: 16),
+          ],
+          TextField(controller: email, keyboardType: TextInputType.emailAddress, autocorrect: false, decoration: deco('Adresse e-mail')),
           const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: TextField(controller: prenom, textCapitalization: TextCapitalization.words, decoration: deco('Prénom'), onChanged: (_) => setState(() {}))),
-            const SizedBox(width: 10),
-            Expanded(child: TextField(controller: nom, textCapitalization: TextCapitalization.words, decoration: deco('Nom'), onChanged: (_) => setState(() {}))),
-          ]),
-          const SizedBox(height: 10),
-          TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge')),
-          const SizedBox(height: 16),
-          const Text('Ton niveau', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 8, children: [
-            for (final n in const ['Tranquille', 'Régulier', 'Rapide'])
-              ChoiceChip(label: Text(n), selected: niveau == n, selectedColor: kYellow, onSelected: (_) => setState(() => niveau = n)),
-          ]),
-          const Text('Tu pourras le corriger : il sera recalculé après tes sorties.', style: TextStyle(fontSize: 12, color: Colors.black45)),
+          TextField(controller: pass, obscureText: true, decoration: deco('Mot de passe (6 caractères minimum)')),
+          if (!login) ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: TextField(controller: prenom, textCapitalization: TextCapitalization.words, decoration: deco('Prénom'), onChanged: (_) => setState(() {}))),
+              const SizedBox(width: 10),
+              Expanded(child: TextField(controller: nom, textCapitalization: TextCapitalization.words, decoration: deco('Nom'), onChanged: (_) => setState(() {}))),
+            ]),
+            const SizedBox(height: 10),
+            TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge')),
+            const SizedBox(height: 16),
+            const Text('Ton niveau', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [
+              for (final n in const ['Tranquille', 'Régulier', 'Rapide'])
+                ChoiceChip(label: Text(n), selected: niveau == n, selectedColor: kYellow, onSelected: (_) => setState(() => niveau = n)),
+            ]),
+          ],
           if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: kOrange))),
           const SizedBox(height: 20),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-            onPressed: submit,
-            child: const Text('Créer mon profil', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            onPressed: busy ? null : submit,
+            child: busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(login ? 'Me connecter' : 'Créer mon profil', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
-          const SizedBox(height: 8),
-          const Center(child: Text('Mode démo : rien n’est envoyé, le compte réel arrive ensuite.', style: TextStyle(fontSize: 12, color: Colors.black45))),
+          TextButton(onPressed: () => setState(() => login = !login), child: Text(login ? 'Créer un compte' : 'J’ai déjà un compte', style: const TextStyle(color: kOrange))),
         ]),
       ),
     );
   }
 }
 
-class MessagesPage extends StatefulWidget {
+class MessagesPage extends StatelessWidget {
   const MessagesPage({super.key, required this.onReset});
   final VoidCallback onReset;
-  @override
-  State<MessagesPage> createState() => _MessagesPageState();
-}
 
-class _MessagesPageState extends State<MessagesPage> {
   @override
   Widget build(BuildContext context) {
     final p = me;
@@ -166,10 +210,18 @@ class _MessagesPageState extends State<MessagesPage> {
             Avatar(p),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(p.full, style: const TextStyle(fontWeight: FontWeight.w700)), Text('${p.age} ans · ${p.niveau}', style: const TextStyle(fontSize: 12, color: Colors.black54))])),
-            TextButton(onPressed: widget.onReset, child: const Text('Autre profil', style: TextStyle(color: kOrange))),
+            TextButton(
+              onPressed: () async {
+                await sb.auth.signOut();
+                me = null;
+                onReset();
+              },
+              child: const Text('Déconnexion', style: TextStyle(color: kOrange)),
+            ),
           ]),
         ),
       const SizedBox(height: 14),
+      if (crew.isEmpty) const Padding(padding: EdgeInsets.only(top: 30), child: Center(child: Text('Aucun autre coureur inscrit pour le moment.', style: TextStyle(color: Colors.black54)))),
       for (final c in crew)
         Card(
           color: Colors.white,
@@ -178,12 +230,9 @@ class _MessagesPageState extends State<MessagesPage> {
           child: ListTile(
             leading: Avatar(c),
             title: Text(c.full, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text((chats[c.full]?.isNotEmpty ?? false) ? chats[c.full]!.last.text : c.niveau, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(c.niveau),
             trailing: const Icon(Icons.chat_bubble_outline),
-            onTap: () async {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: c)));
-              setState(() {});
-            },
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: c))),
           ),
         ),
     ]);
@@ -199,26 +248,45 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final ctrl = TextEditingController();
-  Timer? reply;
-  static const answers = ['Top, à dimanche alors !', 'Je pars sur une allure tranquille, ça te va ?', 'Super, on se retrouve au départ.', 'Bien reçu 👍'];
+  Timer? poll;
+  List<ChatMsg> msgs = [];
 
-  List<ChatMsg> get msgs => chats.putIfAbsent(widget.who.full, () => []);
+  @override
+  void initState() {
+    super.initState();
+    load();
+    poll = Timer.periodic(const Duration(seconds: 3), (_) => load());
+  }
 
-  void send() {
+  Future<void> load() async {
+    final mine = me?.id;
+    if (mine == null) return;
+    final other = widget.who.id;
+    try {
+      final rows = await sb.from('messages').select().or('and(from_id.eq.$mine,to_id.eq.$other),and(from_id.eq.$other,to_id.eq.$mine)').order('created_at');
+      final list = <ChatMsg>[];
+      for (final r in rows) {
+        list.add(ChatMsg(r['body'] as String, r['from_id'] == mine));
+      }
+      if (mounted) setState(() => msgs = list);
+    } catch (_) {}
+  }
+
+  Future<void> send() async {
     final t = ctrl.text.trim();
     if (t.isEmpty) return;
-    setState(() => msgs.add(ChatMsg(t, true)));
     ctrl.clear();
-    reply?.cancel();
-    reply = Timer(const Duration(seconds: 2), () {
-      if (!mounted) return;
-      setState(() => msgs.add(ChatMsg(answers[msgs.length % answers.length], false)));
-    });
+    setState(() => msgs = [...msgs, ChatMsg(t, true)]);
+    try {
+      await sb.from('messages').insert({'to_id': widget.who.id, 'body': t});
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message non envoyé.')));
+    }
   }
 
   @override
   void dispose() {
-    reply?.cancel();
+    poll?.cancel();
     ctrl.dispose();
     super.dispose();
   }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'weather.dart';
 import 'social.dart';
+import 'data.dart';
 
 const kYellow = Color(0xFFF5C518);
 const kAsphalt = Color(0xFF2A2D32);
@@ -11,7 +12,11 @@ const kLight = Color(0xFFFFF3C4);
 const kMap = Color(0xFFEDE8D8);
 const kOrange = Color(0xFFB8400F);
 
-void main() => runApp(const PorceRunApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initBackend();
+  runApp(const PorceRunApp());
+}
 
 class PorceRunApp extends StatelessWidget {
   const PorceRunApp({super.key});
@@ -38,27 +43,63 @@ class Root extends StatefulWidget {
 }
 
 class _RootState extends State<Root> {
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    boot();
+  }
+
+  Future<void> boot() async {
+    try {
+      if (sb.auth.currentSession != null) await loadAll();
+    } catch (_) {}
+    if (mounted) setState(() => loading = false);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator(color: kYellow)));
     if (me == null) return SignupScreen(onDone: () => setState(() {}));
     return HomeShell(onReset: () => setState(() => me = null));
   }
 }
 
+const kMonthsShort = ['JAN', 'FÉV', 'MAR', 'AVR', 'MAI', 'JUN', 'JUL', 'AOÛ', 'SEP', 'OCT', 'NOV', 'DÉC'];
+const kMonthsLong = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const kDaysLong = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+
 class Run {
-  Run({required this.day, required this.month, required this.long, required this.slot, required this.km, required this.level, required this.count, this.joined = false});
-  final String day, month, long, slot, level;
+  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt});
+  final String id, organizer, slot, level;
+  final DateTime date;
   final double km;
-  int count;
+  final Set<String> ids;
+  final DateTime? startAt;
   bool joined;
+  int get count => ids.length;
+  String get day => date.day.toString().padLeft(2, '0');
+  String get month => kMonthsShort[date.month - 1];
+  String get long => '${kDaysLong[date.weekday - 1]} ${date.day} ${kMonthsLong[date.month - 1]}';
+
+  factory Run.fromRow(Map<String, dynamic> r, Set<String> ids, String uid) {
+    final st = r['start_at'];
+    return Run(
+      id: r['id'] as String,
+      organizer: (r['organizer'] ?? '') as String,
+      date: DateTime.parse(r['run_date'] as String),
+      slot: (r['slot'] ?? '') as String,
+      km: ((r['km'] ?? 10) as num).toDouble(),
+      level: (r['level'] ?? 'Régulier') as String,
+      ids: ids,
+      joined: ids.contains(uid),
+      startAt: st == null ? null : DateTime.parse(st as String).toLocal(),
+    );
+  }
 }
 
-final List<Run> runs = [
-  Run(day: '20', month: 'DÉC', long: 'Dimanche 20 décembre', slot: '9h – 12h', km: 10.2, level: 'Régulier', count: 14),
-  Run(day: '27', month: 'DÉC', long: 'Dimanche 27 décembre', slot: '9h – 12h', km: 10.2, level: 'Tranquille', count: 8),
-  Run(day: '03', month: 'JAN', long: 'Dimanche 3 janvier', slot: '10h – 13h', km: 10.0, level: 'Rapide', count: 5),
-  Run(day: '10', month: 'JAN', long: 'Dimanche 10 janvier', slot: '9h – 12h', km: 10.2, level: 'Régulier', count: 3),
-];
+final List<Run> runs = [];
 
 const hours = [
   ['9h', '5°', 'cloud'],
@@ -100,6 +141,45 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int tab = 0;
+  Timer? watch;
+
+  @override
+  void initState() {
+    super.initState();
+    tick();
+    watch = Timer.periodic(const Duration(seconds: 2), (_) => tick());
+  }
+
+  @override
+  void dispose() {
+    watch?.cancel();
+    super.dispose();
+  }
+
+  bool busyTick = false;
+
+  Future<void> tick() async {
+    if (busyTick) return;
+    busyTick = true;
+    try {
+      await loadAll();
+    } catch (_) {}
+    busyTick = false;
+    if (!mounted) return;
+    setState(() {});
+    final now = DateTime.now();
+    for (final r in runs) {
+      final s = r.startAt;
+      if (s == null || !r.joined) continue;
+      final key = launchKey(r.id, s);
+      if (launchedKeys.contains(key)) continue;
+      if (s.isAfter(now.subtract(const Duration(seconds: 5))) && s.isBefore(now.add(const Duration(minutes: 2)))) {
+        launchedKeys.add(key);
+        Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, startAt: s)));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -371,7 +451,7 @@ class _RunDetailState extends State<RunDetail> {
         const SizedBox(height: 16),
         const Text('Coureurs inscrits', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kAsphalt)),
         const SizedBox(height: 6),
-        for (final c in crew.take(r.count < 5 ? r.count : 5))
+        for (final c in r.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id))
           ListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
@@ -387,10 +467,12 @@ class _RunDetailState extends State<RunDetail> {
         if (!r.joined)
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-            onPressed: () => setState(() {
-              r.joined = true;
-              r.count++;
-            }),
+            onPressed: () async {
+              try {
+                await joinRun(r);
+              } catch (_) {}
+              if (mounted) setState(() {});
+            },
             child: const Text("Je m'inscris", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           )
         else ...[
@@ -406,19 +488,29 @@ class _RunDetailState extends State<RunDetail> {
             icon: const Icon(Icons.play_arrow),
             label: const Text('Démarrer ma course', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
+          if (r.organizer == me?.id) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(foregroundColor: kAsphalt, side: const BorderSide(color: kAsphalt), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, group: true))),
+            onPressed: () async {
+              try {
+                final st = await startForAll(r);
+                if (!mounted) return;
+                Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, startAt: st)));
+              } catch (_) {}
+            },
             icon: const Icon(Icons.groups),
             label: const Text('Lancer pour tous (organisateur)', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
           const Padding(padding: EdgeInsets.only(top: 4), child: Text('Le compte à rebours démarre en même temps chez tous les inscrits. Chacun peut arrêter sa propre course sans arrêter celle des autres.', style: TextStyle(fontSize: 12, color: Colors.black45))),
+          ],
           TextButton(
-            onPressed: () => setState(() {
-              r.joined = false;
-              r.count--;
-            }),
+            onPressed: () async {
+              try {
+                await leaveRun(r);
+              } catch (_) {}
+              if (mounted) setState(() {});
+            },
             child: const Text('Me désinscrire', style: TextStyle(color: kOrange)),
           ),
         ],
@@ -428,9 +520,9 @@ class _RunDetailState extends State<RunDetail> {
 }
 
 class LiveScreen extends StatefulWidget {
-  const LiveScreen({super.key, required this.run, this.group = false});
+  const LiveScreen({super.key, required this.run, this.startAt});
   final Run run;
-  final bool group;
+  final DateTime? startAt;
   @override
   State<LiveScreen> createState() => _LiveScreenState();
 }
@@ -442,20 +534,29 @@ class _LiveScreenState extends State<LiveScreen> {
   bool paused = false;
   double speed = 10.4;
   int cd = 0;
-  static const factors = [1.04, .93, 1.1, .97, .88];
-  static const stopKm = 4.0;
+  int ticks = 0;
+
+  int countdown() {
+    final s = widget.startAt;
+    if (s == null) return 0;
+    final ms = s.difference(DateTime.now()).inMilliseconds;
+    return ms <= 0 ? 0 : (ms / 1000).ceil();
+  }
 
   @override
   void initState() {
     super.initState();
-    cd = widget.group ? 5 : 0;
+    cd = countdown();
     // Démo : la course est simulée et accélérée (1 s = 20 s de course).
-    timer = Timer.periodic(const Duration(seconds: 1), (_) {
+    timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!mounted) return;
       if (cd > 0) {
-        setState(() => cd--);
+        setState(() => cd = countdown());
+        ticks = 0;
         return;
       }
-      if (paused) return;
+      ticks++;
+      if (ticks % 4 != 0 || paused) return;
       setState(() {
         sec += 20;
         speed = 10.4 + math.sin(sec / 120) * 0.6;
@@ -483,85 +584,74 @@ class _LiveScreenState extends State<LiveScreen> {
   Widget build(BuildContext context) {
     final pace = km > 0.05 ? sec / km : 0.0;
     final prog = km / widget.run.km;
+    final others = widget.run.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Course en direct', style: TextStyle(fontWeight: FontWeight.w700))),
       body: Stack(children: [
-       Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(children: [
-          RouteMap(progress: prog, height: 200),
-          const SizedBox(height: 20),
-          Text(km2(km), style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w800, color: kAsphalt, height: 1)),
-          const Text('kilomètres', style: TextStyle(color: Colors.black54)),
-          const SizedBox(height: 18),
-          Row(children: [
-            Stat(fmtTime(sec), 'Temps'),
-            const SizedBox(width: 10),
-            Stat(pace == 0 ? "-'--" : fmtPace(pace), 'Allure /km'),
-            const SizedBox(width: 10),
-            Stat(km1(speed), 'km/h'),
-          ]),
-          const SizedBox(height: 14),
-          ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: prog, minHeight: 10, color: kYellow, backgroundColor: Colors.black12)),
-          const SizedBox(height: 6),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text('${(prog * 100).round()} % du parcours', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-            Text('reste ${km1(widget.run.km - km)} km', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-          ]),
-          Expanded(
-            child: ListView(children: [
-              if (widget.group) ...[
-                const SizedBox(height: 10),
-                const Text('Les autres coureurs', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
-                for (var i = 0; i < crew.length && i < 5; i++)
-                  Builder(builder: (_) {
-                    final v = km * factors[i];
-                    final stopped = i == 2 && v >= stopKm;
-                    final shown = stopped ? stopKm : v;
-                    return ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Avatar(crew[i], size: 30),
-                      title: Text(crew[i].prenom),
-                      trailing: Text(stopped ? 'a arrêté · ${km1(shown)} km' : '${km1(shown)} km', style: TextStyle(fontWeight: FontWeight.w700, color: stopped ? kOrange : kAsphalt)),
-                    );
-                  }),
-              ],
-              TextButton.icon(onPressed: () => showLockPreview(context, km, sec, pace, widget.run.km), icon: const Icon(Icons.lock_outline, size: 18), label: const Text('Aperçu écran verrouillé')),
-              const Center(child: Text('Mode démo : course simulée (GPS réel à venir)', style: TextStyle(fontSize: 12, color: Colors.black45))),
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(children: [
+            RouteMap(progress: prog, height: 200),
+            const SizedBox(height: 20),
+            Text(km2(km), style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w800, color: kAsphalt, height: 1)),
+            const Text('kilomètres', style: TextStyle(color: Colors.black54)),
+            const SizedBox(height: 18),
+            Row(children: [
+              Stat(fmtTime(sec), 'Temps'),
+              const SizedBox(width: 10),
+              Stat(pace == 0 ? "-'--" : fmtPace(pace), 'Allure /km'),
+              const SizedBox(width: 10),
+              Stat(km1(speed), 'km/h'),
             ]),
-          ),
-          const SizedBox(height: 12),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            IconButton.filled(
-              style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt, minimumSize: const Size(72, 72)),
-              iconSize: 36,
-              onPressed: () => setState(() => paused = !paused),
-              icon: Icon(paused ? Icons.play_arrow : Icons.pause),
+            const SizedBox(height: 14),
+            ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: prog, minHeight: 10, color: kYellow, backgroundColor: Colors.black12)),
+            const SizedBox(height: 6),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text('${(prog * 100).round()} % du parcours', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+              Text('reste ${km1(widget.run.km - km)} km', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+            ]),
+            Expanded(
+              child: ListView(children: [
+                if (widget.startAt != null && others.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  const Text('Avec toi sur cette course', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
+                  for (final o in others) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Avatar(o, size: 30), title: Text(o.full), trailing: Text(o.niveau, style: const TextStyle(color: Colors.black54))),
+                ],
+                TextButton.icon(onPressed: () => showLockPreview(context, km, sec, pace, widget.run.km), icon: const Icon(Icons.lock_outline, size: 18), label: const Text('Aperçu écran verrouillé')),
+                const Center(child: Text('Mode démo : course simulée (GPS réel à venir)', style: TextStyle(fontSize: 12, color: Colors.black45))),
+              ]),
             ),
-            const SizedBox(width: 20),
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(foregroundColor: kOrange, side: const BorderSide(color: kOrange), padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16)),
-              onPressed: finish,
-              child: const Text('Terminer', style: TextStyle(fontWeight: FontWeight.w700)),
-            ),
+            const SizedBox(height: 12),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              IconButton.filled(
+                style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt, minimumSize: const Size(72, 72)),
+                iconSize: 36,
+                onPressed: () => setState(() => paused = !paused),
+                icon: Icon(paused ? Icons.play_arrow : Icons.pause),
+              ),
+              const SizedBox(width: 20),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(foregroundColor: kOrange, side: const BorderSide(color: kOrange), padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16)),
+                onPressed: finish,
+                child: const Text('Terminer', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ]),
+            const SizedBox(height: 8),
           ]),
-          const SizedBox(height: 8),
-        ]),
-       ),
-       if (cd > 0)
-         Positioned.fill(
-           child: Container(
-             color: const Color(0xEB2A2D32),
-             child: Center(
-               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                 const Text('Départ pour tous dans', style: TextStyle(color: Colors.white, fontSize: 20)),
-                 Text('$cd', style: const TextStyle(color: kYellow, fontSize: 140, fontWeight: FontWeight.w800, height: 1.1)),
-                 const Text('Tout le monde est prêt', style: TextStyle(color: Colors.white70)),
-               ]),
-             ),
-           ),
-         ),
+        ),
+        if (cd > 0)
+          Positioned.fill(
+            child: Container(
+              color: const Color(0xEB2A2D32),
+              child: Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Départ pour tous dans', style: TextStyle(color: Colors.white, fontSize: 20)),
+                  Text('$cd', style: const TextStyle(color: kYellow, fontSize: 140, fontWeight: FontWeight.w800, height: 1.1)),
+                  const Text('Tout le monde part en même temps', style: TextStyle(color: Colors.white70)),
+                ]),
+              ),
+            ),
+          ),
       ]),
     );
   }
@@ -704,19 +794,22 @@ class _SchedulePageState extends State<SchedulePage> {
       const SizedBox(height: 20),
       FilledButton(
         style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-        onPressed: () {
-          runs.add(Run(
-            day: date.day.toString().padLeft(2, '0'),
-            month: months[date.month - 1].toUpperCase(),
-            long: '${daysLong[date.weekday - 1][0].toUpperCase()}${daysLong[date.weekday - 1].substring(1)} ${date.day} ${monthsLong[date.month - 1]}',
-            slot: '${t(from)} – ${t(to)}',
-            km: gpx ? 10.2 : 10.0,
-            level: level,
-            count: 1,
-            joined: true,
-          ));
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Course publiée !')));
-          widget.onPublished();
+        onPressed: () async {
+          try {
+            final row = await sb.from('runs').insert({
+              'run_date': date.toIso8601String().substring(0, 10),
+              'slot': '${t(from)} – ${t(to)}',
+              'km': gpx ? 10.2 : 10.0,
+              'level': level,
+            }).select().single();
+            await sb.from('registrations').insert({'run_id': row['id']});
+            await loadAll();
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Course publiée !')));
+            widget.onPublished();
+          } catch (e) {
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erreur : $e')));
+          }
         },
         child: const Text('Publier la course', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
       ),

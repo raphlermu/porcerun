@@ -1,0 +1,44 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - '.github/workflows/check-builds.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Générer le projet Android
+        run: flutter create --org fr.raphael --project-name runapp --platforms android .
+      - name: Nom de l'appli et accès internet
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' $M
+          sed -i 's#android:label="[^"]*"#android:label="Porce’run"#' $M
+          cat $M | head -20
+      - run: flutter pub get
+      - name: Compiler l'APK
+        run: flutter build apk --release --build-number=${{ github.run_number }}
+      - name: Publier l'APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk porcerun.apk
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Porce'run Android" --notes "Dernière version Android de Porce'run"
+          gh release upload android-latest porcerun.apk --clobber
