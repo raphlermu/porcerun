@@ -543,6 +543,8 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
       const SizedBox(height: 6),
       const Center(child: Text('Touche ta pastille pour ajouter une photo', style: TextStyle(fontSize: 12, color: kMuted))),
+      const SizedBox(height: 16),
+      const StatsCard(),
       const SizedBox(height: 18),
       Row(children: [
         Expanded(child: TextField(controller: prenom, textCapitalization: TextCapitalization.words, decoration: deco('Prénom'), onChanged: (_) => setState(() {}))),
@@ -632,6 +634,79 @@ class PersonPage extends StatelessWidget {
           label: const Text('Envoyer un message', style: TextStyle(fontWeight: FontWeight.w800)),
         ),
       ]),
+    );
+  }
+}
+
+
+class StatsCard extends StatefulWidget {
+  const StatsCard({super.key});
+  @override
+  State<StatsCard> createState() => _StatsCardState();
+}
+
+class _StatsCardState extends State<StatsCard> {
+  Stats? st;
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    myStats().then((v) {
+      if (mounted) setState(() {
+        st = v;
+        loading = false;
+      });
+    }).catchError((_) {
+      if (mounted) setState(() => loading = false);
+    });
+  }
+
+  Widget cell(String v, String l) => Expanded(
+        child: Column(children: [
+          Text(v, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+          Text(l, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final x = st;
+    final has = x != null && x.count > 0;
+    String endurance = '—';
+    if (has) {
+      endurance = x.longestKm >= 15 ? 'Excellente' : x.longestKm >= 10 ? 'Très bonne' : x.longestKm >= 6 ? 'Bonne' : x.longestKm >= 3 ? 'En progrès' : 'Débutant';
+    }
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF3A3E46), Color(0xFF1C1E22)]),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 20, offset: Offset(0, 10))],
+      ),
+      child: loading
+          ? const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(color: kYellow)))
+          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('MES STATISTIQUES', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+              const SizedBox(height: 10),
+              if (!has)
+                const Text('Fais ta première sortie avec « Courir seul » ou une course du village : tes statistiques se calculeront automatiquement.', style: TextStyle(color: Colors.white70))
+              else ...[
+                Row(children: [cell('${x.count}', 'sorties'), cell(km1(x.totalKm), 'km au total'), cell(fmtTime(x.totalSec), 'temps total')]),
+                const SizedBox(height: 14),
+                Row(children: [
+                  cell(x.recentPace > 0 ? fmtPace(x.recentPace) : '—', 'allure moyenne\n(5 dernières)'),
+                  cell(x.bestPace > 0 ? fmtPace(x.bestPace) : '—', 'meilleure\nallure /km'),
+                  cell(km1(x.weekKm), 'km cette\nsemaine'),
+                ]),
+                const SizedBox(height: 14),
+                Row(children: [
+                  cell(km1(x.longestKm), 'plus longue\nsortie (km)'),
+                  cell(endurance, 'endurance'),
+                  cell(x.recentPace > 0 ? levelFromPace(x.recentPace) : '—', 'niveau calculé'),
+                ]),
+              ],
+            ]),
     );
   }
 }

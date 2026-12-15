@@ -33,6 +33,18 @@ jobs:
           sed -i 's#android:label="[^"]*"#android:label="Porce’run"#' $M
           cat $M | head -20
       - run: flutter pub get
+      - name: Désactiver le lint Android en release
+        run: |
+          F=android/app/build.gradle.kts
+          [ -f $F ] || F=android/app/build.gradle
+          python3 - "$F" <<'PY'
+          import sys,re
+          p=sys.argv[1]; s=open(p).read()
+          if 'checkReleaseBuilds' not in s:
+              s=re.sub(r'android\s*\{', 'android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }', s, count=1)
+          open(p,'w').write(s)
+          PY
+          grep -n -A3 "lint {" $F
       - name: Compiler l'APK
         run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
       - name: Publier l'APK

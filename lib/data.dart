@@ -95,3 +95,46 @@ Future<DateTime> startForAll(Run r) async {
   launchedKeys.add(launchKey(r.id, s));
   return s;
 }
+
+
+Future<void> saveActivity(double km, int seconds, String runId) async {
+  final row = <String, dynamic>{'km': double.parse(km.toStringAsFixed(2)), 'seconds': seconds};
+  if (runId.isNotEmpty) row['run_id'] = runId;
+  await sb.from('activities').insert(row);
+}
+
+class Stats {
+  const Stats(this.count, this.totalKm, this.totalSec, this.longestKm, this.bestPace, this.recentPace, this.weekKm);
+  final int count;
+  final double totalKm;
+  final int totalSec;
+  final double longestKm;
+  final double bestPace;
+  final double recentPace;
+  final double weekKm;
+}
+
+Future<Stats?> myStats() async {
+  final uid = sb.auth.currentUser?.id;
+  if (uid == null) return null;
+  final rows = await sb.from('activities').select('km,seconds,created_at').eq('user_id', uid).order('created_at', ascending: false);
+  var tk = 0.0, ts = 0, longest = 0.0, best = 0.0, wk = 0.0;
+  final weekAgo = DateTime.now().subtract(const Duration(days: 7));
+  final recent = <double>[];
+  for (final r in rows) {
+    final k = (r['km'] as num).toDouble();
+    final s = (r['seconds'] as num).toInt();
+    tk += k;
+    ts += s;
+    if (k > longest) longest = k;
+    if (k >= 1) {
+      final p = s / k;
+      if (best == 0 || p < best) best = p;
+      if (recent.length < 5) recent.add(p);
+    }
+    final d = DateTime.tryParse('${r['created_at']}');
+    if (d != null && d.isAfter(weekAgo)) wk += k;
+  }
+  final rp = recent.isEmpty ? 0.0 : recent.reduce((a, b) => a + b) / recent.length;
+  return Stats(rows.length, tk, ts, longest, best, rp, wk);
+}

@@ -900,3 +900,120 @@ IconData skyIcon(Sky s) {
       return Icons.thunderstorm;
   }
 }
+
+
+// ---------------------------------------------------------------------------
+// Météo de la semaine
+// ---------------------------------------------------------------------------
+
+class DayW {
+  const DayW(this.date, this.sky, this.tmax, this.tmin, this.pop, this.rain, this.wind);
+  final DateTime date;
+  final Sky sky;
+  final double tmax, tmin, rain, wind;
+  final int pop;
+}
+
+Future<List<DayW>?> fetchWeek() async {
+  try {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    final req = await client.getUrl(Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=49.22&longitude=6.68'
+        '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&timezone=auto&forecast_days=10'));
+    final res = await req.close().timeout(const Duration(seconds: 10));
+    final body = await res.transform(utf8.decoder).join();
+    client.close();
+    final d = (jsonDecode(body) as Map<String, dynamic>)['daily'] as Map<String, dynamic>;
+    final t = (d['time'] as List).cast<String>();
+    num n(String k, int i) => ((d[k] as List)[i] ?? 0) as num;
+    return [
+      for (var i = 0; i < t.length; i++)
+        DayW(DateTime.parse(t[i]), skyFromCode(n('weather_code', i).toInt()), n('temperature_2m_max', i).toDouble(), n('temperature_2m_min', i).toDouble(), n('precipitation_probability_max', i).toInt(), n('precipitation_sum', i).toDouble(), n('wind_speed_10m_max', i).toDouble()),
+    ];
+  } catch (_) {
+    return null;
+  }
+}
+
+class WeekWeatherPage extends StatefulWidget {
+  const WeekWeatherPage({super.key});
+  @override
+  State<WeekWeatherPage> createState() => _WeekWeatherPageState();
+}
+
+class _WeekWeatherPageState extends State<WeekWeatherPage> {
+  List<DayW>? days;
+  bool loading = true;
+  static const jours = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+
+  @override
+  void initState() {
+    super.initState();
+    fetchWeek().then((v) {
+      if (mounted) setState(() {
+        days = v;
+        loading = false;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final card = dark ? const Color(0xE61E2126) : const Color(0xF2FFFFFF);
+    final d = days;
+    double lo = 0, hi = 1;
+    if (d != null && d.isNotEmpty) {
+      lo = d.map((e) => e.tmin).reduce(math.min);
+      hi = d.map((e) => e.tmax).reduce(math.max);
+      if (hi - lo < 1) hi = lo + 1;
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Météo à Porcelette', style: TextStyle(fontWeight: FontWeight.w700))),
+      body: loading
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFFF5C518)))
+          : d == null
+              ? const Center(child: Text('Météo indisponible pour le moment.'))
+              : ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), children: [
+                  const WeatherHeader(),
+                  const SizedBox(height: 16),
+                  for (var i = 0; i < d.length; i++)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 5))]),
+                      child: Row(children: [
+                        SizedBox(
+                          width: 86,
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(i == 0 ? 'Aujourd\u2019hui' : i == 1 ? 'Demain' : jours[d[i].date.weekday - 1], style: const TextStyle(fontWeight: FontWeight.w700)),
+                            Text('${d[i].date.day}/${d[i].date.month}', style: const TextStyle(fontSize: 12, color: Color(0xFF8E9197))),
+                          ]),
+                        ),
+                        Icon(skyIcon(d[i].sky), color: d[i].sky == Sky.clear ? const Color(0xFFF5A700) : const Color(0xFF8E9197)),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 44,
+                          child: Text(d[i].pop > 0 ? '${d[i].pop} %' : '', style: const TextStyle(fontSize: 12, color: Color(0xFF4A90D9), fontWeight: FontWeight.w700)),
+                        ),
+                        Text('${d[i].tmin.round()}°', style: const TextStyle(color: Color(0xFF8E9197))),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: LayoutBuilder(builder: (_, c) {
+                            final a = (d[i].tmin - lo) / (hi - lo) * c.maxWidth;
+                            final b = (d[i].tmax - lo) / (hi - lo) * c.maxWidth;
+                            return Stack(children: [
+                              Container(height: 6, decoration: BoxDecoration(color: const Color(0x228E9197), borderRadius: BorderRadius.circular(3))),
+                              Positioned(left: a, width: math.max(6.0, b - a), child: Container(height: 6, decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF6BA5D6), Color(0xFFF5C518), Color(0xFFE08A6B)]), borderRadius: BorderRadius.circular(3)))),
+                            ]);
+                          }),
+                        ),
+                        const SizedBox(width: 6),
+                        Text('${d[i].tmax.round()}°', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      ]),
+                    ),
+                  const SizedBox(height: 6),
+                  const Text('Prévisions Open-Meteo pour Porcelette. Le pourcentage bleu = risque de pluie.', style: TextStyle(fontSize: 12, color: Color(0xFF8E9197))),
+                ]),
+    );
+  }
+}

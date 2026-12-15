@@ -300,9 +300,16 @@ class _RunsListState extends State<RunsList> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       children: [
-        if (!widget.onlyMine)
-          const WeatherHeader()
-        else ...[
+        if (!widget.onlyMine) ...[
+          GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true)))),
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('Courir seul maintenant', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+        ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),
           const Text('Mes courses', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
@@ -617,6 +624,16 @@ class _RunDetailState extends State<RunDetail> {
             trailing: const Icon(Icons.chat_bubble_outline, size: 20),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(p: c))),
           ),
+        if (r.joined) ...[
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RunChatScreen(run: r))),
+            icon: const Icon(Icons.forum_outlined),
+            label: const Text('Discussion de la course', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(height: 6),
+        ],
         if (r.joined && me != null)
           ListTile(contentPadding: EdgeInsets.zero, dense: true, leading: Avatar(me!, size: 38), title: Text('${me!.full} (toi)', style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: Text(me!.niveau)),
         const SizedBox(height: 14),
@@ -711,9 +728,11 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     cd = countdown();
-    routeFor(widget.run.id).then((v) {
-      if (mounted) setState(() => route = v);
-    });
+    if (widget.run.id.isNotEmpty) {
+      routeFor(widget.run.id).then((v) {
+        if (mounted) setState(() => route = v);
+      });
+    }
     timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
       if (cd > 0) {
@@ -786,7 +805,7 @@ class _LiveScreenState extends State<LiveScreen> {
     timer?.cancel();
     sub?.cancel();
     sw.stop();
-    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultScreen(km: km, seconds: sw.elapsed.inSeconds)));
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultScreen(km: km, seconds: sw.elapsed.inSeconds, runId: widget.run.id)));
   }
 
   @override
@@ -799,11 +818,12 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   Widget build(BuildContext context) {
     final pace = km > 0.05 ? sec / km : 0.0;
-    final prog = (km / widget.run.km).clamp(0.0, 1.0);
+    final solo = widget.run.km <= 0;
+    final prog = solo ? 0.0 : (km / widget.run.km).clamp(0.0, 1.0);
     final others = widget.run.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id).toList();
     final here = last == null ? null : Pt(last!.latitude, last!.longitude);
     return Scaffold(
-      appBar: AppBar(title: const Text('Course en direct', style: TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: Text(solo ? 'Sortie libre' : 'Course en direct', style: const TextStyle(fontWeight: FontWeight.w700))),
       body: Stack(children: [
         Padding(
           padding: const EdgeInsets.all(20),
@@ -820,6 +840,7 @@ class _LiveScreenState extends State<LiveScreen> {
               const SizedBox(width: 10),
               Stat(km1(speed), 'km/h'),
             ]),
+            if (!solo) ...[
             const SizedBox(height: 14),
             ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: prog, minHeight: 10, color: kYellow, backgroundColor: Colors.black12)),
             const SizedBox(height: 6),
@@ -827,6 +848,7 @@ class _LiveScreenState extends State<LiveScreen> {
               Text('${(prog * 100).round()} % du parcours', style: const TextStyle(fontSize: 12, color: kMuted)),
               Text('reste ${km1(math.max(0.0, widget.run.km - km))} km', style: const TextStyle(fontSize: 12, color: kMuted)),
             ]),
+            ],
             Expanded(
               child: ListView(children: [
                 if (gpsError != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(gpsError!, style: const TextStyle(color: kOrange))),
@@ -874,9 +896,10 @@ class _LiveScreenState extends State<LiveScreen> {
 }
 
 class ResultScreen extends StatelessWidget {
-  const ResultScreen({super.key, required this.km, required this.seconds});
+  const ResultScreen({super.key, required this.km, required this.seconds, this.runId = ''});
   final double km;
   final int seconds;
+  final String runId;
   @override
   Widget build(BuildContext context) {
     final pace = km > 0 ? seconds / km : 0.0;
@@ -902,8 +925,19 @@ class ResultScreen extends StatelessWidget {
         const SizedBox(height: 20),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+          onPressed: () async {
+            if (km >= 0.2) {
+              try {
+                await saveActivity(km, seconds, runId);
+              } catch (_) {}
+            }
+            if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+          },
+          child: Text(km >= 0.2 ? 'Enregistrer ma sortie' : 'Terminer', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        ),
+        TextButton(
           onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
-          child: const Text('Terminer', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          child: const Text('Ne pas enregistrer', style: TextStyle(color: kOrange)),
         ),
       ]),
     );
@@ -1180,4 +1214,118 @@ Future<TimeOfDay?> pickTime(BuildContext context, TimeOfDay initial) {
     );
   }
   return showTimePicker(context: context, initialTime: initial, builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true), child: child!));
+}
+
+
+// ---------------------------------------------------------------------------
+// Discussion de groupe d'une course
+// ---------------------------------------------------------------------------
+
+class RunChatScreen extends StatefulWidget {
+  const RunChatScreen({super.key, required this.run});
+  final Run run;
+  @override
+  State<RunChatScreen> createState() => _RunChatScreenState();
+}
+
+class _RunChatScreenState extends State<RunChatScreen> {
+  final ctrl = TextEditingController();
+  Timer? poll;
+  List<Map<String, dynamic>> msgs = [];
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+    poll = Timer.periodic(const Duration(seconds: 3), (_) => load());
+  }
+
+  Future<void> load() async {
+    try {
+      final rows = await sb.from('run_messages').select().eq('run_id', widget.run.id).order('created_at');
+      if (mounted) setState(() {
+        msgs = List<Map<String, dynamic>>.from(rows);
+        error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = 'Discussion indisponible pour le moment.');
+    }
+  }
+
+  Future<void> send(String t) async {
+    t = t.trim();
+    if (t.isEmpty) return;
+    ctrl.clear();
+    try {
+      await sb.from('run_messages').insert({'run_id': widget.run.id, 'body': t});
+      await load();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message non envoyé.')));
+    }
+  }
+
+  @override
+  void dispose() {
+    poll?.cancel();
+    ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const quick = ['J\u2019arrive dans 5 min', 'Je suis en retard', 'Je suis au point de départ', 'Je ne pourrai pas venir'];
+    return Scaffold(
+      appBar: AppBar(title: Text('Discussion · ${widget.run.long}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17))),
+      body: Column(children: [
+        Expanded(
+          child: error != null
+              ? Center(child: Text(error!, style: const TextStyle(color: kMuted)))
+              : msgs.isEmpty
+                  ? const Center(child: Text('Aucun message. Préviens les autres si tu es en retard !', textAlign: TextAlign.center, style: TextStyle(color: kMuted)))
+                  : ListView(padding: const EdgeInsets.all(16), children: [
+                      for (final m in msgs)
+                        Builder(builder: (_) {
+                          final mine = m['user_id'] == me?.id;
+                          final p = people[m['user_id']];
+                          final t = DateTime.tryParse('${m['created_at']}')?.toLocal();
+                          return Align(
+                            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                            child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                              if (!mine && p != null) Padding(padding: const EdgeInsets.only(right: 6), child: Avatar(p, size: 28)),
+                              Container(
+                                margin: const EdgeInsets.symmetric(vertical: 3),
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                                constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .7),
+                                decoration: BoxDecoration(color: mine ? kYellow : cardColor(context), borderRadius: BorderRadius.circular(18)),
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  if (!mine) Text(p?.prenom ?? 'Coureur', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kOrange)),
+                                  Text('${m['body']}', style: TextStyle(color: mine ? kAsphalt : null)),
+                                  if (t != null) Text('${t.hour.toString().padLeft(2, '0')}h${t.minute.toString().padLeft(2, '0')}', style: TextStyle(fontSize: 10, color: mine ? const Color(0x992A2D32) : kMuted)),
+                                ]),
+                              ),
+                            ]),
+                          );
+                        }),
+                    ]),
+        ),
+        SizedBox(
+          height: 44,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+            for (final q in quick) Padding(padding: const EdgeInsets.only(right: 6), child: ActionChip(label: Text(q), onPressed: () => send(q))),
+          ]),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+            child: Row(children: [
+              Expanded(child: TextField(controller: ctrl, onSubmitted: send, decoration: InputDecoration(hintText: 'Message aux inscrits…', border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)))),
+              const SizedBox(width: 8),
+              IconButton.filled(style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt), onPressed: () => send(ctrl.text), icon: const Icon(Icons.send)),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
 }
