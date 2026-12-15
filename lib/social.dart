@@ -201,6 +201,12 @@ class _SignupScreenState extends State<SignupScreen> {
               for (final n in const ['Tranquille', 'Régulier', 'Rapide'])
                 ChoiceChip(label: Text(n), selected: niveau == n, selectedColor: kYellow, onSelected: (_) => setState(() => niveau = n)),
             ]),
+            const SizedBox(height: 6),
+            Text(const {
+              'Tranquille': 'Allure plus lente que 6\'30 /km (moins de 9,2 km/h).',
+              'Régulier': 'Allure entre 5\'30 et 6\'30 /km (9,2 à 10,9 km/h).',
+              'Rapide': 'Allure plus rapide que 5\'30 /km (plus de 10,9 km/h).',
+            }[niveau] ?? '', style: const TextStyle(fontSize: 13, color: kMuted)),
           ],
           if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: kOrange))),
           const SizedBox(height: 20),
@@ -828,6 +834,12 @@ class _ProfilePageState extends State<ProfilePage> {
         for (final n in const ['Tranquille', 'Régulier', 'Rapide'])
           ChoiceChip(label: Text(n), selected: niveau == n, selectedColor: kYellow, onSelected: (_) => setState(() => niveau = n)),
       ]),
+            const SizedBox(height: 6),
+            Text(const {
+              'Tranquille': 'Allure plus lente que 6\'30 /km (moins de 9,2 km/h).',
+              'Régulier': 'Allure entre 5\'30 et 6\'30 /km (9,2 à 10,9 km/h).',
+              'Rapide': 'Allure plus rapide que 5\'30 /km (plus de 10,9 km/h).',
+            }[niveau] ?? '', style: const TextStyle(fontSize: 13, color: kMuted)),
       const SizedBox(height: 14),
       const Text('Genre (facultatif)', style: TextStyle(fontWeight: FontWeight.w700)),
       const SizedBox(height: 6),

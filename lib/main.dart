@@ -1348,7 +1348,13 @@ class _SchedulePageState extends State<SchedulePage> {
           ChoiceChip(label: Text(l), selected: level == l, selectedColor: kYellow, onSelected: (_) => setState(() => level = l)),
       ]),
       const SizedBox(height: 4),
-      const Text('« Tous niveaux » : ouvert à tout le monde, chacun à son rythme.', style: TextStyle(fontSize: 12, color: kMuted)),
+      const SizedBox(height: 6),
+      Text(const {
+        'Tous niveaux': 'Ouvert à tout le monde, chacun à son rythme.',
+        'Débutant': 'Allure plus lente que 7\'00 /km (moins de 8,5 km/h). 10 km en plus d\u20191 h 10.',
+        'Intermédiaire': 'Allure entre 5\'45 et 7\'00 /km (8,5 à 10,5 km/h). 10 km en 58 min à 1 h 10.',
+        'Confirmé': 'Allure plus rapide que 5\'45 /km (plus de 10,5 km/h). 10 km en moins de 58 min.',
+      }[level] ?? '', style: const TextStyle(fontSize: 13, color: kMuted)),
       const SizedBox(height: 20),
       FilledButton(
         style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
