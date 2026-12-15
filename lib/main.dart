@@ -353,6 +353,11 @@ class _RunsListState extends State<RunsList> {
           ),
         const SizedBox(height: 18),
         if (!widget.onlyMine) const Text('À venir', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        if (!widget.onlyMine && list.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text('Aucune course du village prévue pour l\u2019instant. Lance-toi : onglet ⊕ pour en programmer une !', style: TextStyle(color: kMuted)),
+          ),
         const SizedBox(height: 8),
         for (final r in (widget.onlyMine ? list : list.skip(1)))
           RunTile(run: r, onTap: () => open(r)),
