@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
@@ -128,11 +130,15 @@ class _RunsListState extends State<RunsList> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       children: [
-        Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
-        const SizedBox(height: 12),
-        Text(widget.onlyMine ? 'Mes courses' : "Porce'run", style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: kAsphalt)),
-        const SizedBox(height: 4),
-        Text(widget.onlyMine ? 'Les courses où tu es inscrit' : 'Courses solo de 10 km autour de Porcelette', style: const TextStyle(color: Colors.black54)),
+        if (!widget.onlyMine)
+          const WeatherHeader()
+        else ...[
+          Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
+          const SizedBox(height: 12),
+          const Text('Mes courses', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: kAsphalt)),
+          const SizedBox(height: 4),
+          const Text('Les courses où tu es inscrit', style: TextStyle(color: Colors.black54)),
+        ],
         const SizedBox(height: 18),
         if (!widget.onlyMine && list.isNotEmpty) FeaturedCard(run: list.first, onTap: () => open(list.first)),
         if (widget.onlyMine && list.isEmpty)
@@ -631,4 +637,292 @@ class _SchedulePageState extends State<SchedulePage> {
       ),
     ]);
   }
+}
+
+
+// ---------------------------------------------------------------------------
+// Météo en direct (Open-Meteo, gratuit, sans clé) + arrière-plan animé
+// ---------------------------------------------------------------------------
+
+enum Sky { clear, partly, cloudy, fog, rain, snow, storm }
+
+class WeatherNow {
+  const WeatherNow(this.sky, this.day, this.temp, this.wind);
+  final Sky sky;
+  final bool day;
+  final double? temp;
+  final double? wind;
+
+  String get label {
+    switch (sky) {
+      case Sky.clear:
+        return day ? 'Ciel dégagé' : 'Nuit claire';
+      case Sky.partly:
+        return 'Éclaircies';
+      case Sky.cloudy:
+        return 'Nuageux';
+      case Sky.fog:
+        return 'Brouillard';
+      case Sky.rain:
+        return 'Pluie';
+      case Sky.snow:
+        return 'Neige';
+      case Sky.storm:
+        return 'Orage';
+    }
+  }
+}
+
+Sky skyFromCode(int c) {
+  if (c == 0 || c == 1) return Sky.clear;
+  if (c == 2) return Sky.partly;
+  if (c == 3) return Sky.cloudy;
+  if (c == 45 || c == 48) return Sky.fog;
+  if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return Sky.rain;
+  if ((c >= 71 && c <= 77) || c == 85 || c == 86) return Sky.snow;
+  if (c >= 95) return Sky.storm;
+  return Sky.cloudy;
+}
+
+// Porcelette (Moselle), position approximative
+Future<WeatherNow?> fetchWeather() async {
+  try {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    final req = await client.getUrl(Uri.parse(
+        'https://api.open-meteo.com/v1/forecast?latitude=49.22&longitude=6.68&current=temperature_2m,weather_code,wind_speed_10m,is_day&timezone=auto'));
+    final res = await req.close().timeout(const Duration(seconds: 10));
+    final body = await res.transform(utf8.decoder).join();
+    client.close();
+    final cur = (jsonDecode(body) as Map<String, dynamic>)['current'] as Map<String, dynamic>;
+    return WeatherNow(
+      skyFromCode((cur['weather_code'] as num).toInt()),
+      (cur['is_day'] as num).toInt() == 1,
+      (cur['temperature_2m'] as num).toDouble(),
+      (cur['wind_speed_10m'] as num).toDouble(),
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+class WeatherHeader extends StatefulWidget {
+  const WeatherHeader({super.key});
+  @override
+  State<WeatherHeader> createState() => _WeatherHeaderState();
+}
+
+class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProviderStateMixin {
+  late final AnimationController ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 60))..repeat();
+  WeatherNow? real;
+  bool failed = false;
+  int test = 0;
+
+  static const tests = <WeatherNow>[
+    WeatherNow(Sky.clear, true, 12, 8),
+    WeatherNow(Sky.clear, false, 2, 5),
+    WeatherNow(Sky.partly, true, 9, 14),
+    WeatherNow(Sky.cloudy, true, 7, 18),
+    WeatherNow(Sky.rain, true, 6, 25),
+    WeatherNow(Sky.snow, true, -2, 10),
+    WeatherNow(Sky.fog, true, 3, 3),
+    WeatherNow(Sky.storm, true, 15, 40),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    fetchWeather().then((w) {
+      if (!mounted) return;
+      setState(() {
+        real = w;
+        failed = w == null;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final testing = test > 0;
+    final w = testing ? tests[test - 1] : (real ?? const WeatherNow(Sky.partly, true, null, null));
+    const shadow = [Shadow(color: Color(0x66000000), blurRadius: 6)];
+    return GestureDetector(
+      onTap: () => setState(() => test = (test + 1) % (tests.length + 1)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: SizedBox(
+          height: 220,
+          child: Stack(children: [
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: ctrl,
+                builder: (_, __) => CustomPaint(painter: SkyPainter(w.sky, w.day, ctrl.value)),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
+                const SizedBox(height: 12),
+                const Text("Porce'run", style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: Colors.white, shadows: shadow)),
+                const Text('Courses solo de 10 km autour de Porcelette', style: TextStyle(color: Colors.white, shadows: shadow)),
+                const Spacer(),
+                Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text(w.temp == null ? '--°' : '${w.temp!.round()}°', style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w800, color: Colors.white, height: 1, shadows: shadow)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(real == null && !testing ? (failed ? 'Météo indisponible' : 'Chargement…') : w.label,
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white, shadows: shadow)),
+                      Text(
+                        testing ? 'Mode test · touche pour changer' : (w.wind == null ? 'Maintenant à Porcelette' : 'Maintenant à Porcelette · vent ${w.wind!.round()} km/h'),
+                        style: const TextStyle(fontSize: 12, color: Colors.white, shadows: shadow),
+                      ),
+                    ]),
+                  ),
+                ]),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class SkyPainter extends CustomPainter {
+  SkyPainter(this.sky, this.day, this.t);
+  final Sky sky;
+  final bool day;
+  final double t;
+
+  List<Color> colors() {
+    List<Color> c;
+    switch (sky) {
+      case Sky.clear:
+        c = [const Color(0xFF3F95E0), const Color(0xFFBFE3FA)];
+        break;
+      case Sky.partly:
+        c = [const Color(0xFF5FA3DC), const Color(0xFFD3E5F2)];
+        break;
+      case Sky.cloudy:
+        c = [const Color(0xFF8795A3), const Color(0xFFC9D1D8)];
+        break;
+      case Sky.fog:
+        c = [const Color(0xFFAEB5BC), const Color(0xFFDADDE0)];
+        break;
+      case Sky.rain:
+        c = [const Color(0xFF4F5B67), const Color(0xFF8995A0)];
+        break;
+      case Sky.snow:
+        c = [const Color(0xFF93A6B8), const Color(0xFFE3EAF0)];
+        break;
+      case Sky.storm:
+        c = [const Color(0xFF2A313A), const Color(0xFF58636F)];
+        break;
+    }
+    if (!day) {
+      if (sky == Sky.clear || sky == Sky.partly) return [const Color(0xFF0B1030), const Color(0xFF2B3A67)];
+      return [Color.lerp(c[0], Colors.black, 0.55)!, Color.lerp(c[1], Colors.black, 0.5)!];
+    }
+    return c;
+  }
+
+  void cloud(Canvas canvas, double x, double y, double s, Color col) {
+    final p = Paint()..color = col;
+    canvas.drawCircle(Offset(x, y), 16 * s, p);
+    canvas.drawCircle(Offset(x + 18 * s, y - 10 * s), 22 * s, p);
+    canvas.drawCircle(Offset(x + 42 * s, y - 2 * s), 18 * s, p);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 16 * s, y, 76 * s, 16 * s), Radius.circular(8 * s)), p);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final cols = colors();
+    canvas.drawRect(Offset.zero & size, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: cols).createShader(Offset.zero & size));
+
+    final clearish = sky == Sky.clear || sky == Sky.partly;
+    if (clearish && day) {
+      final c = Offset(w * 0.82, h * 0.3);
+      canvas.drawCircle(c, 70, Paint()..shader = RadialGradient(colors: [const Color(0x99FFF2A8), const Color(0x00FFF2A8)]).createShader(Rect.fromCircle(center: c, radius: 70)));
+      final ray = Paint()..color = const Color(0xCCFFE680)..strokeWidth = 3..strokeCap = StrokeCap.round;
+      for (var i = 0; i < 12; i++) {
+        final a = i * math.pi / 6 + t * 2 * math.pi * 3;
+        canvas.drawLine(c + Offset(math.cos(a), math.sin(a)) * 34, c + Offset(math.cos(a), math.sin(a)) * 46, ray);
+      }
+      canvas.drawCircle(c, 26, Paint()..color = const Color(0xFFFFD84D));
+    }
+    if (clearish && !day) {
+      final rnd = math.Random(7);
+      for (var i = 0; i < 40; i++) {
+        final o = 0.4 + 0.6 * (0.5 + 0.5 * math.sin(t * 2 * math.pi * 12 + i));
+        canvas.drawCircle(Offset(rnd.nextDouble() * w, rnd.nextDouble() * h * 0.8), 1.2, Paint()..color = Colors.white.withOpacity(o * 0.8));
+      }
+      final c = Offset(w * 0.82, h * 0.3);
+      canvas.drawCircle(c, 24, Paint()..color = const Color(0xFFF5F0D0));
+      canvas.drawCircle(c + const Offset(10, -6), 21, Paint()..color = const Color(0xFF1B2447));
+    }
+
+    var clouds = 0;
+    switch (sky) {
+      case Sky.partly:
+        clouds = 3;
+        break;
+      case Sky.cloudy:
+      case Sky.rain:
+      case Sky.storm:
+        clouds = 6;
+        break;
+      case Sky.snow:
+        clouds = 5;
+        break;
+      default:
+        clouds = 0;
+    }
+    final dark = sky == Sky.rain || sky == Sky.storm;
+    final ccol = !day ? const Color(0xCC4A5568) : (dark ? const Color(0xE06B7783) : const Color(0xE6FFFFFF));
+    for (var i = 0; i < clouds; i++) {
+      final pos = (i * 0.23 + t * (1 + i % 2)) % 1.0;
+      cloud(canvas, (pos * 1.4 - 0.2) * w, h * (0.16 + (i % 3) * 0.13), 0.9 + (i % 3) * 0.25, ccol);
+    }
+
+    if (sky == Sky.fog) {
+      for (var i = 0; i < 4; i++) {
+        final dx = math.sin(t * 2 * math.pi + i) * 24;
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(-40 + dx, h * (0.25 + i * 0.17), w + 80, 34), const Radius.circular(17)), Paint()..color = Colors.white.withOpacity(day ? 0.38 : 0.15));
+      }
+    }
+
+    if (sky == Sky.rain || sky == Sky.storm) {
+      final rp = Paint()..color = Colors.white.withOpacity(0.55)..strokeWidth = 1.6..strokeCap = StrokeCap.round;
+      for (var i = 0; i < 70; i++) {
+        final y = (((i * 0.618) % 1) + t * 30) % 1 * h;
+        final x = ((i * 0.381) % 1) * w - y * 0.15;
+        canvas.drawLine(Offset(x, y), Offset(x - 3, y + 12), rp);
+      }
+    }
+    if (sky == Sky.snow) {
+      final sp = Paint()..color = Colors.white.withOpacity(0.9);
+      for (var i = 0; i < 55; i++) {
+        final y = (((i * 0.618) % 1) + t * 8) % 1 * h;
+        final x = ((i * 0.381) % 1) * w + math.sin(t * 2 * math.pi * 6 + i) * 10;
+        canvas.drawCircle(Offset(x, y), 1.8 + (i % 3), sp);
+      }
+    }
+    if (sky == Sky.storm) {
+      final k = t * 60;
+      if (k.floor() % 13 == 0 && k - k.floor() < 0.25) {
+        canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white.withOpacity(0.35));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant SkyPainter old) => true;
 }
