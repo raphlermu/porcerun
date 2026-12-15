@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'weather.dart';
 import 'social.dart';
 import 'data.dart';
+import 'gpx.dart';
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
+import 'package:geolocator/geolocator.dart';
 
 const kYellow = Color(0xFFF5C518);
 const kAsphalt = Color(0xFF2A2D32);
@@ -27,10 +31,11 @@ class PorceRunApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        scaffoldBackgroundColor: kCream,
+        scaffoldBackgroundColor: Colors.transparent,
         colorScheme: ColorScheme.fromSeed(seedColor: kYellow, primary: kYellow, onPrimary: const Color(0xFF1B1B1B), surface: kCream),
-        appBarTheme: const AppBarTheme(backgroundColor: kCream, foregroundColor: kAsphalt, elevation: 0),
+        appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: kAsphalt, elevation: 0, scrolledUnderElevation: 0),
       ),
+      builder: (context, child) => Stack(children: [const Positioned.fill(child: AppBackdrop()), if (child != null) Positioned.fill(child: child)]),
       home: const Root(),
     );
   }
@@ -157,12 +162,14 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   bool busyTick = false;
+  int n = 0;
 
   Future<void> tick() async {
     if (busyTick) return;
     busyTick = true;
     try {
-      await loadAll();
+      await loadAll(light: n % 5 != 0);
+      n++;
     } catch (_) {}
     busyTick = false;
     if (!mounted) return;
@@ -182,24 +189,26 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    final admin = me?.admin ?? false;
     final pages = [
       RunsList(onChanged: () => setState(() {}), onlyMine: false),
       RunsList(onChanged: () => setState(() {}), onlyMine: true),
-      SchedulePage(onPublished: () => setState(() => tab = 0)),
+      if (admin) SchedulePage(onPublished: () => setState(() => tab = 0)),
       MessagesPage(onReset: widget.onReset),
     ];
+    if (tab >= pages.length) tab = 0;
     return Scaffold(
       body: SafeArea(child: pages[tab]),
       bottomNavigationBar: NavigationBar(
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xCCFFFFFF),
         indicatorColor: kLight,
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.directions_run), label: 'Courses'),
-          NavigationDestination(icon: Icon(Icons.check_circle_outline), label: 'Mes courses'),
-          NavigationDestination(icon: Icon(Icons.add_circle_outline), label: 'Programmer'),
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Messages'),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.directions_run), label: 'Courses'),
+          const NavigationDestination(icon: Icon(Icons.check_circle_outline), label: 'Mes courses'),
+          if (admin) const NavigationDestination(icon: Icon(Icons.add_circle_outline), label: 'Programmer'),
+          const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Messages'),
         ],
       ),
     );
@@ -268,12 +277,6 @@ class FeaturedCard extends StatelessWidget {
         Text(run.long, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
         Text('${km1(run.km)} km · ${run.level} · ${run.count} inscrits', style: const TextStyle(color: Colors.white70)),
-        const SizedBox(height: 10),
-        const Row(children: [
-          Icon(Icons.wb_cloudy_outlined, color: kYellow, size: 18),
-          SizedBox(width: 6),
-          Expanded(child: Text('À 9h : 5 °C · éclaircies · vent 12 km/h', style: TextStyle(color: Colors.white))),
-        ]),
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -331,73 +334,137 @@ class RunTile extends StatelessWidget {
 }
 
 class RoutePainter extends CustomPainter {
-  RoutePainter({this.progress});
-  final double? progress;
-
-  Path build(Size s) {
-    final w = s.width, h = s.height;
-    final p = Path()..moveTo(w * 0.12, h * 0.75);
-    p.cubicTo(w * 0.02, h * 0.2, w * 0.35, h * 0.1, w * 0.55, h * 0.3);
-    p.cubicTo(w * 0.7, h * 0.45, w * 0.8, h * 0.1, w * 0.9, h * 0.25);
-    p.cubicTo(w * 1.0, h * 0.5, w * 0.8, h * 0.9, w * 0.55, h * 0.8);
-    p.cubicTo(w * 0.35, h * 0.72, w * 0.25, h * 0.95, w * 0.12, h * 0.75);
-    return p;
-  }
+  RoutePainter({this.points = const [], this.trail = const [], this.me});
+  final List<Pt> points;
+  final List<Pt> trail;
+  final Pt? me;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final path = build(size);
-    canvas.drawPath(path, Paint()..color = kAsphalt..style = PaintingStyle.stroke..strokeWidth = 4..strokeCap = StrokeCap.round);
-    final metric = path.computeMetrics().first;
-    final start = metric.getTangentForOffset(0)!.position;
-    canvas.drawCircle(start, 7, Paint()..color = kOrange);
-    if (progress != null) {
-      final pos = metric.getTangentForOffset(metric.length * progress!.clamp(0.0, 1.0))!.position;
-      canvas.drawCircle(pos, 9, Paint()..color = kYellow);
-      canvas.drawCircle(pos, 9, Paint()..color = kAsphalt..style = PaintingStyle.stroke..strokeWidth = 3);
+    final all = <Pt>[...points, ...trail, if (me != null) me!];
+    if (all.length < 2) return;
+    var minLat = all.first.lat, maxLat = all.first.lat, minLon = all.first.lon, maxLon = all.first.lon;
+    for (final p in all) {
+      minLat = math.min(minLat, p.lat);
+      maxLat = math.max(maxLat, p.lat);
+      minLon = math.min(minLon, p.lon);
+      maxLon = math.max(maxLon, p.lon);
+    }
+    final kx = math.cos((minLat + maxLat) / 2 * math.pi / 180);
+    final w = math.max((maxLon - minLon) * kx, 1e-6);
+    final h = math.max(maxLat - minLat, 1e-6);
+    final sc = math.min(size.width / w, size.height / h);
+    final ox = (size.width - w * sc) / 2;
+    final oy = (size.height - h * sc) / 2;
+    Offset pt(Pt p) => Offset(ox + (p.lon - minLon) * kx * sc, oy + (maxLat - p.lat) * sc);
+    if (points.length > 1) {
+      final path = Path()..moveTo(pt(points.first).dx, pt(points.first).dy);
+      for (final p in points.skip(1)) {
+        final o = pt(p);
+        path.lineTo(o.dx, o.dy);
+      }
+      canvas.drawPath(path, Paint()..color = kAsphalt..style = PaintingStyle.stroke..strokeWidth = 4..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+      canvas.drawCircle(pt(points.first), 7, Paint()..color = kOrange);
+    }
+    if (trail.length > 1) {
+      final path = Path()..moveTo(pt(trail.first).dx, pt(trail.first).dy);
+      for (final p in trail.skip(1)) {
+        final o = pt(p);
+        path.lineTo(o.dx, o.dy);
+      }
+      canvas.drawPath(path, Paint()..color = kYellow..style = PaintingStyle.stroke..strokeWidth = 5..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+    }
+    if (me != null) {
+      final o = pt(me!);
+      canvas.drawCircle(o, 9, Paint()..color = kYellow);
+      canvas.drawCircle(o, 9, Paint()..color = kAsphalt..style = PaintingStyle.stroke..strokeWidth = 3);
     }
   }
 
   @override
-  bool shouldRepaint(covariant RoutePainter old) => old.progress != progress;
+  bool shouldRepaint(covariant RoutePainter old) => true;
 }
 
 class RouteMap extends StatelessWidget {
-  const RouteMap({super.key, this.progress, this.height = 180});
-  final double? progress;
+  const RouteMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 180});
+  final List<Pt> points;
+  final List<Pt> trail;
+  final Pt? me;
   final double height;
   @override
   Widget build(BuildContext context) {
+    final empty = points.length < 2 && trail.length < 2;
     return Container(
       height: height,
       width: double.infinity,
       decoration: BoxDecoration(color: kMap, borderRadius: BorderRadius.circular(20)),
-      child: Padding(padding: const EdgeInsets.all(16), child: CustomPaint(painter: RoutePainter(progress: progress))),
+      child: empty
+          ? const Center(child: Text('Tracé pas encore disponible', style: TextStyle(color: Colors.black45)))
+          : Padding(padding: const EdgeInsets.all(16), child: CustomPaint(painter: RoutePainter(points: points, trail: trail, me: me))),
     );
   }
 }
 
-class WeatherCard extends StatelessWidget {
-  const WeatherCard({super.key, this.title = 'Météo sur ton créneau'});
+class WeatherCard extends StatefulWidget {
+  const WeatherCard({super.key, required this.date, required this.slot, this.title = 'Météo sur ton créneau'});
+  final DateTime date;
+  final String slot;
   final String title;
   @override
+  State<WeatherCard> createState() => _WeatherCardState();
+}
+
+class _WeatherCardState extends State<WeatherCard> {
+  List<HourW>? data;
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void didUpdateWidget(covariant WeatherCard old) {
+    super.didUpdateWidget(old);
+    if (old.date != widget.date || old.slot != widget.slot) load();
+  }
+
+  Future<void> load() async {
+    setState(() => loading = true);
+    final d = await fetchSlotWeather(widget.date, widget.slot);
+    if (!mounted) return;
+    setState(() {
+      data = d;
+      loading = false;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final d = data;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: kLight, borderRadius: BorderRadius.circular(20)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
+        Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
         const SizedBox(height: 12),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-          for (final h in hours)
-            Column(children: [
-              Text(h[0], style: const TextStyle(color: Colors.black54)),
-              const SizedBox(height: 6),
-              Icon(h[2] == 'sun' ? Icons.wb_sunny : Icons.cloud, color: h[2] == 'sun' ? kOrange : Colors.black45),
-              const SizedBox(height: 6),
-              Text(h[1], style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: kAsphalt)),
-            ]),
-        ]),
+        if (loading)
+          const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator(color: kYellow)))
+        else if (d == null)
+          const Text('Prévision pas encore disponible (elle apparaît environ 15 jours avant la course).', style: TextStyle(color: Colors.black54))
+        else
+          Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+            for (final h in d)
+              Column(children: [
+                Text('${h.h}h', style: const TextStyle(color: Colors.black54)),
+                const SizedBox(height: 6),
+                Icon(skyIcon(h.sky), color: h.sky == Sky.clear ? kOrange : Colors.black45),
+                const SizedBox(height: 6),
+                Text('${h.t.round()}°', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: kAsphalt)),
+                Text('${h.pop} %', style: const TextStyle(fontSize: 11, color: Colors.black45)),
+              ]),
+          ]),
       ]),
     );
   }
@@ -429,13 +496,23 @@ class RunDetail extends StatefulWidget {
 }
 
 class _RunDetailState extends State<RunDetail> {
+  List<Pt> route = [];
+
+  @override
+  void initState() {
+    super.initState();
+    routeFor(widget.run.id).then((v) {
+      if (mounted) setState(() => route = v);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = widget.run;
     return Scaffold(
       appBar: AppBar(title: Text(r.long, style: const TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(padding: const EdgeInsets.all(20), children: [
-        const RouteMap(),
+        RouteMap(points: route),
         const SizedBox(height: 14),
         Row(children: [
           Stat('${km1(r.km)} km', 'Distance'),
@@ -447,7 +524,7 @@ class _RunDetailState extends State<RunDetail> {
         const SizedBox(height: 10),
         Row(children: [Stat(r.level, 'Niveau conseillé')]),
         const SizedBox(height: 14),
-        const WeatherCard(),
+        WeatherCard(date: r.date, slot: r.slot),
         const SizedBox(height: 16),
         const Text('Coureurs inscrits', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kAsphalt)),
         const SizedBox(height: 6),
@@ -529,12 +606,20 @@ class LiveScreen extends StatefulWidget {
 
 class _LiveScreenState extends State<LiveScreen> {
   Timer? timer;
-  int sec = 0;
-  double km = 0;
-  bool paused = false;
-  double speed = 10.4;
+  StreamSubscription<Position>? sub;
+  final sw = Stopwatch();
   int cd = 0;
-  int ticks = 0;
+  int sec = 0;
+  double meters = 0;
+  double speed = 0;
+  bool paused = false;
+  bool started = false;
+  String? gpsError;
+  Position? last;
+  final List<Pt> trail = [];
+  List<Pt> route = [];
+
+  double get km => meters / 1000;
 
   int countdown() {
     final s = widget.startAt;
@@ -547,51 +632,104 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     cd = countdown();
-    // Démo : la course est simulée et accélérée (1 s = 20 s de course).
+    routeFor(widget.run.id).then((v) {
+      if (mounted) setState(() => route = v);
+    });
     timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
       if (cd > 0) {
         setState(() => cd = countdown());
-        ticks = 0;
         return;
       }
-      ticks++;
-      if (ticks % 4 != 0 || paused) return;
-      setState(() {
-        sec += 20;
-        speed = 10.4 + math.sin(sec / 120) * 0.6;
-        km += speed / 3600 * 20;
-        if (km >= widget.run.km) {
-          km = widget.run.km;
-          finish();
-        }
+      if (!started) {
+        started = true;
+        startTracking();
+      }
+      setState(() => sec = sw.elapsed.inSeconds);
+    });
+  }
+
+  Future<void> startTracking() async {
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+        if (mounted) setState(() => gpsError = 'Autorise la localisation dans les réglages du téléphone pour suivre ta course.');
+        return;
+      }
+      sw.start();
+      final LocationSettings settings = defaultTargetPlatform == TargetPlatform.iOS
+          ? AppleSettings(accuracy: LocationAccuracy.bestForNavigation, activityType: ActivityType.fitness, distanceFilter: 5, pauseLocationUpdatesAutomatically: false, showBackgroundLocationIndicator: true, allowBackgroundLocationUpdates: true)
+          : AndroidSettings(
+              accuracy: LocationAccuracy.best,
+              distanceFilter: 5,
+              foregroundNotificationConfig: const ForegroundNotificationConfig(notificationTitle: 'Porce\u2019run', notificationText: 'Suivi de ta course en cours', enableWakeLock: true),
+            );
+      sub = Geolocator.getPositionStream(locationSettings: settings).listen(onPos, onError: (_) {
+        if (mounted) setState(() => gpsError = 'Signal GPS perdu.');
       });
+    } catch (e) {
+      if (mounted) setState(() => gpsError = 'GPS indisponible : $e');
+    }
+  }
+
+  void onPos(Position p) {
+    if (paused || p.accuracy > 35) return;
+    final l = last;
+    if (l != null) {
+      final d = Geolocator.distanceBetween(l.latitude, l.longitude, p.latitude, p.longitude);
+      if (d > 1 && d < 120) meters += d;
+    }
+    last = p;
+    trail.add(Pt(p.latitude, p.longitude));
+    if (mounted) {
+      setState(() {
+        gpsError = null;
+        speed = p.speed < 0 ? 0 : p.speed * 3.6;
+      });
+    }
+  }
+
+  void togglePause() {
+    setState(() {
+      paused = !paused;
+      if (paused) {
+        sw.stop();
+        last = null;
+        speed = 0;
+      } else {
+        sw.start();
+      }
     });
   }
 
   void finish() {
     timer?.cancel();
-    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultScreen(km: km, seconds: sec)));
+    sub?.cancel();
+    sw.stop();
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultScreen(km: km, seconds: sw.elapsed.inSeconds)));
   }
 
   @override
   void dispose() {
     timer?.cancel();
+    sub?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final pace = km > 0.05 ? sec / km : 0.0;
-    final prog = km / widget.run.km;
+    final prog = (km / widget.run.km).clamp(0.0, 1.0);
     final others = widget.run.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id).toList();
+    final here = last == null ? null : Pt(last!.latitude, last!.longitude);
     return Scaffold(
       appBar: AppBar(title: const Text('Course en direct', style: TextStyle(fontWeight: FontWeight.w700))),
       body: Stack(children: [
         Padding(
           padding: const EdgeInsets.all(20),
           child: Column(children: [
-            RouteMap(progress: prog, height: 200),
+            RouteMap(points: route, trail: trail, me: here, height: 200),
             const SizedBox(height: 20),
             Text(km2(km), style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w800, color: kAsphalt, height: 1)),
             const Text('kilomètres', style: TextStyle(color: Colors.black54)),
@@ -608,17 +746,16 @@ class _LiveScreenState extends State<LiveScreen> {
             const SizedBox(height: 6),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               Text('${(prog * 100).round()} % du parcours', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-              Text('reste ${km1(widget.run.km - km)} km', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+              Text('reste ${km1(math.max(0.0, widget.run.km - km))} km', style: const TextStyle(fontSize: 12, color: Colors.black54)),
             ]),
             Expanded(
               child: ListView(children: [
+                if (gpsError != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(gpsError!, style: const TextStyle(color: kOrange))),
                 if (widget.startAt != null && others.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   const Text('Avec toi sur cette course', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
                   for (final o in others) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Avatar(o, size: 30), title: Text(o.full), trailing: Text(o.niveau, style: const TextStyle(color: Colors.black54))),
                 ],
-                TextButton.icon(onPressed: () => showLockPreview(context, km, sec, pace, widget.run.km), icon: const Icon(Icons.lock_outline, size: 18), label: const Text('Aperçu écran verrouillé')),
-                const Center(child: Text('Mode démo : course simulée (GPS réel à venir)', style: TextStyle(fontSize: 12, color: Colors.black45))),
               ]),
             ),
             const SizedBox(height: 12),
@@ -626,7 +763,7 @@ class _LiveScreenState extends State<LiveScreen> {
               IconButton.filled(
                 style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt, minimumSize: const Size(72, 72)),
                 iconSize: 36,
-                onPressed: () => setState(() => paused = !paused),
+                onPressed: togglePause,
                 icon: Icon(paused ? Icons.play_arrow : Icons.pause),
               ),
               const SizedBox(width: 20),
@@ -664,13 +801,11 @@ class ResultScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pace = km > 0 ? seconds / km : 0.0;
-    final level = levelFromPace(pace);
+    final level = km < 0.3 ? '—' : levelFromPace(pace);
     return Scaffold(
       appBar: AppBar(automaticallyImplyLeading: false, title: const Text('Résultat')),
       body: ListView(padding: const EdgeInsets.all(20), children: [
         const Text('Bien joué !', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: kAsphalt)),
-        const SizedBox(height: 14),
-        const RouteMap(progress: 1.0, height: 160),
         const SizedBox(height: 14),
         Row(children: [Stat('${km1(km)} km', 'Distance'), const SizedBox(width: 10), Stat(fmtTime(seconds), 'Temps'), const SizedBox(width: 10), Stat(fmtPace(pace), 'Allure /km')]),
         const SizedBox(height: 14),
@@ -682,16 +817,15 @@ class ResultScreen extends StatelessWidget {
             const SizedBox(height: 6),
             Text(level, style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
-            const Text('Calculé sur l\'allure moyenne de tes dernières sorties.', style: TextStyle(color: Colors.white70)),
+            const Text('Calculé sur l\'allure moyenne de cette sortie.', style: TextStyle(color: Colors.white70)),
           ]),
         ),
         const SizedBox(height: 20),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
           onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
-          child: const Text('Enregistrer la sortie', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          child: const Text('Terminer', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         ),
-        TextButton(onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst), child: const Text('Ne pas enregistrer', style: TextStyle(color: kOrange))),
       ]),
     );
   }
@@ -711,8 +845,34 @@ class _SchedulePageState extends State<SchedulePage> {
   DateTime date = DateTime.now().add(const Duration(days: 5));
   TimeOfDay from = const TimeOfDay(hour: 9, minute: 0);
   TimeOfDay to = const TimeOfDay(hour: 12, minute: 0);
-  bool gpx = false;
+  List<Pt> pts = [];
+  String? gpxText;
+  String gpxName = '';
   String level = 'Régulier';
+  bool publishing = false;
+
+  Future<void> pickGpx() async {
+    try {
+      final res = await FilePicker.platform.pickFiles(type: FileType.any, withData: true);
+      if (res == null || res.files.isEmpty) return;
+      final f = res.files.single;
+      final bytes = f.bytes;
+      if (bytes == null) return;
+      final text = utf8.decode(bytes, allowMalformed: true);
+      final p = parseGpx(text);
+      if (p.length < 2) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ce fichier ne contient pas de tracé GPX.')));
+        return;
+      }
+      setState(() {
+        pts = p;
+        gpxText = text;
+        gpxName = f.name;
+      });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import impossible : $e')));
+    }
+  }
 
   String t(TimeOfDay x) => '${x.hour}h${x.minute == 0 ? '' : x.minute.toString().padLeft(2, '0')}';
 
@@ -764,23 +924,23 @@ class _SchedulePageState extends State<SchedulePage> {
         ),
       ]),
       const SizedBox(height: 14),
-      const WeatherCard(title: 'Météo prévue sur ce créneau'),
+      WeatherCard(date: date, slot: '${t(from)} – ${t(to)}', title: 'Météo prévue sur ce créneau'),
       const SizedBox(height: 14),
       const Text('Tracé', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: kAsphalt)),
       const SizedBox(height: 8),
-      if (gpx) ...[
-        const RouteMap(height: 130),
+      if (pts.length > 1) ...[
+        RouteMap(points: pts, height: 130),
         const SizedBox(height: 6),
         Row(children: [
-          const Expanded(child: Text('10,2 km calculés depuis boucle-porcelette.gpx', style: TextStyle(color: Colors.black54))),
-          TextButton(onPressed: () => setState(() => gpx = false), child: const Text('Changer')),
+          Expanded(child: Text('${km1(lengthKm(pts))} km calculés depuis $gpxName', style: const TextStyle(color: Colors.black54))),
+          TextButton(onPressed: pickGpx, child: const Text('Changer')),
         ]),
       ] else
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 18), foregroundColor: kAsphalt),
-          onPressed: () => setState(() => gpx = true),
+          onPressed: pickGpx,
           icon: const Icon(Icons.upload_file),
-          label: const Text('Importer un fichier GPX (démo)'),
+          label: const Text('Importer un fichier GPX'),
         ),
       const SizedBox(height: 14),
       const Text('Niveau', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: kAsphalt)),
@@ -794,20 +954,28 @@ class _SchedulePageState extends State<SchedulePage> {
       const SizedBox(height: 20),
       FilledButton(
         style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-        onPressed: () async {
+        onPressed: publishing ? null : () async {
+          setState(() => publishing = true);
           try {
             final row = await sb.from('runs').insert({
               'run_date': date.toIso8601String().substring(0, 10),
               'slot': '${t(from)} – ${t(to)}',
-              'km': gpx ? 10.2 : 10.0,
+              'km': pts.length > 1 ? double.parse(lengthKm(pts).toStringAsFixed(1)) : 10.0,
+              'gpx': gpxText,
               'level': level,
             }).select().single();
             await sb.from('registrations').insert({'run_id': row['id']});
             await loadAll();
             if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Course publiée !')));
+            setState(() {
+              pts = [];
+              gpxText = null;
+              publishing = false;
+            });
             widget.onPublished();
           } catch (e) {
+            if (mounted) setState(() => publishing = false);
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erreur : $e')));
           }
         },

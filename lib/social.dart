@@ -7,8 +7,9 @@ import 'main.dart';
 const kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
 class Profile {
-  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow});
+  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow, this.admin = false});
   final String id;
+  final bool admin;
   String prenom, nom, niveau;
   int age;
   Color color;
@@ -24,6 +25,7 @@ class Profile {
       age: ((r['age'] ?? 0) as num).toInt(),
       niveau: (r['niveau'] ?? 'Régulier') as String,
       color: kAvatarColors[ci.abs() % kAvatarColors.length],
+      admin: r['admin'] == true,
     );
   }
 }

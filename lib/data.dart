@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'gpx.dart';
 import 'main.dart';
 import 'social.dart';
 
@@ -16,29 +17,50 @@ final Set<String> launchedKeys = {};
 
 String launchKey(String runId, DateTime s) => '$runId${s.millisecondsSinceEpoch}';
 
-Future<void> loadAll() async {
+Map<String, Set<String>> regsCache = {};
+final Map<String, List<Pt>> routeCache = {};
+
+Future<List<Pt>> routeFor(String id) async {
+  final c = routeCache[id];
+  if (c != null) return c;
+  try {
+    final row = await sb.from('runs').select('gpx').eq('id', id).single();
+    final g = row['gpx'] as String?;
+    final pts = g == null ? <Pt>[] : parseGpx(g);
+    routeCache[id] = pts;
+    return pts;
+  } catch (_) {
+    return [];
+  }
+}
+
+Future<void> loadAll({bool light = false}) async {
   final uid = sb.auth.currentUser?.id;
   if (uid == null) {
     me = null;
     return;
   }
-  final pr = await sb.from('profiles').select();
-  final map = <String, Profile>{};
-  for (final r in pr) {
-    final p = Profile.fromRow(r);
-    map[p.id] = p;
+  if (!light || people.isEmpty) {
+    final pr = await sb.from('profiles').select();
+    final map = <String, Profile>{};
+    for (final r in pr) {
+      final p = Profile.fromRow(r);
+      map[p.id] = p;
+    }
+    people = map;
+    crew
+      ..clear()
+      ..addAll(map.values.where((p) => p.id != uid));
+    final rg = await sb.from('registrations').select();
+    final regs0 = <String, Set<String>>{};
+    for (final g in rg) {
+      regs0.putIfAbsent(g['run_id'] as String, () => <String>{}).add(g['user_id'] as String);
+    }
+    regsCache = regs0;
   }
-  people = map;
-  me = map[uid];
-  crew
-    ..clear()
-    ..addAll(map.values.where((p) => p.id != uid));
-  final rr = await sb.from('runs').select().order('run_date');
-  final rg = await sb.from('registrations').select();
-  final regs = <String, Set<String>>{};
-  for (final g in rg) {
-    regs.putIfAbsent(g['run_id'] as String, () => <String>{}).add(g['user_id'] as String);
-  }
+  me = people[uid];
+  final regs = regsCache;
+  final rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at').order('run_date');
   final limit = DateTime.now().subtract(const Duration(days: 1));
   final list = <Run>[];
   for (final r in rr) {

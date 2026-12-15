@@ -249,7 +249,6 @@ class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProvider
     const shadow = [Shadow(color: Color(0x73000000), blurRadius: 8)];
     final cfg = sceneFor(w.sky, w.day);
     return GestureDetector(
-      onTap: () => setState(() => test = (test + 1) % (tests.length + 1)),
       onPanStart: (_) => dragging = true,
       onPanUpdate: (d) {
         final box = context.size;
@@ -281,7 +280,7 @@ class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProvider
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                       Text(skyLabel(w.sky, w.day), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white, shadows: shadow)),
                       Text(
-                        testing ? 'Mode test · touche pour changer' : (w.wind == null ? 'Porcelette' : 'Porcelette · vent ${w.wind!.round()} km/h'),
+                        (w.wind == null ? 'Porcelette' : 'Porcelette · vent ${w.wind!.round()} km/h'),
                         style: const TextStyle(fontSize: 12, color: Colors.white, shadows: shadow),
                       ),
                     ]),
@@ -765,4 +764,139 @@ class ScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant ScenePainter old) => old.cfg != cfg;
+}
+
+// ---------------------------------------------------------------------------
+// Fond de l'appli : la météo du moment, en flou
+// ---------------------------------------------------------------------------
+
+class AppBackdrop extends StatefulWidget {
+  const AppBackdrop({super.key});
+  @override
+  State<AppBackdrop> createState() => _AppBackdropState();
+}
+
+class _AppBackdropState extends State<AppBackdrop> {
+  final ValueNotifier<double> time = ValueNotifier(0);
+  final ValueNotifier<Offset> par = ValueNotifier(Offset.zero);
+  Timer? anim;
+  Timer? refresh;
+  WeatherNow? w;
+  double t = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+    refresh = Timer.periodic(const Duration(minutes: 10), (_) => load());
+    anim = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      t += .25;
+      time.value = t;
+    });
+  }
+
+  Future<void> load() async {
+    final x = await fetchWeather();
+    if (mounted && x != null) setState(() => w = x);
+  }
+
+  @override
+  void dispose() {
+    anim?.cancel();
+    refresh?.cancel();
+    time.dispose();
+    par.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var sky = w?.sky ?? Sky.partly;
+    final day = w?.day ?? true;
+    if (w != null && w!.precipNow >= 0.1 && sky != Sky.snow && sky != Sky.storm) sky = Sky.rain;
+    final cfg = sceneFor(sky, day);
+    return Stack(children: [
+      Positioned.fill(
+        child: RepaintBoundary(
+          child: ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16, tileMode: TileMode.clamp),
+            child: CustomPaint(painter: ScenePainter(cfg, time, par)),
+          ),
+        ),
+      ),
+      Positioned.fill(child: ColoredBox(color: day ? const Color(0x80F5F1E8) : const Color(0x66F5F1E8))),
+    ]);
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// Météo du créneau d'une course (prévision heure par heure)
+// ---------------------------------------------------------------------------
+
+class HourW {
+  const HourW(this.h, this.t, this.sky, this.pop);
+  final int h;
+  final double t;
+  final Sky sky;
+  final int pop;
+}
+
+List<int> slotHours(String slot) {
+  final m = RegExp(r'(\d{1,2})h').allMatches(slot).map((e) => int.parse(e.group(1)!)).toList();
+  if (m.isEmpty) return [9, 12];
+  if (m.length == 1) return [m[0], m[0] + 3];
+  return [m.first, m.last];
+}
+
+Future<List<HourW>?> fetchSlotWeather(DateTime date, String slot) async {
+  try {
+    final d = '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    final req = await client.getUrl(Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=49.22&longitude=6.68'
+        '&hourly=temperature_2m,weather_code,precipitation_probability&timezone=auto&start_date=$d&end_date=$d'));
+    final res = await req.close().timeout(const Duration(seconds: 10));
+    final body = await res.transform(utf8.decoder).join();
+    client.close();
+    final j = jsonDecode(body) as Map<String, dynamic>;
+    final h = j['hourly'];
+    if (h is! Map<String, dynamic>) return null;
+    final times = (h['time'] as List).cast<String>();
+    final temps = h['temperature_2m'] as List;
+    final codes = h['weather_code'] as List;
+    final pops = (h['precipitation_probability'] ?? []) as List;
+    final hs = slotHours(slot);
+    final out = <HourW>[];
+    for (var i = 0; i < times.length; i++) {
+      final hr = DateTime.parse(times[i]).hour;
+      if (hr < hs[0] || hr > hs[1] || temps[i] == null || codes[i] == null) continue;
+      out.add(HourW(hr, (temps[i] as num).toDouble(), skyFromCode((codes[i] as num).toInt()), i < pops.length && pops[i] != null ? (pops[i] as num).toInt() : 0));
+    }
+    if (out.length > 6) {
+      final step = (out.length / 6).ceil();
+      return [for (var i = 0; i < out.length; i += step) out[i]];
+    }
+    return out.isEmpty ? null : out;
+  } catch (_) {
+    return null;
+  }
+}
+
+IconData skyIcon(Sky s) {
+  switch (s) {
+    case Sky.clear:
+      return Icons.wb_sunny;
+    case Sky.partly:
+      return Icons.wb_cloudy;
+    case Sky.cloudy:
+      return Icons.cloud;
+    case Sky.fog:
+      return Icons.foggy;
+    case Sky.rain:
+      return Icons.water_drop;
+    case Sky.snow:
+      return Icons.ac_unit;
+    case Sky.storm:
+      return Icons.thunderstorm;
+  }
 }
