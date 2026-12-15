@@ -1,0 +1,25 @@
+name: Check App Store Connect builds
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - run: pip install pyjwt cryptography requests
+      - name: Lister les builds
+        run: |
+          python3 - <<'PY'
+          import os, time, jwt, requests, json
+          tok = jwt.encode({"iss": os.environ["ISSUER_ID"], "iat": int(time.time()), "exp": int(time.time())+900, "aud": "appstoreconnect-v1"},
+                           os.environ["KEY_P8"], algorithm="ES256", headers={"kid": os.environ["KEY_ID"]})
+          h = {"Authorization": "Bearer " + tok}
+          r = requests.get("https://api.appstoreconnect.apple.com/v1/apps", headers=h); print("apps", r.status_code, [(a["id"], a["attributes"]["name"], a["attributes"]["bundleId"]) for a in r.json().get("data", [])])
+          r = requests.get("https://api.appstoreconnect.apple.com/v1/builds?limit=10&sort=-uploadedDate", headers=h)
+          print("builds", r.status_code)
+          for b in r.json().get("data", []):
+              a = b["attributes"]; print(a.get("version"), a.get("processingState"), a.get("uploadedDate"), a.get("expired"))
+          print(json.dumps(r.json().get("errors"), indent=1))
+          PY
