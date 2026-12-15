@@ -10,6 +10,7 @@ import 'social.dart';
 import 'data.dart';
 import 'update.dart';
 import 'map.dart';
+import 'places.dart';
 import 'nav.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'gpx.dart';
@@ -1266,11 +1267,7 @@ class _SchedulePageState extends State<SchedulePage> {
         ),
       ]),
       const SizedBox(height: 8),
-      TextField(
-        controller: lieu,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: InputDecoration(prefixIcon: const Icon(Icons.place_outlined, color: kOrange), labelText: 'Lieu de départ (ex. place de l\u2019église)', border: UnderlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none), contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 12)),
-      ),
+      PlaceField(controller: lieu, label: 'Lieu de départ (ex. place de l\u2019église)'),
       const SizedBox(height: 8),
       TextField(
         controller: desc,
