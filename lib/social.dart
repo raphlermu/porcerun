@@ -526,7 +526,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mine == null) return;
     final other = widget.who.id;
     try {
-      final rows = await sb.from('messages').select().or('and(from_id.eq.$mine,to_id.eq.$other),and(from_id.eq.$other,to_id.eq.$mine)').order('created_at');
+      final rows = await sb.from('messages').select().or('and(from_id.eq.$mine,to_id.eq.$other),and(from_id.eq.$other,to_id.eq.$mine)').order('created_at', ascending: true);
       final list = <Bubble>[
         for (final r in rows) Bubble(text: '${r['body']}', mine: r['from_id'] == mine, at: DateTime.parse('${r['created_at']}').toLocal(), sender: r['from_id'] == mine ? me : widget.who),
       ];

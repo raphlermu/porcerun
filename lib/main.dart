@@ -1297,7 +1297,7 @@ class _RunChatScreenState extends State<RunChatScreen> {
 
   Future<void> load() async {
     try {
-      final rows = await sb.from('run_messages').select().eq('run_id', widget.run.id).order('created_at');
+      final rows = await sb.from('run_messages').select().eq('run_id', widget.run.id).order('created_at', ascending: true);
       final list = <Bubble>[
         for (final m in rows) Bubble(text: '${m['body']}', mine: m['user_id'] == me?.id, at: DateTime.parse('${m['created_at']}').toLocal(), sender: people[m['user_id']]),
       ];
