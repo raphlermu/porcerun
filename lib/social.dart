@@ -12,10 +12,10 @@ import 'main.dart';
 const kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
 class Profile {
-  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow, this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo});
+  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow, this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo, this.genre});
   final String id;
   final bool admin;
-  String? telephone, ville, club, bio, photo;
+  String? telephone, ville, club, bio, photo, genre;
   String prenom, nom, niveau;
   int age;
   Color color;
@@ -37,6 +37,7 @@ class Profile {
       club: r['club'] as String?,
       bio: r['bio'] as String?,
       photo: r['avatar_url'] as String?,
+      genre: r['genre'] as String?,
     );
   }
 }
@@ -82,6 +83,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final tel = TextEditingController();
   final ville = TextEditingController();
   String niveau = 'Régulier';
+  String? genre;
   int colorIdx = 0;
   bool login = false;
   bool busy = false;
@@ -126,6 +128,7 @@ class _SignupScreenState extends State<SignupScreen> {
         final row = <String, dynamic>{'id': u.id, 'prenom': prenom.text.trim(), 'nom': nom.text.trim(), 'age': a, 'niveau': niveau, 'avatar_color': '$colorIdx'};
         if (tel.text.trim().isNotEmpty) row['telephone'] = tel.text.trim();
         if (ville.text.trim().isNotEmpty) row['ville'] = ville.text.trim();
+        if (genre != null) row['genre'] = genre;
         await sb.from('profiles').insert(row);
       }
       await loadAll();
@@ -188,6 +191,10 @@ class _SignupScreenState extends State<SignupScreen> {
             const SizedBox(height: 10),
             TextField(controller: ville, textCapitalization: TextCapitalization.words, decoration: deco('Ville ou quartier (facultatif)')),
             const SizedBox(height: 16),
+            const Text('Genre (facultatif)', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            GenreChoice(value: genre, onChanged: (v) => setState(() => genre = v)),
+            const SizedBox(height: 14),
             const Text('Ton niveau', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Wrap(spacing: 8, children: [
@@ -227,6 +234,8 @@ class MessagesPage extends StatefulWidget {
 
 class _MessagesPageState extends State<MessagesPage> {
   String q = '';
+  String? g;
+  bool okG(Profile? p) => g == null || p?.genre == g;
   Timer? poll;
 
   @override
@@ -323,8 +332,8 @@ class _MessagesPageState extends State<MessagesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final list = convs.where((c) => q.isEmpty || c.title.toLowerCase().contains(q)).toList();
-    final others = crew.where((c) => q.isNotEmpty && c.full.toLowerCase().contains(q) && !convs.any((v) => v.person?.id == c.id)).toList();
+    final list = convs.where((c) => (q.isEmpty || c.title.toLowerCase().contains(q)) && (g == null || okG(c.person))).toList();
+    final others = crew.where((c) => (q.isNotEmpty || g != null) && (q.isEmpty || c.full.toLowerCase().contains(q)) && okG(c) && !convs.any((v) => v.person?.id == c.id)).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 20), children: [
       Row(children: [
         const Expanded(child: Text('Discussions', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
@@ -340,12 +349,18 @@ class _MessagesPageState extends State<MessagesPage> {
         onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
         decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Rechercher', contentPadding: const EdgeInsets.symmetric(vertical: 10), border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, children: [
+        ChoiceChip(label: const Text('Tous'), selected: g == null, onSelected: (_) => setState(() => g = null)),
+        ChoiceChip(avatar: const Icon(Icons.male, size: 18, color: Color(0xFF378ADD)), label: const Text('Hommes'), selected: g == 'H', onSelected: (_) => setState(() => g = 'H')),
+        ChoiceChip(avatar: const Icon(Icons.female, size: 18, color: Color(0xFFD4537E)), label: const Text('Femmes'), selected: g == 'F', onSelected: (_) => setState(() => g = 'F')),
+      ]),
+      const SizedBox(height: 10),
       if (crew.isNotEmpty && q.isEmpty)
         SizedBox(
           height: 86,
           child: ListView(scrollDirection: Axis.horizontal, children: [
-            for (final c in crew)
+            for (final c in crew.where(okG))
               GestureDetector(
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: c))).then((_) => refresh()),
                 child: Container(
@@ -374,7 +389,7 @@ class _MessagesPageState extends State<MessagesPage> {
         ),
       for (final c in list) convTile(c),
       for (final p in others)
-        ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 4), leading: Avatar(p, size: 54), title: Text(p.full, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: const Text('Nouvelle discussion'), tileColor: Colors.transparent, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh())),
+        ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 4), leading: Avatar(p, size: 54), title: PName(p, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: const Text('Nouvelle discussion'), tileColor: Colors.transparent, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh())),
     ]);
   }
 }
@@ -405,7 +420,7 @@ class _PeoplePickerState extends State<_PeoplePicker> {
       const SizedBox(height: 8),
       if (list.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Center(child: Text('Aucun coureur trouvé', style: TextStyle(color: kMuted)))),
       for (final p in list)
-        ListTile(tileColor: Colors.transparent, leading: Avatar(p, size: 46), title: Text(p.full, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: Text(p.niveau), onTap: () => widget.onPick(p)),
+        ListTile(tileColor: Colors.transparent, leading: Avatar(p, size: 46), title: PName(p, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: Text(p.niveau), onTap: () => widget.onPick(p)),
     ]);
   }
 }
@@ -572,14 +587,14 @@ class _ChatScreenState extends State<ChatScreen> {
           child: Row(children: [
             Avatar(widget.who, size: 38),
             const SizedBox(width: 10),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.who.full, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)), Text(widget.who.niveau, style: const TextStyle(fontSize: 12, color: kMuted))])),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [PName(widget.who, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)), Text(widget.who.niveau, style: const TextStyle(fontSize: 12, color: kMuted))])),
           ]),
         ),
       ),
       body: Column(children: [
         Expanded(
           child: msgs.isEmpty
-              ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Avatar(widget.who, size: 80), const SizedBox(height: 10), Text(widget.who.full, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)), const SizedBox(height: 4), const Text('Dis bonjour 👋', style: TextStyle(color: kMuted))]))
+              ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Avatar(widget.who, size: 80), const SizedBox(height: 10), PName(widget.who, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)), const SizedBox(height: 4), const Text('Dis bonjour 👋', style: TextStyle(color: kMuted))]))
               : BubbleList(items: msgs, controller: scroll),
         ),
         Composer(ctrl: ctrl, onSend: send),
@@ -655,6 +670,7 @@ class _ProfilePageState extends State<ProfilePage> {
   final club = TextEditingController(text: me?.club ?? '');
   final bio = TextEditingController(text: me?.bio ?? '');
   String niveau = me?.niveau ?? 'Régulier';
+  String? genre = me?.genre;
   int colorIdx = math.max(0, kAvatarColors.indexOf(me?.color ?? kYellow));
   bool saving = false;
   bool uploading = false;
@@ -755,6 +771,7 @@ class _ProfilePageState extends State<ProfilePage> {
         'ville': opt(ville),
         'club': opt(club),
         'bio': opt(bio),
+        'genre': genre,
       }).eq('id', me!.id);
       await loadAll();
       msg = 'Profil enregistré';
@@ -811,6 +828,10 @@ class _ProfilePageState extends State<ProfilePage> {
         for (final n in const ['Tranquille', 'Régulier', 'Rapide'])
           ChoiceChip(label: Text(n), selected: niveau == n, selectedColor: kYellow, onSelected: (_) => setState(() => niveau = n)),
       ]),
+      const SizedBox(height: 14),
+      const Text('Genre (facultatif)', style: TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      GenreChoice(value: genre, onChanged: (v) => setState(() => genre = v)),
       const SizedBox(height: 16),
       const Text('Pour te contacter (facultatif)', style: TextStyle(fontWeight: FontWeight.w700)),
       const Text('Visible par les autres coureurs inscrits.', style: TextStyle(fontSize: 12, color: kMuted)),
@@ -870,7 +891,7 @@ class PersonPage extends StatelessWidget {
       body: ListView(padding: const EdgeInsets.all(20), children: [
         Center(child: Container(decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 20, offset: Offset(0, 8))]), child: Avatar(p, size: 100))),
         const SizedBox(height: 12),
-        Center(child: Text(p.full, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800))),
+        Center(child: PName(p, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800))),
         Center(child: Text(p.age > 0 ? '${p.age} ans · ${p.niveau}' : p.niveau, style: const TextStyle(color: kMuted))),
         const SizedBox(height: 18),
         line(Icons.phone, 'Téléphone', p.telephone),
@@ -1054,4 +1075,35 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
+
+// Nom + petit symbole ♂ / ♀ (si la personne l'a précisé)
+class PName extends StatelessWidget {
+  const PName(this.p, {super.key, this.style});
+  final Profile p;
+  final TextStyle? style;
+  @override
+  Widget build(BuildContext context) {
+    final g = p.genre;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Flexible(child: Text(p.full, style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      if (g == 'H') const Padding(padding: EdgeInsets.only(left: 5), child: Icon(Icons.male, size: 18, color: Color(0xFF378ADD))),
+      if (g == 'F') const Padding(padding: EdgeInsets.only(left: 5), child: Icon(Icons.female, size: 18, color: Color(0xFFD4537E))),
+    ]);
+  }
+}
+
+class GenreChoice extends StatelessWidget {
+  const GenreChoice({super.key, required this.value, required this.onChanged});
+  final String? value;
+  final void Function(String?) onChanged;
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(spacing: 8, children: [
+      ChoiceChip(avatar: const Icon(Icons.male, size: 18, color: Color(0xFF378ADD)), label: const Text('Homme'), selected: value == 'H', onSelected: (_) => onChanged('H')),
+      ChoiceChip(avatar: const Icon(Icons.female, size: 18, color: Color(0xFFD4537E)), label: const Text('Femme'), selected: value == 'F', onSelected: (_) => onChanged('F')),
+      ChoiceChip(label: const Text('Ne pas préciser'), selected: value == null, onSelected: (_) => onChanged(null)),
+    ]);
+  }
 }

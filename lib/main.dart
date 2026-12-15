@@ -333,7 +333,7 @@ class _RunsListState extends State<RunsList> {
           const SizedBox(height: 12),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true)))),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5))))),
             icon: const Icon(Icons.play_arrow),
             label: const Text('Courir seul maintenant', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
@@ -732,7 +732,7 @@ class _RunDetailState extends State<RunDetail> {
             contentPadding: EdgeInsets.zero,
             dense: true,
             leading: Avatar(c, size: 38),
-            title: Text(c.full, style: const TextStyle(fontWeight: FontWeight.w600)),
+            title: PName(c, style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Builder(builder: (_) {
               final lp = positions.where((x) => x.userId == c.id).firstOrNull;
               if (checkedIn.contains('${r.id}:${c.id}')) return const Text('✅ est là', style: TextStyle(color: Colors.green, fontWeight: FontWeight.w700));
@@ -811,7 +811,7 @@ class _RunDetailState extends State<RunDetail> {
           const SizedBox(height: 12),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r))),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, startAt: DateTime.now().add(const Duration(seconds: 5))))),
             icon: const Icon(Icons.play_arrow),
             label: const Text('Démarrer ma course', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
@@ -900,7 +900,9 @@ class _LiveScreenState extends State<LiveScreen> {
     timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
       if (cd > 0) {
-        setState(() => cd = countdown());
+        final n = countdown();
+        if (n != cd && n > 0 && n <= 3) voice.say('$n');
+        setState(() => cd = n);
         return;
       }
       if (!started) {
@@ -1110,9 +1112,9 @@ class _LiveScreenState extends State<LiveScreen> {
               color: const Color(0xEB2A2D32),
               child: Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Text('Départ pour tous dans', style: TextStyle(color: Colors.white, fontSize: 20)),
+                  Text(widget.run.ids.length > 1 && widget.run.id.isNotEmpty ? 'Départ dans' : 'Prêt ? Départ dans', style: const TextStyle(color: Colors.white, fontSize: 20)),
                   Text('$cd', style: const TextStyle(color: kYellow, fontSize: 140, fontWeight: FontWeight.w800, height: 1.1)),
-                  const Text('Tout le monde part en même temps', style: TextStyle(color: Colors.white70)),
+                  Text(widget.run.id.isEmpty ? 'Range ton téléphone, le GPS démarre tout seul' : 'Tout le monde part en même temps', style: const TextStyle(color: Colors.white70)),
                 ]),
               ),
             ),
