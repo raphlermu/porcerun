@@ -353,7 +353,7 @@ class _RunsListState extends State<RunsList> {
             child: Center(child: Text("Tu n'es inscrit à aucune course.", style: TextStyle(color: kMuted))),
           ),
         const SizedBox(height: 18),
-        if (!widget.onlyMine) const Text('À venir', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        if (!widget.onlyMine) const SectionTitle('À venir', Icons.event),
         if (!widget.onlyMine && list.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
@@ -364,7 +364,7 @@ class _RunsListState extends State<RunsList> {
           RunTile(run: r, onTap: () => open(r)),
         if (!widget.onlyMine) ...[
           const SizedBox(height: 18),
-          const Text('Courses officielles autour de toi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SectionTitle('Courses officielles autour de toi', Icons.emoji_events_outlined),
           const SizedBox(height: 8),
           Glass(
             padding: EdgeInsets.zero,
@@ -1409,9 +1409,16 @@ class Glass extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        color: cardColor(context),
-        border: Border.all(color: cardBorder(context)),
-        boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 18, offset: Offset(0, 8))],
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark(context) ? const [Color(0xF02C3038), Color(0xF01A1D22)] : const [Color(0xFFFFFFFF), Color(0xF2F4F1EA)],
+        ),
+        border: Border.all(color: isDark(context) ? const Color(0x33FFFFFF) : const Color(0xE6FFFFFF)),
+        boxShadow: [
+          BoxShadow(color: isDark(context) ? const Color(0x66000000) : const Color(0x22000000), blurRadius: 22, offset: const Offset(0, 10)),
+          BoxShadow(color: isDark(context) ? const Color(0x14FFFFFF) : const Color(0xCCFFFFFF), blurRadius: 1, offset: const Offset(0, -1)),
+        ],
       ),
       child: Material(type: MaterialType.transparency, child: Padding(padding: padding, child: child)),
     );
@@ -1589,5 +1596,22 @@ class _RunChatScreenState extends State<RunChatScreen> {
         Composer(ctrl: ctrl, onSend: send, hint: 'Message aux inscrits…'),
       ]),
     );
+  }
+}
+
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, this.icon, {super.key});
+  final String text;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: [
+      Container(width: 4, height: 22, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(2))),
+      const SizedBox(width: 10),
+      Icon(icon, size: 20, color: kYellow),
+      const SizedBox(width: 8),
+      Expanded(child: Text(text, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: .2))),
+    ]);
   }
 }
