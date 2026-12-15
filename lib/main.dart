@@ -568,26 +568,58 @@ class _WeatherCardState extends State<WeatherCard> {
   @override
   Widget build(BuildContext context) {
     final d = data;
+    Sky main = Sky.partly;
+    if (d != null && d.isNotEmpty) {
+      final c = <Sky, int>{};
+      for (final h in d) {
+        c[h.sky] = (c[h.sky] ?? 0) + 1;
+      }
+      main = c.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+    }
+    final cols = {
+      Sky.clear: [const Color(0xFF2F7FD6), const Color(0xFF6DB3F2)],
+      Sky.partly: [const Color(0xFF4F7DB3), const Color(0xFF8DB0D6)],
+      Sky.cloudy: [const Color(0xFF5B6878), const Color(0xFF8A96A4)],
+      Sky.fog: [const Color(0xFF7D8791), const Color(0xFFA9B1B8)],
+      Sky.rain: [const Color(0xFF3E4C5E), const Color(0xFF66778A)],
+      Sky.snow: [const Color(0xFF6F8BA8), const Color(0xFFAFC2D6)],
+      Sky.storm: [const Color(0xFF262D38), const Color(0xFF4A5566)],
+    }[main]!;
+    Color ic(Sky s) => s == Sky.clear ? const Color(0xFFFFD43B) : (s == Sky.rain || s == Sky.storm ? const Color(0xFFBFE0FF) : Colors.white);
+    double lo = 0, hi = 0;
+    if (d != null && d.isNotEmpty) {
+      lo = d.map((e) => e.t).reduce(math.min);
+      hi = d.map((e) => e.t).reduce(math.max);
+    }
+    const w = TextStyle(color: Colors.white);
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: isDark(context) ? const Color(0xE6262A30) : const Color(0xE6FFF3C4), borderRadius: BorderRadius.circular(22), border: Border.all(color: cardBorder(context)), boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 18, offset: Offset(0, 8))]),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: cols),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 18, offset: Offset(0, 8))],
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 12),
+        Row(children: [
+          const Icon(Icons.schedule, size: 14, color: Colors.white70),
+          const SizedBox(width: 6),
+          Expanded(child: Text(widget.title.toUpperCase(), style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .8))),
+          if (d != null && d.isNotEmpty) Text('${skyLabel(main, true)} · ↓${lo.round()}° ↑${hi.round()}°', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+        ]),
+        const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Divider(height: 1, color: Colors.white24)),
         if (loading)
-          const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator(color: kYellow)))
+          const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator(color: Colors.white)))
         else if (d == null)
-          const Text('Prévision pas encore disponible (elle apparaît environ 15 jours avant la course).', style: TextStyle(color: kMuted))
+          const Text('Prévision pas encore disponible (elle apparaît environ 15 jours avant la course).', style: TextStyle(color: Colors.white70))
         else
           Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             for (final h in d)
               Column(children: [
-                Text('${h.h}h', style: const TextStyle(color: kMuted)),
-                const SizedBox(height: 6),
-                Icon(skyIcon(h.sky), color: h.sky == Sky.clear ? kOrange : kMuted),
-                const SizedBox(height: 6),
-                Text('${h.t.round()}°', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                Text('${h.pop} %', style: const TextStyle(fontSize: 11, color: kMuted)),
+                Text('${h.h}h', style: w.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                Icon(skyIcon(h.sky), color: ic(h.sky), size: 28, shadows: const [Shadow(color: Color(0x40000000), blurRadius: 6)]),
+                SizedBox(height: 16, child: h.pop >= 10 ? Text('${h.pop} %', style: const TextStyle(color: Color(0xFFBFE0FF), fontSize: 11, fontWeight: FontWeight.w700)) : null),
+                Text('${h.t.round()}°', style: w.copyWith(fontWeight: FontWeight.w700, fontSize: 20)),
               ]),
           ]),
       ]),
