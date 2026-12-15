@@ -19,6 +19,43 @@ const kAsphalt = Color(0xFF2A2D32);
 const kCream = Color(0xFFF5F1E8);
 const kLight = Color(0xFFFFF3C4);
 const kMap = Color(0xFFEDE8D8);
+const kMuted = Color(0xFF8E9197);
+
+bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
+Color cardColor(BuildContext c) => isDark(c) ? const Color(0xE61E2126) : const Color(0xF2FFFFFF);
+Color cardBorder(BuildContext c) => isDark(c) ? const Color(0x22FFFFFF) : const Color(0xB3FFFFFF);
+
+ThemeData buildTheme(Brightness b) {
+  final dark = b == Brightness.dark;
+  final ink = dark ? const Color(0xFFF2F2F4) : kAsphalt;
+  final field = dark ? const Color(0xFF26292F) : const Color(0xF7FFFFFF);
+  return ThemeData(
+    useMaterial3: true,
+    brightness: b,
+    filledButtonTheme: FilledButtonThemeData(
+      style: ButtonStyle(
+        elevation: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.pressed) ? 1 : 8),
+        shadowColor: const WidgetStatePropertyAll(Color(0x80C99A00)),
+        overlayColor: const WidgetStatePropertyAll(Color(0x33FFFFFF)),
+        animationDuration: const Duration(milliseconds: 160),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: field,
+      labelStyle: TextStyle(color: dark ? const Color(0xFFB4B7BD) : const Color(0xFF55585E), fontSize: 15),
+      floatingLabelStyle: TextStyle(color: dark ? kYellow : kOrange, fontWeight: FontWeight.w700),
+      hintStyle: const TextStyle(color: kMuted),
+    ),
+    textTheme: TextTheme(bodyMedium: TextStyle(fontSize: 15, color: ink), bodySmall: TextStyle(fontSize: 13, color: ink), bodyLarge: TextStyle(color: ink), titleMedium: TextStyle(color: ink)),
+    listTileTheme: ListTileThemeData(tileColor: dark ? const Color(0xE61E2126) : const Color(0xF2FFFFFF), textColor: ink, iconColor: ink),
+    chipTheme: const ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: Color(0x33000000)),
+    scaffoldBackgroundColor: Colors.transparent,
+    colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: const Color(0xFF1B1B1B), surface: dark ? const Color(0xFF16181C) : kCream, onSurface: ink),
+    appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0),
+    iconTheme: IconThemeData(color: ink),
+  );
+}
 const kOrange = Color(0xFFB8400F);
 
 Future<void> main() async {
@@ -37,21 +74,9 @@ class PorceRunApp extends StatelessWidget {
       supportedLocales: const [Locale('fr', 'FR')],
       localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        filledButtonTheme: FilledButtonThemeData(
-          style: ButtonStyle(
-            elevation: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.pressed) ? 1 : 8),
-            shadowColor: const WidgetStatePropertyAll(Color(0x80C99A00)),
-            overlayColor: const WidgetStatePropertyAll(Color(0x33FFFFFF)),
-            animationDuration: const Duration(milliseconds: 160),
-          ),
-        ),
-        chipTheme: const ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: Color(0x33000000)),
-        scaffoldBackgroundColor: Colors.transparent,
-        colorScheme: ColorScheme.fromSeed(seedColor: kYellow, primary: kYellow, onPrimary: const Color(0xFF1B1B1B), surface: kCream),
-        appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: kAsphalt, elevation: 0, scrolledUnderElevation: 0),
-      ),
+      themeMode: ThemeMode.system,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
       builder: (context, child) => Stack(children: [const Positioned.fill(child: AppBackdrop()), if (child != null) Positioned.fill(child: child)]),
       home: const Root(),
     );
@@ -236,8 +261,8 @@ class _HomeShellState extends State<HomeShell> {
           filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
           child: NavigationBar(
         labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-        backgroundColor: const Color(0x99FFFFFF),
-        indicatorColor: kLight,
+        backgroundColor: isDark(context) ? const Color(0xB3121417) : const Color(0x99FFFFFF),
+        indicatorColor: isDark(context) ? const Color(0x55F5C518) : kLight,
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: [
@@ -280,19 +305,19 @@ class _RunsListState extends State<RunsList> {
         else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),
-          const Text('Mes courses', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: kAsphalt)),
+          const Text('Mes courses', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          const Text('Les courses où tu es inscrit', style: TextStyle(color: Colors.black54)),
+          const Text('Les courses où tu es inscrit', style: TextStyle(color: kMuted)),
         ],
         const SizedBox(height: 18),
         if (!widget.onlyMine && list.isNotEmpty) FeaturedCard(run: list.first, onTap: () => open(list.first)),
         if (widget.onlyMine && list.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 40),
-            child: Center(child: Text("Tu n'es inscrit à aucune course.", style: TextStyle(color: Colors.black54))),
+            child: Center(child: Text("Tu n'es inscrit à aucune course.", style: TextStyle(color: kMuted))),
           ),
         const SizedBox(height: 18),
-        if (!widget.onlyMine) const Text('À venir', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: kAsphalt)),
+        if (!widget.onlyMine) const Text('À venir', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         for (final r in (widget.onlyMine ? list : list.skip(1)))
           RunTile(run: r, onTap: () => open(r)),
@@ -360,19 +385,19 @@ class RunTile extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               decoration: BoxDecoration(color: kLight, borderRadius: BorderRadius.circular(14)),
               child: Column(children: [
-                Text(run.day, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: kAsphalt)),
+                Text(run.day, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF2A2D32))),
                 Text(run.month, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: kOrange)),
               ]),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${km1(run.km)} km · ${run.level}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: kAsphalt)),
+                Text('${km1(run.km)} km · ${run.level}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                 const SizedBox(height: 2),
-                Text('${run.slot} · ${run.count} inscrits', style: const TextStyle(color: Colors.black54)),
+                Text('${run.slot} · ${run.count} inscrits', style: const TextStyle(color: kMuted)),
               ]),
             ),
-            if (run.joined) const Icon(Icons.check_circle, color: kOrange) else const Icon(Icons.chevron_right, color: Colors.black38),
+            if (run.joined) const Icon(Icons.check_circle, color: kOrange) else const Icon(Icons.chevron_right, color: kMuted),
           ]),
         ),
       ),
@@ -383,7 +408,8 @@ class RunTile extends StatelessWidget {
 }
 
 class RoutePainter extends CustomPainter {
-  RoutePainter({this.points = const [], this.trail = const [], this.me});
+  RoutePainter({this.points = const [], this.trail = const [], this.me, this.line = kAsphalt});
+  final Color line;
   final List<Pt> points;
   final List<Pt> trail;
   final Pt? me;
@@ -412,7 +438,7 @@ class RoutePainter extends CustomPainter {
         final o = pt(p);
         path.lineTo(o.dx, o.dy);
       }
-      canvas.drawPath(path, Paint()..color = kAsphalt..style = PaintingStyle.stroke..strokeWidth = 4..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+      canvas.drawPath(path, Paint()..color = line..style = PaintingStyle.stroke..strokeWidth = 4..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
       canvas.drawCircle(pt(points.first), 7, Paint()..color = kOrange);
     }
     if (trail.length > 1) {
@@ -446,10 +472,10 @@ class RouteMap extends StatelessWidget {
     return Container(
       height: height,
       width: double.infinity,
-      decoration: BoxDecoration(color: kMap, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: isDark(context) ? const Color(0xFF23262B) : kMap, borderRadius: BorderRadius.circular(20)),
       child: empty
-          ? const Center(child: Text('Tracé pas encore disponible', style: TextStyle(color: Colors.black45)))
-          : Padding(padding: const EdgeInsets.all(16), child: CustomPaint(painter: RoutePainter(points: points, trail: trail, me: me))),
+          ? const Center(child: Text('Tracé pas encore disponible', style: TextStyle(color: kMuted)))
+          : Padding(padding: const EdgeInsets.all(16), child: CustomPaint(painter: RoutePainter(points: points, trail: trail, me: me, line: isDark(context) ? const Color(0xFFE8E8EA) : kAsphalt))),
     );
   }
 }
@@ -494,24 +520,24 @@ class _WeatherCardState extends State<WeatherCard> {
     final d = data;
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: const Color(0xB3FFF3C4), borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0x99FFFFFF)), boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 18, offset: Offset(0, 8))]),
+      decoration: BoxDecoration(color: isDark(context) ? const Color(0xE6262A30) : const Color(0xE6FFF3C4), borderRadius: BorderRadius.circular(22), border: Border.all(color: cardBorder(context)), boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 18, offset: Offset(0, 8))]),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
+        Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
         if (loading)
           const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator(color: kYellow)))
         else if (d == null)
-          const Text('Prévision pas encore disponible (elle apparaît environ 15 jours avant la course).', style: TextStyle(color: Colors.black54))
+          const Text('Prévision pas encore disponible (elle apparaît environ 15 jours avant la course).', style: TextStyle(color: kMuted))
         else
           Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             for (final h in d)
               Column(children: [
-                Text('${h.h}h', style: const TextStyle(color: Colors.black54)),
+                Text('${h.h}h', style: const TextStyle(color: kMuted)),
                 const SizedBox(height: 6),
-                Icon(skyIcon(h.sky), color: h.sky == Sky.clear ? kOrange : Colors.black45),
+                Icon(skyIcon(h.sky), color: h.sky == Sky.clear ? kOrange : kMuted),
                 const SizedBox(height: 6),
-                Text('${h.t.round()}°', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: kAsphalt)),
-                Text('${h.pop} %', style: const TextStyle(fontSize: 11, color: Colors.black45)),
+                Text('${h.t.round()}°', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                Text('${h.pop} %', style: const TextStyle(fontSize: 11, color: kMuted)),
               ]),
           ]),
       ]),
@@ -527,10 +553,10 @@ class Stat extends StatelessWidget {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-        decoration: BoxDecoration(color: const Color(0xC7FFFFFF), borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0x99FFFFFF)), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 14, offset: Offset(0, 6))]),
+        decoration: BoxDecoration(color: cardColor(context), borderRadius: BorderRadius.circular(18), border: Border.all(color: cardBorder(context)), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 14, offset: Offset(0, 6))]),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: kAsphalt)),
-          Text(label, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          Text(label, style: const TextStyle(fontSize: 12, color: kMuted)),
         ]),
       ),
     );
@@ -579,7 +605,7 @@ class _RunDetailState extends State<RunDetail> {
         const SizedBox(height: 14),
         WeatherCard(date: r.date, slot: r.slot),
         const SizedBox(height: 16),
-        const Text('Coureurs inscrits', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kAsphalt)),
+        const Text('Coureurs inscrits', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         for (final c in r.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id))
           ListTile(
@@ -609,7 +635,7 @@ class _RunDetailState extends State<RunDetail> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(color: kLight, borderRadius: BorderRadius.circular(14)),
-            child: const Row(children: [Icon(Icons.check_circle, color: kOrange), SizedBox(width: 10), Text('Tu es inscrit', style: TextStyle(fontWeight: FontWeight.w700))]),
+            child: const Row(children: [Icon(Icons.check_circle, color: kOrange), SizedBox(width: 10), Text('Tu es inscrit', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt))]),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
@@ -621,7 +647,7 @@ class _RunDetailState extends State<RunDetail> {
           if (r.organizer == me?.id) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: kAsphalt, side: const BorderSide(color: kAsphalt), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            style: OutlinedButton.styleFrom(side: const BorderSide(color: kMuted), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
             onPressed: () async {
               try {
                 final st = await startForAll(r);
@@ -632,7 +658,7 @@ class _RunDetailState extends State<RunDetail> {
             icon: const Icon(Icons.groups),
             label: const Text('Lancer pour tous (organisateur)', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
-          const Padding(padding: EdgeInsets.only(top: 4), child: Text('Le compte à rebours démarre en même temps chez tous les inscrits. Chacun peut arrêter sa propre course sans arrêter celle des autres.', style: TextStyle(fontSize: 12, color: Colors.black45))),
+          const Padding(padding: EdgeInsets.only(top: 4), child: Text('Le compte à rebours démarre en même temps chez tous les inscrits. Chacun peut arrêter sa propre course sans arrêter celle des autres.', style: TextStyle(fontSize: 12, color: kMuted))),
           ],
           TextButton(
             onPressed: () async {
@@ -784,8 +810,8 @@ class _LiveScreenState extends State<LiveScreen> {
           child: Column(children: [
             RouteMap(points: route, trail: trail, me: here, height: 200),
             const SizedBox(height: 20),
-            Text(km2(km), style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w800, color: kAsphalt, height: 1)),
-            const Text('kilomètres', style: TextStyle(color: Colors.black54)),
+            Text(km2(km), style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w800, height: 1)),
+            const Text('kilomètres', style: TextStyle(color: kMuted)),
             const SizedBox(height: 18),
             Row(children: [
               Stat(fmtTime(sec), 'Temps'),
@@ -798,16 +824,16 @@ class _LiveScreenState extends State<LiveScreen> {
             ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: prog, minHeight: 10, color: kYellow, backgroundColor: Colors.black12)),
             const SizedBox(height: 6),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text('${(prog * 100).round()} % du parcours', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-              Text('reste ${km1(math.max(0.0, widget.run.km - km))} km', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+              Text('${(prog * 100).round()} % du parcours', style: const TextStyle(fontSize: 12, color: kMuted)),
+              Text('reste ${km1(math.max(0.0, widget.run.km - km))} km', style: const TextStyle(fontSize: 12, color: kMuted)),
             ]),
             Expanded(
               child: ListView(children: [
                 if (gpsError != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(gpsError!, style: const TextStyle(color: kOrange))),
                 if (widget.startAt != null && others.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  const Text('Avec toi sur cette course', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
-                  for (final o in others) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Avatar(o, size: 30), title: Text(o.full), trailing: Text(o.niveau, style: const TextStyle(color: Colors.black54))),
+                  const Text('Avec toi sur cette course', style: TextStyle(fontWeight: FontWeight.w700)),
+                  for (final o in others) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Avatar(o, size: 30), title: Text(o.full), trailing: Text(o.niveau, style: const TextStyle(color: kMuted))),
                 ],
               ]),
             ),
@@ -858,7 +884,7 @@ class ResultScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(automaticallyImplyLeading: false, title: const Text('Résultat')),
       body: ListView(padding: const EdgeInsets.all(20), children: [
-        const Text('Bien joué !', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: kAsphalt)),
+        const Text('Bien joué !', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
         const SizedBox(height: 14),
         Row(children: [Stat('${km1(km)} km', 'Distance'), const SizedBox(width: 10), Stat(fmtTime(seconds), 'Temps'), const SizedBox(width: 10), Stat(fmtPace(pace), 'Allure /km')]),
         const SizedBox(height: 14),
@@ -937,10 +963,9 @@ class _SchedulePageState extends State<SchedulePage> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
       const SizedBox(height: 12),
-      const Text('Programmer une course', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: kAsphalt)),
+      const Text('Programmer une course', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
       const SizedBox(height: 16),
       ListTile(
-        tileColor: const Color(0xC7FFFFFF),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         leading: const Icon(Icons.event),
         title: Text(dl),
@@ -954,8 +979,7 @@ class _SchedulePageState extends State<SchedulePage> {
       Row(children: [
         Expanded(
           child: ListTile(
-            tileColor: const Color(0xC7FFFFFF),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             title: Text(t(from)),
             subtitle: const Text('De'),
             onTap: () async {
@@ -967,8 +991,7 @@ class _SchedulePageState extends State<SchedulePage> {
         const SizedBox(width: 8),
         Expanded(
           child: ListTile(
-            tileColor: const Color(0xC7FFFFFF),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             title: Text(t(to)),
             subtitle: const Text('À'),
             onTap: () async {
@@ -982,18 +1005,18 @@ class _SchedulePageState extends State<SchedulePage> {
       TextField(
         controller: lieu,
         textCapitalization: TextCapitalization.sentences,
-        decoration: InputDecoration(prefixIcon: const Icon(Icons.place_outlined, color: kOrange), labelText: 'Lieu de départ (ex. place de l\u2019église)', filled: true, fillColor: const Color(0xC7FFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
+        decoration: InputDecoration(prefixIcon: const Icon(Icons.place_outlined, color: kOrange), labelText: 'Lieu de départ (ex. place de l\u2019église)', border: UnderlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none), contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 12)),
       ),
       const SizedBox(height: 14),
       WeatherCard(date: date, slot: '${t(from)} – ${t(to)}', title: 'Météo prévue sur ce créneau'),
       const SizedBox(height: 14),
-      const Text('Tracé', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: kAsphalt)),
+      const Text('Tracé', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
       const SizedBox(height: 8),
       if (pts.length > 1) ...[
         RouteMap(points: pts, height: 130),
         const SizedBox(height: 6),
         Row(children: [
-          Expanded(child: Text('${km1(lengthKm(pts))} km calculés depuis $gpxName', style: const TextStyle(color: Colors.black54))),
+          Expanded(child: Text('${km1(lengthKm(pts))} km calculés depuis $gpxName', style: const TextStyle(color: kMuted))),
           TextButton(onPressed: pickGpx, child: const Text('Changer')),
         ]),
       ] else
@@ -1005,27 +1028,27 @@ class _SchedulePageState extends State<SchedulePage> {
               const SizedBox(width: 10),
               const Expanded(child: Text('Distance', style: TextStyle(fontWeight: FontWeight.w600))),
               IconButton(onPressed: kmManual > 1 ? () => setState(() => kmManual -= 1) : null, icon: const Icon(Icons.remove_circle_outline)),
-              Text('${kmManual.round()} km', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: kAsphalt)),
+              Text('${kmManual.round()} km', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
               IconButton(onPressed: kmManual < 50 ? () => setState(() => kmManual += 1) : null, icon: const Icon(Icons.add_circle_outline)),
             ]),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16), foregroundColor: kAsphalt),
+            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
             onPressed: pickGpx,
             icon: const Icon(Icons.upload_file),
             label: const Text('Importer un fichier GPX (facultatif)'),
           ),
         ]),
       const SizedBox(height: 14),
-      const Text('Niveau', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: kAsphalt)),
+      const Text('Niveau', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
       const SizedBox(height: 8),
       Wrap(spacing: 8, children: [
         for (final l in ['Tous niveaux', 'Débutant', 'Intermédiaire', 'Confirmé'])
           ChoiceChip(label: Text(l), selected: level == l, selectedColor: kYellow, onSelected: (_) => setState(() => level = l)),
       ]),
       const SizedBox(height: 4),
-      const Text('« Tous niveaux » : ouvert à tout le monde, chacun à son rythme.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+      const Text('« Tous niveaux » : ouvert à tout le monde, chacun à son rythme.', style: TextStyle(fontSize: 12, color: kMuted)),
       const SizedBox(height: 20),
       FilledButton(
         style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
@@ -1082,8 +1105,8 @@ class Glass extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        color: const Color(0xC7FFFFFF),
-        border: Border.all(color: const Color(0xB3FFFFFF)),
+        color: cardColor(context),
+        border: Border.all(color: cardBorder(context)),
         boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 18, offset: Offset(0, 8))],
       ),
       child: Material(type: MaterialType.transparency, child: Padding(padding: padding, child: child)),
@@ -1119,7 +1142,6 @@ class _BounceState extends State<Bounce> {
 Future<T?> _iosSheet<T>(BuildContext context, Widget picker, T Function() result) {
   return showModalBottomSheet<T>(
     context: context,
-    backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (c) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [

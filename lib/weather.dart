@@ -824,7 +824,7 @@ class _AppBackdropState extends State<AppBackdrop> {
           ),
         ),
       ),
-      Positioned.fill(child: ColoredBox(color: day ? const Color(0x80F5F1E8) : const Color(0x66F5F1E8))),
+      Positioned.fill(child: ColoredBox(color: MediaQuery.platformBrightnessOf(context) == Brightness.dark ? const Color(0xC20E1014) : (day ? const Color(0xB8F5F1E8) : const Color(0xA6F5F1E8)))),
     ]);
   }
 }

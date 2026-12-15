@@ -140,7 +140,7 @@ class _SignupScreenState extends State<SignupScreen> {
     if (mounted) setState(() => busy = false);
   }
 
-  InputDecoration deco(String l) => InputDecoration(labelText: l, filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none));
+  InputDecoration deco(String l) => InputDecoration(labelText: l, border: UnderlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none), contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 12));
 
   @override
   Widget build(BuildContext context) {
@@ -150,9 +150,9 @@ class _SignupScreenState extends State<SignupScreen> {
         child: ListView(padding: const EdgeInsets.all(22), children: [
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),
-          const Text('Porce’run', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: kAsphalt)),
+          const Text('Porce’run', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          Text(login ? 'Content de te revoir !' : 'Crée ton profil pour t’inscrire aux courses du village.', style: const TextStyle(color: Colors.black54)),
+          Text(login ? 'Content de te revoir !' : 'Crée ton profil pour t’inscrire aux courses du village.', style: const TextStyle(color: kMuted)),
           const SizedBox(height: 20),
           if (!login) ...[
             Center(
@@ -165,7 +165,7 @@ class _SignupScreenState extends State<SignupScreen> {
               ),
             ),
             const SizedBox(height: 6),
-            const Center(child: Text('Photo : touche pour changer la couleur (vraie photo bientôt)', style: TextStyle(fontSize: 12, color: Colors.black45))),
+            const Center(child: Text('Photo : touche pour changer la couleur (vraie photo bientôt)', style: TextStyle(fontSize: 12, color: kMuted))),
             const SizedBox(height: 16),
           ],
           TextField(controller: email, keyboardType: TextInputType.emailAddress, autocorrect: false, decoration: deco('Adresse e-mail')),
@@ -185,7 +185,7 @@ class _SignupScreenState extends State<SignupScreen> {
             const SizedBox(height: 10),
             TextField(controller: ville, textCapitalization: TextCapitalization.words, decoration: deco('Ville ou quartier (facultatif)')),
             const SizedBox(height: 16),
-            const Text('Ton niveau', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
+            const Text('Ton niveau', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Wrap(spacing: 8, children: [
               for (final n in const ['Tranquille', 'Régulier', 'Rapide'])
@@ -221,16 +221,16 @@ class _MessagesPageState extends State<MessagesPage> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
       const SizedBox(height: 12),
-      const Text('Messages', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: kAsphalt)),
-      const Text('Écris en privé aux autres coureurs', style: TextStyle(color: Colors.black54)),
+      const Text('Messages', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+      const Text('Écris en privé aux autres coureurs', style: TextStyle(color: kMuted)),
       const SizedBox(height: 14),
       const SizedBox(height: 14),
       TextField(
         onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
-        decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Rechercher un coureur', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
+        decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Rechercher un coureur', border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
       ),
       const SizedBox(height: 10),
-      if (crew.isEmpty) const Padding(padding: EdgeInsets.only(top: 30), child: Center(child: Text('Aucun autre coureur inscrit pour le moment.', style: TextStyle(color: Colors.black54)))),
+      if (crew.isEmpty) const Padding(padding: EdgeInsets.only(top: 30), child: Center(child: Text('Aucun autre coureur inscrit pour le moment.', style: TextStyle(color: kMuted)))),
       for (final c in crew.where((c) => q.isEmpty || c.full.toLowerCase().contains(q)))
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -308,7 +308,7 @@ class _ChatScreenState extends State<ChatScreen> {
       body: Column(children: [
         Expanded(
           child: msgs.isEmpty
-              ? const Center(child: Text('Dis bonjour 👋', style: TextStyle(color: Colors.black45)))
+              ? const Center(child: Text('Dis bonjour 👋', style: TextStyle(color: kMuted)))
               : ListView(padding: const EdgeInsets.all(16), children: [
                   for (final m in msgs)
                     Align(
@@ -317,8 +317,8 @@ class _ChatScreenState extends State<ChatScreen> {
                         margin: const EdgeInsets.symmetric(vertical: 3),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .75),
-                        decoration: BoxDecoration(color: m.mine ? kYellow : const Color(0xD9FFFFFF), borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 3))]),
-                        child: Text(m.text),
+                        decoration: BoxDecoration(color: m.mine ? kYellow : cardColor(context), borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 3))]),
+                        child: Text(m.text, style: TextStyle(color: m.mine ? kAsphalt : null)),
                       ),
                     ),
                 ]),
@@ -327,7 +327,7 @@ class _ChatScreenState extends State<ChatScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
             child: Row(children: [
-              Expanded(child: TextField(controller: ctrl, onSubmitted: (_) => send(), decoration: InputDecoration(hintText: 'Message privé…', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)))),
+              Expanded(child: TextField(controller: ctrl, onSubmitted: (_) => send(), decoration: InputDecoration(hintText: 'Message privé…', border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)))),
               const SizedBox(width: 8),
               IconButton.filled(style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt), onPressed: send, icon: const Icon(Icons.send)),
             ]),
@@ -449,7 +449,7 @@ class _ProfilePageState extends State<ProfilePage> {
     if (mounted) setState(() => saving = false);
   }
 
-  InputDecoration deco(String l) => InputDecoration(labelText: l, filled: true, fillColor: const Color(0xD9FFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none));
+  InputDecoration deco(String l) => InputDecoration(labelText: l, border: UnderlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none), contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 12));
 
   @override
   Widget build(BuildContext context) {
@@ -459,7 +459,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
       const SizedBox(height: 12),
-      const Text('Mon profil', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: kAsphalt)),
+      const Text('Mon profil', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
       const SizedBox(height: 16),
       Center(
         child: GestureDetector(
@@ -471,7 +471,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       ),
       const SizedBox(height: 6),
-      const Center(child: Text('Touche ta pastille pour changer de couleur', style: TextStyle(fontSize: 12, color: Colors.black45))),
+      const Center(child: Text('Touche ta pastille pour changer de couleur', style: TextStyle(fontSize: 12, color: kMuted))),
       const SizedBox(height: 18),
       Row(children: [
         Expanded(child: TextField(controller: prenom, textCapitalization: TextCapitalization.words, decoration: deco('Prénom'), onChanged: (_) => setState(() {}))),
@@ -481,15 +481,15 @@ class _ProfilePageState extends State<ProfilePage> {
       const SizedBox(height: 10),
       TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge (facultatif)')),
       const SizedBox(height: 14),
-      const Text('Niveau', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
+      const Text('Niveau', style: TextStyle(fontWeight: FontWeight.w700)),
       const SizedBox(height: 6),
       Wrap(spacing: 8, children: [
         for (final n in const ['Tranquille', 'Régulier', 'Rapide'])
           ChoiceChip(label: Text(n), selected: niveau == n, selectedColor: kYellow, onSelected: (_) => setState(() => niveau = n)),
       ]),
       const SizedBox(height: 16),
-      const Text('Pour te contacter (facultatif)', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
-      const Text('Visible par les autres coureurs inscrits.', style: TextStyle(fontSize: 12, color: Colors.black45)),
+      const Text('Pour te contacter (facultatif)', style: TextStyle(fontWeight: FontWeight.w700)),
+      const Text('Visible par les autres coureurs inscrits.', style: TextStyle(fontSize: 12, color: kMuted)),
       const SizedBox(height: 8),
       TextField(controller: tel, keyboardType: TextInputType.phone, decoration: deco('Téléphone')),
       const SizedBox(height: 10),
@@ -533,7 +533,7 @@ class PersonPage extends StatelessWidget {
         child: Row(children: [
           Icon(i, color: kOrange),
           const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(fontSize: 12, color: Colors.black54)), SelectableText(v, style: const TextStyle(fontWeight: FontWeight.w600))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(fontSize: 12, color: kMuted)), SelectableText(v, style: const TextStyle(fontWeight: FontWeight.w600))])),
         ]),
       ),
     );
@@ -546,8 +546,8 @@ class PersonPage extends StatelessWidget {
       body: ListView(padding: const EdgeInsets.all(20), children: [
         Center(child: Container(decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 20, offset: Offset(0, 8))]), child: Avatar(p, size: 100))),
         const SizedBox(height: 12),
-        Center(child: Text(p.full, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: kAsphalt))),
-        Center(child: Text(p.age > 0 ? '${p.age} ans · ${p.niveau}' : p.niveau, style: const TextStyle(color: Colors.black54))),
+        Center(child: Text(p.full, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800))),
+        Center(child: Text(p.age > 0 ? '${p.age} ans · ${p.niveau}' : p.niveau, style: const TextStyle(color: kMuted))),
         const SizedBox(height: 18),
         line(Icons.phone, 'Téléphone', p.telephone),
         line(Icons.place, 'Ville', p.ville),
