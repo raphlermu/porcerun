@@ -9,6 +9,9 @@ import 'weather.dart';
 import 'social.dart';
 import 'data.dart';
 import 'update.dart';
+import 'map.dart';
+import 'nav.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'gpx.dart';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
@@ -353,6 +356,22 @@ class _RunsListState extends State<RunsList> {
         const SizedBox(height: 8),
         for (final r in (widget.onlyMine ? list : list.skip(1)))
           RunTile(run: r, onTap: () => open(r)),
+        if (!widget.onlyMine) ...[
+          const SizedBox(height: 18),
+          const Text('Courses officielles autour de toi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Glass(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              tileColor: Colors.transparent,
+              leading: const Icon(Icons.emoji_events_outlined, color: kOrange),
+              title: const Text('Trails, 10 km, semi-marathons…', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Calendrier des courses à moins de 50 km (Miles Republic)'),
+              trailing: const Icon(Icons.open_in_new),
+              onTap: () => launchUrl(Uri.parse('https://fr.milesrepublic.com/search?geoSearch=49.606230181862266%2C7.3426709892133015%2C48.70690981813773%2C5.967589010786698&geoLocation=Porcelette&radius=50&geoCenter=49.15657%2C6.65513'), mode: LaunchMode.externalApplication),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -493,23 +512,16 @@ class RoutePainter extends CustomPainter {
 }
 
 class RouteMap extends StatelessWidget {
-  const RouteMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 180});
+  const RouteMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const []});
   final List<Pt> points;
   final List<Pt> trail;
   final Pt? me;
   final double height;
+  final bool live;
+  final double speedKmh;
+  final List<(Pt, String)> others;
   @override
-  Widget build(BuildContext context) {
-    final empty = points.length < 2 && trail.length < 2;
-    return Container(
-      height: height,
-      width: double.infinity,
-      decoration: BoxDecoration(color: isDark(context) ? const Color(0xFF23262B) : kMap, borderRadius: BorderRadius.circular(20)),
-      child: empty
-          ? const Center(child: Text('Tracé pas encore disponible', style: TextStyle(color: kMuted)))
-          : Padding(padding: const EdgeInsets.all(16), child: CustomPaint(painter: RoutePainter(points: points, trail: trail, me: me, line: isDark(context) ? const Color(0xFFE8E8EA) : kAsphalt))),
-    );
-  }
+  Widget build(BuildContext context) => SatMap(points: points, trail: trail, me: me, height: height, live: live, speedKmh: speedKmh, others: others);
 }
 
 class WeatherCard extends StatefulWidget {
@@ -604,6 +616,22 @@ class RunDetail extends StatefulWidget {
 
 class _RunDetailState extends State<RunDetail> {
   List<Pt> route = [];
+  Timer? posTimer;
+  bool sharing = false;
+  Pt? myPos;
+  List<LivePos> positions = [];
+
+  bool get nearStart {
+    final s = runStart(widget.run);
+    if (s == null) return false;
+    final now = DateTime.now();
+    return now.isAfter(s.subtract(const Duration(minutes: 15))) && now.isBefore(s.add(const Duration(minutes: 30)));
+  }
+
+  bool get today {
+    final n = DateTime.now();
+    return widget.run.date.year == n.year && widget.run.date.month == n.month && widget.run.date.day == n.day;
+  }
 
   @override
   void initState() {
@@ -611,6 +639,53 @@ class _RunDetailState extends State<RunDetail> {
     routeFor(widget.run.id).then((v) {
       if (mounted) setState(() => route = v);
     });
+    posTimer = Timer.periodic(const Duration(seconds: 20), (_) => tickPos());
+    tickPos();
+  }
+
+  @override
+  void dispose() {
+    posTimer?.cancel();
+    if (sharing) stopSharing().catchError((_) {});
+    super.dispose();
+  }
+
+  Future<void> tickPos() async {
+    if (!nearStart || !widget.run.joined) return;
+    try {
+      if (sharing) {
+        final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)));
+        myPos = Pt(p.latitude, p.longitude);
+        await sharePosition(widget.run.id, myPos!, p.speed < 0 ? 0 : p.speed);
+      }
+      final l = await positionsFor(widget.run.id);
+      if (mounted) setState(() => positions = l);
+    } catch (_) {}
+  }
+
+  Future<void> toggleShare(bool v) async {
+    if (v) {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return;
+    }
+    setState(() => sharing = v);
+    if (!v) {
+      try {
+        await stopSharing();
+      } catch (_) {}
+    }
+    tickPos();
+  }
+
+  String eta(LivePos p) {
+    final target = route.isNotEmpty ? route.first : (positions.where((x) => checkedIn.contains('${widget.run.id}:${x.userId}')).map((x) => x.pt).firstOrNull ?? myPos);
+    if (target == null) return 'en route';
+    final d = metersBetween(p.pt, target);
+    if (d < 80) return 'est sur place';
+    final v = p.speed > 1.5 ? p.speed : (d > 3000 ? 11.0 : 1.4);
+    final min = (d / v / 60).ceil();
+    return 'à ${d >= 1000 ? '${km1(d / 1000)} km' : '${d.round()} m'} · arrive dans ~$min min';
   }
 
   @override
@@ -653,10 +728,51 @@ class _RunDetailState extends State<RunDetail> {
             dense: true,
             leading: Avatar(c, size: 38),
             title: Text(c.full, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(c.niveau),
+            subtitle: Builder(builder: (_) {
+              final lp = positions.where((x) => x.userId == c.id).firstOrNull;
+              if (checkedIn.contains('${r.id}:${c.id}')) return const Text('✅ est là', style: TextStyle(color: Colors.green, fontWeight: FontWeight.w700));
+              if (lp != null) return Text('📍 ${eta(lp)}', style: const TextStyle(color: kOrange, fontWeight: FontWeight.w600));
+              return Text(c.niveau);
+            }),
             trailing: const Icon(Icons.chat_bubble_outline, size: 20),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(p: c))),
           ),
+        if (r.joined && today) ...[
+          const SizedBox(height: 10),
+          Builder(builder: (_) {
+            final here = checkedIn.contains('${r.id}:${me?.id}');
+            return FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: here ? Colors.green : kAsphalt, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              onPressed: () async {
+                try {
+                  await checkIn(r.id, !here);
+                } catch (_) {}
+                if (mounted) setState(() {});
+              },
+              icon: Icon(here ? Icons.check_circle : Icons.front_hand),
+              label: Text(here ? 'Je suis là ✓ (toucher pour annuler)' : 'Je suis là !', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            );
+          }),
+          if (nearStart) ...[
+            const SizedBox(height: 8),
+            Glass(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                tileColor: Colors.transparent,
+                value: sharing,
+                activeColor: kYellow,
+                onChanged: toggleShare,
+                title: const Text('Partager ma position avant le départ', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Les inscrits voient dans combien de temps tu arrives. S\u2019arrête quand tu quittes cet écran.'),
+              ),
+            ),
+            if (positions.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              RouteMap(points: route, height: 200, others: [for (final p in positions) (p.pt, people[p.userId]?.prenom ?? '?')]),
+            ],
+          ],
+        ],
         if (r.joined) ...[
           const SizedBox(height: 6),
           OutlinedButton.icon(
@@ -747,6 +863,12 @@ class _LiveScreenState extends State<LiveScreen> {
   Position? last;
   final List<Pt> trail = [];
   List<Pt> route = [];
+  Guide? guide;
+  final voice = Voice();
+  int lastKmSaid = 0;
+  int? turnSaid100;
+  int? turnSaid25;
+  double alongM = 0;
 
   double get km => meters / 1000;
 
@@ -763,9 +885,13 @@ class _LiveScreenState extends State<LiveScreen> {
     cd = countdown();
     if (widget.run.id.isNotEmpty) {
       routeFor(widget.run.id).then((v) {
-        if (mounted) setState(() => route = v);
+        if (mounted) setState(() {
+          route = v;
+          if (v.length > 4) guide = Guide(v);
+        });
       });
     }
+    voice.init();
     timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
       if (cd > 0) {
@@ -774,6 +900,7 @@ class _LiveScreenState extends State<LiveScreen> {
       }
       if (!started) {
         started = true;
+        voice.say('C\u2019est parti ! Bonne course.');
         startTracking();
       }
       setState(() => sec = sw.elapsed.inSeconds);
@@ -812,7 +939,31 @@ class _LiveScreenState extends State<LiveScreen> {
       if (d > 1 && d < 120) meters += d;
     }
     last = p;
-    trail.add(Pt(p.latitude, p.longitude));
+    final here = Pt(p.latitude, p.longitude);
+    trail.add(here);
+    final k = (meters / 1000).floor();
+    if (k > lastKmSaid && sw.elapsed.inSeconds > 0) {
+      lastKmSaid = k;
+      final pace = sw.elapsed.inSeconds / (meters / 1000);
+      final rest = widget.run.km > 0 ? widget.run.km - meters / 1000 : 0.0;
+      voice.say('$k kilomètre${k > 1 ? 's' : ''}. Allure ${paceWords(pace)}.${rest > 0.2 ? ' Encore ${rest.toStringAsFixed(1).replaceAll('.', ',')} kilomètres.' : ''}');
+    }
+    final g = guide;
+    if (g != null) {
+      alongM = g.along(here);
+      final t = g.nextTurn(alongM);
+      if (t != null) {
+        final dist = t.alongM - alongM;
+        final dir = t.left ? 'à gauche' : 'à droite';
+        if (dist <= 110 && dist > 40 && turnSaid100 != t.index) {
+          turnSaid100 = t.index;
+          voice.say('Dans ${(dist / 10).round() * 10} mètres, tournez $dir.');
+        } else if (dist <= 30 && turnSaid25 != t.index) {
+          turnSaid25 = t.index;
+          voice.say('Tournez $dir.');
+        }
+      }
+    }
     if (mounted) {
       setState(() {
         gpsError = null;
@@ -837,6 +988,7 @@ class _LiveScreenState extends State<LiveScreen> {
   void finish() {
     timer?.cancel();
     sub?.cancel();
+    voice.stop();
     sw.stop();
     Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultScreen(km: km, seconds: sw.elapsed.inSeconds, runId: widget.run.id)));
   }
@@ -845,7 +997,38 @@ class _LiveScreenState extends State<LiveScreen> {
   void dispose() {
     timer?.cancel();
     sub?.cancel();
+    voice.stop();
     super.dispose();
+  }
+
+  Widget turnCard(double pace) {
+    final g = guide;
+    if (g == null || last == null) return const SizedBox();
+    final t = g.nextTurn(alongM);
+    final restM = math.max(0.0, g.cum.last - alongM);
+    final left = t?.left ?? false;
+    final dist = t == null ? restM : t.alongM - alongM;
+    final secs = pace > 0 ? (dist / 1000 * pace).round() : 0;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: kAsphalt, borderRadius: BorderRadius.circular(20), boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 14, offset: Offset(0, 6))]),
+      child: Row(children: [
+        Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(16)),
+          child: Icon(t == null ? Icons.flag : (t.sharp ? (left ? Icons.u_turn_left : Icons.u_turn_right) : (left ? Icons.turn_left : Icons.turn_right)), size: 36, color: kAsphalt),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(t == null ? 'Arrivée dans ${dist.round()} m' : 'Dans ${dist.round()} m · ${left ? 'à gauche' : 'à droite'}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(pace > 0 ? 'soit ${fmtTime(secs)} à ton allure · reste ${km1(restM / 1000)} km' : 'reste ${km1(restM / 1000)} km', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          ]),
+        ),
+      ]),
+    );
   }
 
   @override
@@ -856,14 +1039,20 @@ class _LiveScreenState extends State<LiveScreen> {
     final others = widget.run.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id).toList();
     final here = last == null ? null : Pt(last!.latitude, last!.longitude);
     return Scaffold(
-      appBar: AppBar(title: Text(solo ? 'Sortie libre' : 'Course en direct', style: const TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: Text(solo ? 'Sortie libre' : 'Course en direct', style: const TextStyle(fontWeight: FontWeight.w700)), actions: [
+        IconButton(tooltip: 'Guidage vocal', onPressed: () => setState(() {
+          voice.enabled = !voice.enabled;
+          if (!voice.enabled) voice.stop();
+        }), icon: Icon(voice.enabled ? Icons.volume_up : Icons.volume_off)),
+      ]),
       body: Stack(children: [
         Padding(
           padding: const EdgeInsets.all(20),
           child: Column(children: [
-            RouteMap(points: route, trail: trail, me: here, height: 200),
-            const SizedBox(height: 20),
-            Text(km2(km), style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w800, height: 1)),
+            turnCard(pace),
+            RouteMap(points: route, trail: trail, me: here, height: 230, live: true, speedKmh: speed),
+            const SizedBox(height: 14),
+            Text(km2(km), style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w800, height: 1)),
             const Text('kilomètres', style: TextStyle(color: kMuted)),
             const SizedBox(height: 18),
             Row(children: [
@@ -1088,7 +1277,7 @@ class _SchedulePageState extends State<SchedulePage> {
       const Text('Tracé', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
       const SizedBox(height: 8),
       if (pts.length > 1) ...[
-        RouteMap(points: pts, height: 130),
+        RouteMap(points: pts, height: 200),
         const SizedBox(height: 6),
         Row(children: [
           Expanded(child: Text('${km1(lengthKm(pts))} km calculés depuis $gpxName', style: const TextStyle(color: kMuted))),

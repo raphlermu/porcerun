@@ -46,6 +46,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string Porce’run n’utilise pas le micro." $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string location" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:1 string audio" $PLIST || true
 
       - run: flutter pub get
 

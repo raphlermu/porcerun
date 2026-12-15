@@ -20,6 +20,7 @@ final Set<String> launchedKeys = {};
 String launchKey(String runId, DateTime s) => '$runId${s.millisecondsSinceEpoch}';
 
 Map<String, Set<String>> regsCache = {};
+Set<String> checkedIn = {};
 final Map<String, List<Pt>> routeCache = {};
 
 Future<List<Pt>> routeFor(String id) async {
@@ -55,9 +56,12 @@ Future<void> loadAll({bool light = false}) async {
       ..addAll(map.values.where((p) => p.id != uid));
     final rg = await sb.from('registrations').select();
     final regs0 = <String, Set<String>>{};
+    final chk = <String>{};
     for (final g in rg) {
       regs0.putIfAbsent(g['run_id'] as String, () => <String>{}).add(g['user_id'] as String);
+      if (g['checked_in'] == true) chk.add('${g['run_id']}:${g['user_id']}');
     }
+    checkedIn = chk;
     regsCache = regs0;
   }
   me = people[uid];
@@ -222,4 +226,50 @@ Future<void> loadConvs() async {
   }
   convs = list;
   unreadCount = list.where((c) => c.unread).length;
+}
+
+
+Future<void> checkIn(String runId, bool v) async {
+  await sb.from('registrations').update({'checked_in': v}).eq('run_id', runId).eq('user_id', me!.id);
+  final k = '$runId:${me!.id}';
+  if (v) {
+    checkedIn.add(k);
+  } else {
+    checkedIn.remove(k);
+  }
+}
+
+// Heure de départ d'une course à partir de son créneau (« 9h30 – 12h »)
+DateTime? runStart(Run r) {
+  final m = RegExp(r'(\d{1,2})h(\d{2})?').firstMatch(r.slot);
+  if (m == null) return null;
+  return DateTime(r.date.year, r.date.month, r.date.day, int.parse(m.group(1)!), int.parse(m.group(2) ?? '0'));
+}
+
+class LivePos {
+  const LivePos(this.userId, this.pt, this.speed, this.at);
+  final String userId;
+  final Pt pt;
+  final double speed;
+  final DateTime at;
+}
+
+Future<void> sharePosition(String runId, Pt p, double speed) async {
+  await sb.from('live_positions').upsert({'user_id': me!.id, 'run_id': runId, 'lat': p.lat, 'lon': p.lon, 'speed': speed, 'updated_at': DateTime.now().toUtc().toIso8601String()});
+}
+
+Future<void> stopSharing() async {
+  await sb.from('live_positions').delete().eq('user_id', me!.id);
+}
+
+Future<List<LivePos>> positionsFor(String runId) async {
+  final rows = await sb.from('live_positions').select().eq('run_id', runId);
+  final limit = DateTime.now().subtract(const Duration(minutes: 5));
+  final out = <LivePos>[];
+  for (final r in rows) {
+    final at = DateTime.parse('${r['updated_at']}').toLocal();
+    if (at.isBefore(limit)) continue;
+    out.add(LivePos(r['user_id'] as String, Pt((r['lat'] as num).toDouble(), (r['lon'] as num).toDouble()), ((r['speed'] ?? 0) as num).toDouble(), at));
+  }
+  return out;
 }
