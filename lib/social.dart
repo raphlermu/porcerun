@@ -94,8 +94,8 @@ class _SignupScreenState extends State<SignupScreen> {
       return;
     }
     final a = int.tryParse(age.text.trim());
-    if (!login && (prenom.text.trim().isEmpty || nom.text.trim().isEmpty || a == null || a < 10 || a > 99)) {
-      setState(() => error = 'Vérifie ton prénom, ton nom et ton âge.');
+    if (!login && (prenom.text.trim().isEmpty || nom.text.trim().isEmpty || (age.text.trim().isNotEmpty && (a == null || a < 10 || a > 99)))) {
+      setState(() => error = 'Vérifie ton prénom et ton nom (l\u2019âge est facultatif).');
       return;
     }
     setState(() => busy = true);
@@ -168,7 +168,7 @@ class _SignupScreenState extends State<SignupScreen> {
               Expanded(child: TextField(controller: nom, textCapitalization: TextCapitalization.words, decoration: deco('Nom'), onChanged: (_) => setState(() {}))),
             ]),
             const SizedBox(height: 10),
-            TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge')),
+            TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge (facultatif)')),
             const SizedBox(height: 16),
             const Text('Ton niveau', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
             const SizedBox(height: 6),
@@ -191,9 +191,15 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 }
 
-class MessagesPage extends StatelessWidget {
+class MessagesPage extends StatefulWidget {
   const MessagesPage({super.key, required this.onReset});
   final VoidCallback onReset;
+  @override
+  State<MessagesPage> createState() => _MessagesPageState();
+}
+
+class _MessagesPageState extends State<MessagesPage> {
+  String q = '';
 
   @override
   Widget build(BuildContext context) {
@@ -211,20 +217,25 @@ class MessagesPage extends StatelessWidget {
           child: Row(children: [
             Avatar(p),
             const SizedBox(width: 12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(p.full, style: const TextStyle(fontWeight: FontWeight.w700)), Text('${p.age} ans · ${p.niveau}', style: const TextStyle(fontSize: 12, color: Colors.black54))])),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(p.full, style: const TextStyle(fontWeight: FontWeight.w700)), Text(p.age > 0 ? '${p.age} ans · ${p.niveau}' : p.niveau, style: const TextStyle(fontSize: 12, color: Colors.black54))])),
             TextButton(
               onPressed: () async {
                 await sb.auth.signOut();
                 me = null;
-                onReset();
+                widget.onReset();
               },
               child: const Text('Déconnexion', style: TextStyle(color: kOrange)),
             ),
           ]),
         ),
       const SizedBox(height: 14),
+      TextField(
+        onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
+        decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Rechercher un coureur', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
+      ),
+      const SizedBox(height: 10),
       if (crew.isEmpty) const Padding(padding: EdgeInsets.only(top: 30), child: Center(child: Text('Aucun autre coureur inscrit pour le moment.', style: TextStyle(color: Colors.black54)))),
-      for (final c in crew)
+      for (final c in crew.where((c) => q.isEmpty || c.full.toLowerCase().contains(q)))
         Card(
           color: Colors.white,
           elevation: 0,
