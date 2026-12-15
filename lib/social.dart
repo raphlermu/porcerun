@@ -1,0 +1,307 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'main.dart';
+
+class Profile {
+  Profile({required this.prenom, required this.nom, required this.age, required this.niveau, this.email = '', this.color = kYellow});
+  String prenom, nom, niveau, email;
+  int age;
+  Color color;
+  String get full => '$prenom $nom';
+  String get initials => '${prenom.isEmpty ? '' : prenom[0]}${nom.isEmpty ? '' : nom[0]}'.toUpperCase();
+}
+
+// Profil de l'utilisateur connecté (démo : en mémoire)
+Profile? me;
+
+// Coureurs fictifs pour la démo
+final List<Profile> crew = [
+  Profile(prenom: 'Camille', nom: 'Weber', age: 34, niveau: 'Régulier', color: const Color(0xFF6BA5D6)),
+  Profile(prenom: 'Thomas', nom: 'Klein', age: 41, niveau: 'Tranquille', color: const Color(0xFF8FBF7F)),
+  Profile(prenom: 'Léa', nom: 'Schmitt', age: 27, niveau: 'Rapide', color: const Color(0xFFE08A6B)),
+  Profile(prenom: 'Julien', nom: 'Muller', age: 38, niveau: 'Régulier', color: const Color(0xFFB59AD6)),
+  Profile(prenom: 'Sarah', nom: 'Becker', age: 30, niveau: 'Tranquille', color: const Color(0xFFD6B96B)),
+];
+
+class ChatMsg {
+  ChatMsg(this.text, this.mine);
+  final String text;
+  final bool mine;
+}
+
+final Map<String, List<ChatMsg>> chats = {};
+
+class Avatar extends StatelessWidget {
+  const Avatar(this.p, {super.key, this.size = 44});
+  final Profile p;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: p.color, shape: BoxShape.circle),
+      child: Text(p.initials, style: TextStyle(fontWeight: FontWeight.w800, color: kAsphalt, fontSize: size * .38)),
+    );
+  }
+}
+
+class SignupScreen extends StatefulWidget {
+  const SignupScreen({super.key, required this.onDone});
+  final VoidCallback onDone;
+  @override
+  State<SignupScreen> createState() => _SignupScreenState();
+}
+
+class _SignupScreenState extends State<SignupScreen> {
+  final email = TextEditingController();
+  final prenom = TextEditingController();
+  final nom = TextEditingController();
+  final age = TextEditingController();
+  String niveau = 'Régulier';
+  int colorIdx = 0;
+  String? error;
+  static const colors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
+
+  @override
+  void dispose() {
+    email.dispose();
+    prenom.dispose();
+    nom.dispose();
+    age.dispose();
+    super.dispose();
+  }
+
+  void submit() {
+    final a = int.tryParse(age.text.trim());
+    if (!email.text.contains('@') || prenom.text.trim().isEmpty || nom.text.trim().isEmpty || a == null || a < 10 || a > 99) {
+      setState(() => error = 'Vérifie ton e-mail, ton nom, ton prénom et ton âge.');
+      return;
+    }
+    me = Profile(prenom: prenom.text.trim(), nom: nom.text.trim(), age: a, niveau: niveau, email: email.text.trim(), color: colors[colorIdx]);
+    widget.onDone();
+  }
+
+  InputDecoration deco(String l) => InputDecoration(labelText: l, filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none));
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = Profile(prenom: prenom.text, nom: nom.text, age: 0, niveau: niveau, color: colors[colorIdx]);
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(padding: const EdgeInsets.all(22), children: [
+          Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
+          const SizedBox(height: 12),
+          const Text('Bienvenue sur Porce’run', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: kAsphalt)),
+          const SizedBox(height: 4),
+          const Text('Crée ton profil pour t’inscrire aux courses du village.', style: TextStyle(color: Colors.black54)),
+          const SizedBox(height: 20),
+          Center(
+            child: GestureDetector(
+              onTap: () => setState(() => colorIdx = (colorIdx + 1) % colors.length),
+              child: Stack(children: [
+                Avatar(preview.initials.isEmpty ? Profile(prenom: '?', nom: '', age: 0, niveau: '', color: colors[colorIdx]) : preview, size: 96),
+                const Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 16, backgroundColor: kAsphalt, child: Icon(Icons.photo_camera, size: 16, color: Colors.white))),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Center(child: Text('Photo : touche pour changer (démo, vraie photo bientôt)', style: TextStyle(fontSize: 12, color: Colors.black45))),
+          const SizedBox(height: 16),
+          TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: deco('Adresse e-mail'), onChanged: (_) => setState(() {})),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: TextField(controller: prenom, textCapitalization: TextCapitalization.words, decoration: deco('Prénom'), onChanged: (_) => setState(() {}))),
+            const SizedBox(width: 10),
+            Expanded(child: TextField(controller: nom, textCapitalization: TextCapitalization.words, decoration: deco('Nom'), onChanged: (_) => setState(() {}))),
+          ]),
+          const SizedBox(height: 10),
+          TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge')),
+          const SizedBox(height: 16),
+          const Text('Ton niveau', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, children: [
+            for (final n in const ['Tranquille', 'Régulier', 'Rapide'])
+              ChoiceChip(label: Text(n), selected: niveau == n, selectedColor: kYellow, onSelected: (_) => setState(() => niveau = n)),
+          ]),
+          const Text('Tu pourras le corriger : il sera recalculé après tes sorties.', style: TextStyle(fontSize: 12, color: Colors.black45)),
+          if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: kOrange))),
+          const SizedBox(height: 20),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            onPressed: submit,
+            child: const Text('Créer mon profil', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+          const SizedBox(height: 8),
+          const Center(child: Text('Mode démo : rien n’est envoyé, le compte réel arrive ensuite.', style: TextStyle(fontSize: 12, color: Colors.black45))),
+        ]),
+      ),
+    );
+  }
+}
+
+class MessagesPage extends StatefulWidget {
+  const MessagesPage({super.key, required this.onReset});
+  final VoidCallback onReset;
+  @override
+  State<MessagesPage> createState() => _MessagesPageState();
+}
+
+class _MessagesPageState extends State<MessagesPage> {
+  @override
+  Widget build(BuildContext context) {
+    final p = me;
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
+      const SizedBox(height: 12),
+      const Text('Messages', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: kAsphalt)),
+      const Text('Écris en privé aux autres coureurs', style: TextStyle(color: Colors.black54)),
+      const SizedBox(height: 14),
+      if (p != null)
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: kLight, borderRadius: BorderRadius.circular(16)),
+          child: Row(children: [
+            Avatar(p),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(p.full, style: const TextStyle(fontWeight: FontWeight.w700)), Text('${p.age} ans · ${p.niveau}', style: const TextStyle(fontSize: 12, color: Colors.black54))])),
+            TextButton(onPressed: widget.onReset, child: const Text('Autre profil', style: TextStyle(color: kOrange))),
+          ]),
+        ),
+      const SizedBox(height: 14),
+      for (final c in crew)
+        Card(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: ListTile(
+            leading: Avatar(c),
+            title: Text(c.full, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text((chats[c.full]?.isNotEmpty ?? false) ? chats[c.full]!.last.text : c.niveau, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: const Icon(Icons.chat_bubble_outline),
+            onTap: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: c)));
+              setState(() {});
+            },
+          ),
+        ),
+    ]);
+  }
+}
+
+class ChatScreen extends StatefulWidget {
+  const ChatScreen({super.key, required this.who});
+  final Profile who;
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  final ctrl = TextEditingController();
+  Timer? reply;
+  static const answers = ['Top, à dimanche alors !', 'Je pars sur une allure tranquille, ça te va ?', 'Super, on se retrouve au départ.', 'Bien reçu 👍'];
+
+  List<ChatMsg> get msgs => chats.putIfAbsent(widget.who.full, () => []);
+
+  void send() {
+    final t = ctrl.text.trim();
+    if (t.isEmpty) return;
+    setState(() => msgs.add(ChatMsg(t, true)));
+    ctrl.clear();
+    reply?.cancel();
+    reply = Timer(const Duration(seconds: 2), () {
+      if (!mounted) return;
+      setState(() => msgs.add(ChatMsg(answers[msgs.length % answers.length], false)));
+    });
+  }
+
+  @override
+  void dispose() {
+    reply?.cancel();
+    ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Row(children: [Avatar(widget.who, size: 34), const SizedBox(width: 10), Text(widget.who.prenom, style: const TextStyle(fontWeight: FontWeight.w700))])),
+      body: Column(children: [
+        Expanded(
+          child: msgs.isEmpty
+              ? const Center(child: Text('Dis bonjour 👋', style: TextStyle(color: Colors.black45)))
+              : ListView(padding: const EdgeInsets.all(16), children: [
+                  for (final m in msgs)
+                    Align(
+                      alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .75),
+                        decoration: BoxDecoration(color: m.mine ? kYellow : Colors.white, borderRadius: BorderRadius.circular(16)),
+                        child: Text(m.text),
+                      ),
+                    ),
+                ]),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+            child: Row(children: [
+              Expanded(child: TextField(controller: ctrl, onSubmitted: (_) => send(), decoration: InputDecoration(hintText: 'Message privé…', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)))),
+              const SizedBox(width: 8),
+              IconButton.filled(style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt), onPressed: send, icon: const Icon(Icons.send)),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+// Aperçu de ce qui s'affichera sur l'écran verrouillé (Live Activity iOS, version réelle)
+void showLockPreview(BuildContext context, double km, int sec, double pace, double total) {
+  final remaining = pace > 0 ? ((total - km) * pace).round() : 0;
+  final turnIn = ((1 - (km % 1)) * 1000).round();
+  final left = km.floor().isEven;
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (_) => Container(
+      margin: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: const Color(0xFF1C1D21), borderRadius: BorderRadius.circular(28)),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Aperçu écran verrouillé', style: TextStyle(color: Colors.white54, fontSize: 12)),
+        const SizedBox(height: 10),
+        Row(children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(18)),
+            child: Icon(left ? Icons.turn_left : Icons.turn_right, size: 40, color: kAsphalt),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Dans $turnIn m · ${left ? 'à gauche' : 'à droite'}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+              Text(pace > 0 ? 'soit ${fmtTime((turnIn / 1000 * pace).round())} à ton allure' : '', style: const TextStyle(color: Colors.white70)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(child: _lockStat('${km2(km)} km', 'Distance')),
+          Expanded(child: _lockStat(fmtTime(sec), 'Temps')),
+          Expanded(child: _lockStat(pace > 0 ? fmtTime(remaining) : '--', 'Reste estimé')),
+        ]),
+      ]),
+    ),
+  );
+}
+
+Widget _lockStat(String v, String l) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(v, style: const TextStyle(color: kYellow, fontSize: 20, fontWeight: FontWeight.w800)),
+      Text(l, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+    ]);

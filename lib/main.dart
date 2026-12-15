@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'weather.dart';
+import 'social.dart';
 
 const kYellow = Color(0xFFF5C518);
 const kAsphalt = Color(0xFF2A2D32);
@@ -25,8 +26,22 @@ class PorceRunApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: kYellow, primary: kYellow, onPrimary: const Color(0xFF1B1B1B), surface: kCream),
         appBarTheme: const AppBarTheme(backgroundColor: kCream, foregroundColor: kAsphalt, elevation: 0),
       ),
-      home: const HomeShell(),
+      home: const Root(),
     );
+  }
+}
+
+class Root extends StatefulWidget {
+  const Root({super.key});
+  @override
+  State<Root> createState() => _RootState();
+}
+
+class _RootState extends State<Root> {
+  @override
+  Widget build(BuildContext context) {
+    if (me == null) return SignupScreen(onDone: () => setState(() {}));
+    return HomeShell(onReset: () => setState(() => me = null));
   }
 }
 
@@ -77,7 +92,8 @@ String km2(double v) => v.toStringAsFixed(2).replaceAll('.', ',');
 String km1(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  const HomeShell({super.key, required this.onReset});
+  final VoidCallback onReset;
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -90,6 +106,7 @@ class _HomeShellState extends State<HomeShell> {
       RunsList(onChanged: () => setState(() {}), onlyMine: false),
       RunsList(onChanged: () => setState(() {}), onlyMine: true),
       SchedulePage(onPublished: () => setState(() => tab = 0)),
+      MessagesPage(onReset: widget.onReset),
     ];
     return Scaffold(
       body: SafeArea(child: pages[tab]),
@@ -102,6 +119,7 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.directions_run), label: 'Courses'),
           NavigationDestination(icon: Icon(Icons.check_circle_outline), label: 'Mes courses'),
           NavigationDestination(icon: Icon(Icons.add_circle_outline), label: 'Programmer'),
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Messages'),
         ],
       ),
     );
@@ -350,7 +368,22 @@ class _RunDetailState extends State<RunDetail> {
         Row(children: [Stat(r.level, 'Niveau conseillé')]),
         const SizedBox(height: 14),
         const WeatherCard(),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
+        const Text('Coureurs inscrits', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kAsphalt)),
+        const SizedBox(height: 6),
+        for (final c in crew.take(r.count < 5 ? r.count : 5))
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            leading: Avatar(c, size: 38),
+            title: Text(c.full, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(c.niveau),
+            trailing: const Icon(Icons.chat_bubble_outline, size: 20),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: c))),
+          ),
+        if (r.joined && me != null)
+          ListTile(contentPadding: EdgeInsets.zero, dense: true, leading: Avatar(me!, size: 38), title: Text('${me!.full} (toi)', style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: Text(me!.niveau)),
+        const SizedBox(height: 14),
         if (!r.joined)
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
@@ -373,6 +406,14 @@ class _RunDetailState extends State<RunDetail> {
             icon: const Icon(Icons.play_arrow),
             label: const Text('Démarrer ma course', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: kAsphalt, side: const BorderSide(color: kAsphalt), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, group: true))),
+            icon: const Icon(Icons.groups),
+            label: const Text('Lancer pour tous (organisateur)', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          const Padding(padding: EdgeInsets.only(top: 4), child: Text('Le compte à rebours démarre en même temps chez tous les inscrits. Chacun peut arrêter sa propre course sans arrêter celle des autres.', style: TextStyle(fontSize: 12, color: Colors.black45))),
           TextButton(
             onPressed: () => setState(() {
               r.joined = false;
@@ -387,8 +428,9 @@ class _RunDetailState extends State<RunDetail> {
 }
 
 class LiveScreen extends StatefulWidget {
-  const LiveScreen({super.key, required this.run});
+  const LiveScreen({super.key, required this.run, this.group = false});
   final Run run;
+  final bool group;
   @override
   State<LiveScreen> createState() => _LiveScreenState();
 }
@@ -399,12 +441,20 @@ class _LiveScreenState extends State<LiveScreen> {
   double km = 0;
   bool paused = false;
   double speed = 10.4;
+  int cd = 0;
+  static const factors = [1.04, .93, 1.1, .97, .88];
+  static const stopKm = 4.0;
 
   @override
   void initState() {
     super.initState();
+    cd = widget.group ? 5 : 0;
     // Démo : la course est simulée et accélérée (1 s = 20 s de course).
     timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (cd > 0) {
+        setState(() => cd--);
+        return;
+      }
       if (paused) return;
       setState(() {
         sec += 20;
@@ -435,7 +485,8 @@ class _LiveScreenState extends State<LiveScreen> {
     final prog = km / widget.run.km;
     return Scaffold(
       appBar: AppBar(title: const Text('Course en direct', style: TextStyle(fontWeight: FontWeight.w700))),
-      body: Padding(
+      body: Stack(children: [
+       Padding(
         padding: const EdgeInsets.all(20),
         child: Column(children: [
           RouteMap(progress: prog, height: 200),
@@ -457,8 +508,29 @@ class _LiveScreenState extends State<LiveScreen> {
             Text('${(prog * 100).round()} % du parcours', style: const TextStyle(fontSize: 12, color: Colors.black54)),
             Text('reste ${km1(widget.run.km - km)} km', style: const TextStyle(fontSize: 12, color: Colors.black54)),
           ]),
-          const Spacer(),
-          const Text('Mode démo : course simulée (GPS réel à venir)', style: TextStyle(fontSize: 12, color: Colors.black45)),
+          Expanded(
+            child: ListView(children: [
+              if (widget.group) ...[
+                const SizedBox(height: 10),
+                const Text('Les autres coureurs', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt)),
+                for (var i = 0; i < crew.length && i < 5; i++)
+                  Builder(builder: (_) {
+                    final v = km * factors[i];
+                    final stopped = i == 2 && v >= stopKm;
+                    final shown = stopped ? stopKm : v;
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Avatar(crew[i], size: 30),
+                      title: Text(crew[i].prenom),
+                      trailing: Text(stopped ? 'a arrêté · ${km1(shown)} km' : '${km1(shown)} km', style: TextStyle(fontWeight: FontWeight.w700, color: stopped ? kOrange : kAsphalt)),
+                    );
+                  }),
+              ],
+              TextButton.icon(onPressed: () => showLockPreview(context, km, sec, pace, widget.run.km), icon: const Icon(Icons.lock_outline, size: 18), label: const Text('Aperçu écran verrouillé')),
+              const Center(child: Text('Mode démo : course simulée (GPS réel à venir)', style: TextStyle(fontSize: 12, color: Colors.black45))),
+            ]),
+          ),
           const SizedBox(height: 12),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             IconButton.filled(
@@ -476,7 +548,21 @@ class _LiveScreenState extends State<LiveScreen> {
           ]),
           const SizedBox(height: 8),
         ]),
-      ),
+       ),
+       if (cd > 0)
+         Positioned.fill(
+           child: Container(
+             color: const Color(0xEB2A2D32),
+             child: Center(
+               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                 const Text('Départ pour tous dans', style: TextStyle(color: Colors.white, fontSize: 20)),
+                 Text('$cd', style: const TextStyle(color: kYellow, fontSize: 140, fontWeight: FontWeight.w800, height: 1.1)),
+                 const Text('Tout le monde est prêt', style: TextStyle(color: Colors.white70)),
+               ]),
+             ),
+           ),
+         ),
+      ]),
     );
   }
 }
