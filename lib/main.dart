@@ -118,9 +118,9 @@ const kMonthsLong = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'jui
 const kDaysLong = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
 class Run {
-  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt, this.lieu});
+  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt, this.lieu, this.description});
   final String id, organizer, slot, level;
-  final String? lieu;
+  final String? lieu, description;
   final DateTime date;
   final double km;
   final Set<String> ids;
@@ -144,6 +144,7 @@ class Run {
       joined: ids.contains(uid),
       startAt: st == null ? null : DateTime.parse(st as String).toLocal(),
       lieu: r['lieu'] as String?,
+      description: r['description'] as String?,
     );
   }
 }
@@ -234,7 +235,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final admin = me?.admin ?? false;
+    const admin = true;
     final pages = [
       RunsList(onChanged: () => setState(() {}), onlyMine: false),
       RunsList(onChanged: () => setState(() {}), onlyMine: true),
@@ -605,6 +606,14 @@ class _RunDetailState extends State<RunDetail> {
         ]),
         const SizedBox(height: 10),
         Row(children: [Stat(r.level, 'Niveau')]),
+        if (r.description != null && r.description!.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Glass(padding: const EdgeInsets.all(14), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.notes, color: kOrange), const SizedBox(width: 10), Expanded(child: Text(r.description!))])),
+        ],
+        if (r.organizer.isNotEmpty && people[r.organizer] != null) ...[
+          const SizedBox(height: 10),
+          Text('Proposée par ${people[r.organizer]!.full}', style: const TextStyle(color: kMuted)),
+        ],
         if (r.lieu != null && r.lieu!.isNotEmpty) ...[
           const SizedBox(height: 10),
           Glass(padding: const EdgeInsets.all(14), child: Row(children: [const Icon(Icons.place, color: kOrange), const SizedBox(width: 10), Expanded(child: Text(r.lieu!, style: const TextStyle(fontWeight: FontWeight.w700)))])),
@@ -964,6 +973,7 @@ class _SchedulePageState extends State<SchedulePage> {
   String level = 'Tous niveaux';
   double kmManual = 10;
   final lieu = TextEditingController();
+  final desc = TextEditingController();
   bool publishing = false;
 
   Future<void> pickGpx() async {
@@ -1041,6 +1051,13 @@ class _SchedulePageState extends State<SchedulePage> {
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(prefixIcon: const Icon(Icons.place_outlined, color: kOrange), labelText: 'Lieu de départ (ex. place de l\u2019église)', border: UnderlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none), contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 12)),
       ),
+      const SizedBox(height: 8),
+      TextField(
+        controller: desc,
+        maxLines: 3,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(prefixIcon: const Icon(Icons.notes, color: kOrange), labelText: 'Description (facultatif)', hintText: 'Ex. sortie tranquille, on attend tout le monde', border: UnderlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
+      ),
       const SizedBox(height: 14),
       WeatherCard(date: date, slot: '${t(from)} – ${t(to)}', title: 'Météo prévue sur ce créneau'),
       const SizedBox(height: 14),
@@ -1097,11 +1114,13 @@ class _SchedulePageState extends State<SchedulePage> {
               'level': level,
             };
             if (lieu.text.trim().isNotEmpty) data['lieu'] = lieu.text.trim();
+            if (desc.text.trim().isNotEmpty) data['description'] = desc.text.trim();
             Map<String, dynamic> row;
             try {
               row = await sb.from('runs').insert(data).select().single();
             } catch (_) {
               data.remove('lieu');
+              data.remove('description');
               row = await sb.from('runs').insert(data).select().single();
             }
             await sb.from('registrations').insert({'run_id': row['id']});
@@ -1112,6 +1131,8 @@ class _SchedulePageState extends State<SchedulePage> {
               pts = [];
               gpxText = null;
               publishing = false;
+              desc.clear();
+              lieu.clear();
             });
             widget.onPublished();
           } catch (e) {

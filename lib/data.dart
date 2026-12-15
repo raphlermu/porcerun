@@ -62,7 +62,7 @@ Future<void> loadAll({bool light = false}) async {
   final regs = regsCache;
   List<Map<String, dynamic>> rr;
   try {
-    rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at,lieu').order('run_date');
+    rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at,lieu,description').order('run_date');
   } catch (_) {
     rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at').order('run_date');
   }
