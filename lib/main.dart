@@ -52,7 +52,7 @@ ThemeData buildTheme(Brightness b) {
     ),
     textTheme: TextTheme(bodyMedium: TextStyle(fontSize: 15, color: ink), bodySmall: TextStyle(fontSize: 13, color: ink), bodyLarge: TextStyle(color: ink), titleMedium: TextStyle(color: ink)),
     listTileTheme: ListTileThemeData(tileColor: dark ? const Color(0xE61E2126) : const Color(0xF2FFFFFF), textColor: ink, iconColor: ink),
-    chipTheme: const ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: Color(0x33000000)),
+    chipTheme: ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: const Color(0x33000000), selectedColor: kYellow, checkmarkColor: kAsphalt, secondaryLabelStyle: const TextStyle(color: kAsphalt, fontWeight: FontWeight.w700), labelStyle: TextStyle(color: ink)),
     scaffoldBackgroundColor: Colors.transparent,
     colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: const Color(0xFF1B1B1B), surface: dark ? const Color(0xFF16181C) : kCream, onSurface: ink),
     appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0),

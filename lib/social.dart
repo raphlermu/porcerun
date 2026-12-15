@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -660,12 +663,18 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> pickPhoto(ImageSource src) async {
     try {
-      final x = await ImagePicker().pickImage(source: src, maxWidth: 600, maxHeight: 600, imageQuality: 82);
+      final x = await ImagePicker().pickImage(source: src, maxWidth: 1600, maxHeight: 1600, imageQuality: 90);
       if (x == null) return;
       setState(() => uploading = true);
-      final bytes = await x.readAsBytes();
-      final path = '${me!.id}/${DateTime.now().millisecondsSinceEpoch}.jpg';
-      await sb.storage.from('avatars').uploadBinary(path, bytes, fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true));
+      final raw = await x.readAsBytes();
+      if (!mounted) return;
+      final bytes = await Navigator.push<Uint8List>(context, MaterialPageRoute(builder: (_) => CropScreen(bytes: raw)));
+      if (bytes == null) {
+        setState(() => uploading = false);
+        return;
+      }
+      final path = '${me!.id}/${DateTime.now().millisecondsSinceEpoch}.png';
+      await sb.storage.from('avatars').uploadBinary(path, bytes, fileOptions: const FileOptions(contentType: 'image/png', upsert: true));
       final url = sb.storage.from('avatars').getPublicUrl(path);
       await sb.from('profiles').update({'avatar_url': url}).eq('id', me!.id);
       await loadAll();
@@ -951,4 +960,98 @@ class _StatsCardState extends State<StatsCard> {
             ]),
     );
   }
+}
+
+
+// Recadrage de la photo : on zoome / déplace avec les doigts dans le cercle, puis « Valider »
+class CropScreen extends StatefulWidget {
+  const CropScreen({super.key, required this.bytes});
+  final Uint8List bytes;
+  @override
+  State<CropScreen> createState() => _CropScreenState();
+}
+
+class _CropScreenState extends State<CropScreen> {
+  final key = GlobalKey();
+  bool busy = false;
+
+  Future<void> done() async {
+    setState(() => busy = true);
+    try {
+      final b = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+      final size = b.size.width;
+      final img = await b.toImage(pixelRatio: 512 / size);
+      final data = await img.toByteData(format: ui.ImageByteFormat.png);
+      if (!mounted) return;
+      Navigator.pop(context, data!.buffer.asUint8List());
+    } catch (_) {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final side = MediaQuery.of(context).size.width - 48;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: const Text('Recadrer ta photo')),
+      body: Column(children: [
+        const SizedBox(height: 20),
+        const Text('Pince pour zoomer, glisse pour déplacer', style: TextStyle(color: Colors.white70)),
+        const SizedBox(height: 20),
+        Center(
+          child: SizedBox(
+            width: side,
+            height: side,
+            child: Stack(children: [
+              RepaintBoundary(
+                key: key,
+                child: ClipRect(
+                  child: InteractiveViewer(
+                    minScale: 1,
+                    maxScale: 6,
+                    boundaryMargin: EdgeInsets.zero,
+                    constrained: true,
+                    child: SizedBox(width: side, height: side, child: Image.memory(widget.bytes, fit: BoxFit.cover)),
+                  ),
+                ),
+              ),
+              IgnorePointer(child: CustomPaint(size: Size(side, side), painter: _RingPainter())),
+            ]),
+          ),
+        ),
+        const Spacer(),
+        Padding(
+          padding: const EdgeInsets.all(24),
+          child: Row(children: [
+            Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 16)), onPressed: () => Navigator.pop(context), child: const Text('Annuler'))),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt, padding: const EdgeInsets.symmetric(vertical: 16)),
+                onPressed: busy ? null : done,
+                child: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: kAsphalt)) : const Text('Valider', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  @override
+  void paint(Canvas c, Size s) {
+    final r = Rect.fromLTWH(0, 0, s.width, s.height);
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(r)
+      ..addOval(r.deflate(2));
+    c.drawPath(path, Paint()..color = const Color(0xAA000000));
+    c.drawOval(r.deflate(2), Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
 }
