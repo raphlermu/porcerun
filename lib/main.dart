@@ -12,6 +12,7 @@ import 'update.dart';
 import 'push.dart';
 import 'map.dart';
 import 'extras.dart';
+import 'look.dart';
 import 'places.dart';
 import 'nav.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -84,7 +85,7 @@ class PorceRunApp extends StatelessWidget {
       themeMode: ThemeMode.system,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      builder: (context, child) => Stack(children: [const Positioned.fill(child: AppBackdrop()), if (child != null) Positioned.fill(child: child)]),
+      builder: (context, child) => Stack(children: [const Positioned.fill(child: StripesBackdrop()), if (child != null) Positioned.fill(child: child)]),
       home: const Root(),
     );
   }
@@ -198,6 +199,7 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  bool stepsFwd = true;
   int tab = 0;
   Timer? watch;
 
@@ -281,7 +283,7 @@ class _HomeShellState extends State<HomeShell> {
     if (tab >= pages.length) tab = 0;
     return Scaffold(
       body: SafeArea(
-        child: AnimatedSwitcher(
+        child: Stack(children: [Positioned.fill(child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 380),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
@@ -290,7 +292,9 @@ class _HomeShellState extends State<HomeShell> {
             child: SlideTransition(position: Tween(begin: const Offset(0, .04), end: Offset.zero).animate(a), child: ScaleTransition(scale: Tween(begin: .97, end: 1.0).animate(a), child: child)),
           ),
           child: KeyedSubtree(key: ValueKey(tab), child: pages[tab]),
-        ),
+        )),
+        Positioned.fill(child: Footsteps(trigger: tab, forward: stepsFwd)),
+        ]),
       ),
       bottomNavigationBar: ClipRect(
         child: BackdropFilter(
@@ -300,7 +304,10 @@ class _HomeShellState extends State<HomeShell> {
         backgroundColor: isDark(context) ? const Color(0xB3121417) : const Color(0x99FFFFFF),
         indicatorColor: isDark(context) ? const Color(0x55F5C518) : kLight,
         selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
+        onDestinationSelected: (i) => setState(() {
+          stepsFwd = i >= tab;
+          tab = i;
+        }),
         destinations: [
           const NavigationDestination(icon: Icon(Icons.directions_run), label: 'Courses'),
           const NavigationDestination(icon: Icon(Icons.check_circle_outline), label: 'Mes courses'),
