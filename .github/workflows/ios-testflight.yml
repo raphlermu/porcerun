@@ -55,21 +55,6 @@ jobs:
           print(open(p).read())
           PY
 
-      - name: Apple Watch (cible montre + lien avec l'iPhone)
-        run: |
-          python3 - <<'PY'
-          p = "ios/Runner/AppDelegate.swift"
-          s = open(p).read()
-          s = "import WatchConnectivity\nimport HealthKit\n" + s
-          s = s.replace("GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)", "GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)\n    if let r = engineBridge.pluginRegistry.registrar(forPlugin: \"PorcerunWatch\") { WatchBridge.shared.setup(r.messenger()) }", 1)
-          s += open("ios_watch/Bridge.swift.txt").read()
-          open(p, "w").write(s)
-          print(s)
-          PY
-          cp -R ios_watch ios/PorcerunWatch && rm -f ios/PorcerunWatch/Bridge.swift.txt
-          gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
-          BUILD_NUM=${{ github.run_number }} APP_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') ruby tools/add_watch.rb
-
       - name: Réglages iOS (nom, chiffrement)
         run: |
           PLIST=ios/Runner/Info.plist
@@ -103,6 +88,21 @@ jobs:
 
       - name: Build Flutter (sans signature)
         run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
+
+      - name: Apple Watch (cible montre + lien avec l'iPhone)
+        run: |
+          python3 - <<'PY'
+          p = "ios/Runner/AppDelegate.swift"
+          s = open(p).read()
+          s = "import WatchConnectivity\nimport HealthKit\n" + s
+          s = s.replace("GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)", "GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)\n    if let r = engineBridge.pluginRegistry.registrar(forPlugin: \"PorcerunWatch\") { WatchBridge.shared.setup(r.messenger()) }", 1)
+          s += open("ios_watch/Bridge.swift.txt").read()
+          open(p, "w").write(s)
+          print(s)
+          PY
+          cp -R ios_watch ios/PorcerunWatch && rm -f ios/PorcerunWatch/Bridge.swift.txt
+          gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
+          BUILD_NUM=${{ github.run_number }} APP_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') ruby tools/add_watch.rb
 
       - name: Clé App Store Connect
         env:
