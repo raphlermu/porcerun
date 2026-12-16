@@ -15,6 +15,7 @@ import 'extras.dart';
 import 'look.dart';
 import 'sante.dart';
 import 'watch.dart';
+import 'village.dart';
 import 'places.dart';
 import 'nav.dart';
 import 'parcours.dart';
@@ -421,6 +422,13 @@ class _RunsListState extends State<RunsList> {
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage())),
             icon: const Icon(Icons.route),
             label: const Text('Parcours du village', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FeedPage())),
+            icon: const Icon(Icons.emoji_events),
+            label: const Text('Fil du village · classement', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
           ),
         ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
@@ -1056,6 +1064,28 @@ class _LiveScreenState extends State<LiveScreen> {
   Timer? timer;
   StreamSubscription<Position>? sub;
   final sw = Stopwatch();
+  int lastShare = 0;
+  List<LivePos> others = [];
+  DateTime cheerSince = DateTime.now().toUtc();
+
+  Future<void> shareAndListen() async {
+    final l = last;
+    final rid = widget.run.id.isEmpty ? 'solo' : widget.run.id;
+    try {
+      if (l != null) await sharePosition(rid, Pt(l.latitude, l.longitude), l.speed < 0 ? 0 : l.speed);
+      if (widget.run.id.isNotEmpty) {
+        final o = await positionsFor(widget.run.id);
+        if (mounted) setState(() => others = [for (final x in o) if (x.userId != me?.id) x]);
+      }
+      final msgs = await sb.from('messages').select('from_id,body,created_at').eq('to_id', me!.id).gt('created_at', cheerSince.toIso8601String()).order('created_at');
+      for (final m in msgs) {
+        cheerSince = DateTime.parse('${m['created_at']}').toUtc();
+        final who = people['${m['from_id']}']?.prenom ?? 'Quelqu\u2019un';
+        final t = '${m['body']}'.replaceAll(RegExp(r"[^\p{L}\p{N}\s!?,.'’-]", unicode: true), '').trim();
+        if (t.isNotEmpty && !t.startsWith('[img]')) voice.say('Message de $who : $t');
+      }
+    } catch (_) {}
+  }
   int cd = 0;
   int sec = 0;
   double meters = 0;
@@ -1116,6 +1146,10 @@ class _LiveScreenState extends State<LiveScreen> {
       }
       setState(() => sec = sw.elapsed.inSeconds);
       watchLive(meters / 1000, sec);
+      if (sec > 0 && sec % 10 == 0 && sec != lastShare) {
+        lastShare = sec;
+        shareAndListen();
+      }
     });
   }
 
@@ -1205,6 +1239,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   void finish() {
     watchStop();
+    stopSharing().catchError((_) {});
     timer?.cancel();
     sub?.cancel();
     voice.stop();
@@ -1269,7 +1304,7 @@ class _LiveScreenState extends State<LiveScreen> {
           padding: const EdgeInsets.all(20),
           child: Column(children: [
             turnCard(pace),
-            RouteMap(points: route, trail: trail, me: here, height: 190, live: true, speedKmh: speed),
+            RouteMap(points: route, trail: trail, me: here, height: 190, live: true, speedKmh: speed, others: [for (final p in others) (p.pt, people[p.userId]?.prenom ?? '?')]),
             if (last == null && started)
               const Padding(
                 padding: EdgeInsets.only(top: 8),

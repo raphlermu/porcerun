@@ -14,6 +14,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 import 'push.dart';
 import 'main.dart';
+import 'village.dart';
 import 'update.dart';
 
 final kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
@@ -1028,6 +1029,7 @@ class _ProfilePageState extends State<ProfilePage> {
       const Center(child: Text('Touche ta pastille pour ajouter une photo', style: TextStyle(fontSize: 12, color: kMuted))),
       const SizedBox(height: 16),
       const StatsCard(),
+      const BadgesRow(),
       const SizedBox(height: 10),
       const SanteTile(),
       Glass(

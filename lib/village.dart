@@ -1,0 +1,239 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'data.dart';
+import 'look.dart';
+import 'main.dart';
+import 'social.dart';
+
+/// Fil du village : qui court maintenant, classement du mois, dernières sorties avec « Bravo »
+class FeedPage extends StatefulWidget {
+  const FeedPage({super.key});
+  @override
+  State<FeedPage> createState() => _FeedPageState();
+}
+
+class _FeedPageState extends State<FeedPage> {
+  List<Map<String, dynamic>> acts = [], month = [], live = [];
+  Map<String, Set<String>> kudos = {};
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final now = DateTime.now();
+      final since = now.subtract(const Duration(days: 14)).toUtc().toIso8601String();
+      final m0 = DateTime(now.year, now.month).toUtc().toIso8601String();
+      final a = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport').gte('created_at', since).order('created_at', ascending: false).limit(40);
+      final b = await sb.from('activities').select('user_id,km,created_at,sport').gte('created_at', m0);
+      final l = await sb.from('live_positions').select('user_id,updated_at');
+      Map<String, Set<String>> k = {};
+      try {
+        final ks = await sb.from('kudos').select('activity_id,user_id');
+        for (final r in ks) {
+          k.putIfAbsent('${r['activity_id']}', () => {}).add('${r['user_id']}');
+        }
+      } catch (_) {}
+      final tot = <String, double>{};
+      for (final r in b) {
+        if (r['sport'] == 'marche') continue;
+        tot['${r['user_id']}'] = (tot['${r['user_id']}'] ?? 0) + ((r['km'] as num?)?.toDouble() ?? 0);
+      }
+      final lim = now.subtract(const Duration(minutes: 3));
+      if (!mounted) return;
+      setState(() {
+        acts = [for (final r in a) if (r['sport'] != 'marche' && ((r['km'] as num?) ?? 0) >= 1) Map<String, dynamic>.from(r)];
+        month = [for (final e in tot.entries) {'id': e.key, 'km': e.value}]..sort((x, y) => (y['km'] as double).compareTo(x['km'] as double));
+        live = [for (final r in l) if (r['user_id'] != me?.id && (DateTime.tryParse('${r['updated_at']}')?.toLocal().isAfter(lim) ?? false)) Map<String, dynamic>.from(r)];
+        kudos = k;
+        loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> bravo(String id) async {
+    final mine = kudos[id]?.contains(me?.id) ?? false;
+    setState(() => mine ? kudos[id]?.remove(me?.id) : kudos.putIfAbsent(id, () => {}).add(me!.id));
+    try {
+      if (mine) {
+        await sb.from('kudos').delete().eq('activity_id', id).eq('user_id', me!.id);
+      } else {
+        await sb.from('kudos').insert({'activity_id': id});
+      }
+    } catch (_) {}
+  }
+
+  Widget title(IconData i, String t) => Padding(
+        padding: const EdgeInsets.only(top: 18, bottom: 8),
+        child: Row(children: [Icon(i, color: kYellow), const SizedBox(width: 8), Text(t, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800))]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Fil du village', style: TextStyle(fontWeight: FontWeight.w700))),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: load,
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 30), children: [
+                if (live.isNotEmpty) ...[
+                  title(Icons.directions_run, 'En course maintenant'),
+                  for (final r in live)
+                    if (people['${r['user_id']}'] != null)
+                      Glass(
+                        child: Row(children: [
+                          Avatar(people['${r['user_id']}']!, size: 40),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text('${people['${r['user_id']}']!.prenom} court en ce moment 🔴', style: const TextStyle(fontWeight: FontWeight.w700))),
+                          FilledButton(style: FilledButton.styleFrom(backgroundColor: kYellow), onPressed: () => encourage(context, people['${r['user_id']}']!), child: const Text('Encourager')),
+                        ]),
+                      ),
+                ],
+                title(Icons.emoji_events, 'Classement du mois'),
+                if (month.isEmpty) const Text('Pas encore de km ce mois-ci.', style: TextStyle(color: kMuted)),
+                for (var i = 0; i < month.length && i < 10; i++)
+                  if (people[month[i]['id']] != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(children: [
+                        SizedBox(width: 34, child: Text(i < 3 ? ['🥇', '🥈', '🥉'][i] : '${i + 1}.', style: const TextStyle(fontSize: 20))),
+                        Avatar(people[month[i]['id']]!, size: 32),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(people[month[i]['id']]!.full, style: TextStyle(fontWeight: month[i]['id'] == me?.id ? FontWeight.w800 : FontWeight.w500))),
+                        Text('${km1(month[i]['km'] as double)} km', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      ]),
+                    ),
+                title(Icons.dynamic_feed, 'Dernières sorties'),
+                if (acts.isEmpty) const Text('Aucune sortie ces 14 derniers jours.', style: TextStyle(color: kMuted)),
+                for (final a in acts)
+                  if (people['${a['user_id']}'] != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Glass(
+                        child: Row(children: [
+                          Avatar(people['${a['user_id']}']!, size: 40),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('${people['${a['user_id']}']!.prenom} a couru ${km1((a['km'] as num).toDouble())} km', style: const TextStyle(fontWeight: FontWeight.w700)),
+                              Text('${fmtTime((a['seconds'] as num).toInt())} · ${fmtPace((a['seconds'] as num) / (a['km'] as num))} /km · ${ago(DateTime.parse('${a['created_at']}').toLocal())}', style: const TextStyle(color: kMuted, fontSize: 13)),
+                            ]),
+                          ),
+                          Column(children: [
+                            IconButton(
+                              onPressed: a['user_id'] == me?.id ? null : () => bravo('${a['id']}'),
+                              icon: Text('👏', style: TextStyle(fontSize: 24, color: (kudos['${a['id']}']?.contains(me?.id) ?? false) ? null : Colors.black.withValues(alpha: .35))),
+                            ),
+                            Text('${kudos['${a['id']}']?.length ?? 0}', style: const TextStyle(fontSize: 12, color: kMuted)),
+                          ]),
+                        ]),
+                      ),
+                    ),
+              ]),
+            ),
+    );
+  }
+}
+
+String ago(DateTime d) {
+  final m = DateTime.now().difference(d).inMinutes;
+  if (m < 60) return 'il y a $m min';
+  if (m < 1440) return 'il y a ${m ~/ 60} h';
+  return 'il y a ${m ~/ 1440} j';
+}
+
+/// Encourager un coureur en pleine course : il l'entend dans ses écouteurs
+Future<void> encourage(BuildContext context, Profile p) async {
+  final ctrl = TextEditingController();
+  final t = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    builder: (c) => Padding(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(c).viewInsets.bottom + 16),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Encourager ${p.prenom}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const Text('Il l’entendra en courant 🎧', style: TextStyle(color: kMuted)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final s in ['Allez ${p.prenom} ! 💪', 'Lâche rien !', 'Tu gères 🔥', 'Plus que quelques km !'])
+            ActionChip(label: Text(s), onPressed: () => Navigator.pop(c, s)),
+        ]),
+        const SizedBox(height: 10),
+        TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'Ou écris ton message…'), onSubmitted: (v) => Navigator.pop(c, v)),
+        const SizedBox(height: 10),
+        SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(c, ctrl.text), child: const Text('Envoyer'))),
+      ]),
+    ),
+  );
+  if (t == null || t.trim().isEmpty) return;
+  try {
+    await sb.from('messages').insert({'from_id': me!.id, 'to_id': p.id, 'body': '📣 ${t.trim()}'});
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Encouragement envoyé à ${p.prenom} 🎉')));
+  } catch (_) {}
+}
+
+/// Badges calculés à partir de mes sorties
+class BadgesRow extends StatefulWidget {
+  const BadgesRow({super.key});
+  @override
+  State<BadgesRow> createState() => _BadgesRowState();
+}
+
+class _BadgesRowState extends State<BadgesRow> {
+  List<(String, String, bool)> b = [];
+
+  @override
+  void initState() {
+    super.initState();
+    final uid = sb.auth.currentUser?.id;
+    if (uid == null) return;
+    sb.from('activities').select('km,seconds,created_at,sport').eq('user_id', uid).then((rows) {
+      final r = [for (final x in rows) if (x['sport'] != 'marche') x];
+      final km = r.fold<double>(0, (a, x) => a + ((x['km'] as num?)?.toDouble() ?? 0));
+      final best = r.fold<double>(0, (a, x) => ((x['km'] as num?)?.toDouble() ?? 0) > a ? (x['km'] as num).toDouble() : a);
+      final early = r.any((x) {
+        final end = DateTime.tryParse('${x['created_at']}')?.toLocal();
+        if (end == null) return false;
+        return end.subtract(Duration(seconds: (x['seconds'] as num?)?.toInt() ?? 0)).hour < 7;
+      });
+      if (!mounted) return;
+      setState(() => b = [
+            ('👟', '1re sortie', r.isNotEmpty),
+            ('🔟', '10 sorties', r.length >= 10),
+            ('🎯', '1er 10 km', best >= 10),
+            ('🏅', 'Semi', best >= 21),
+            ('💯', '100 km', km >= 100),
+            ('🚀', '500 km', km >= 500),
+            ('🌅', 'Lève-tôt', early),
+            ('🔥', '50 sorties', r.length >= 50),
+          ]);
+    }).catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) => b.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Glass(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('🏅 Mes badges', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              const SizedBox(height: 10),
+              Wrap(spacing: 10, runSpacing: 10, children: [
+                for (final x in b)
+                  Opacity(
+                    opacity: x.$3 ? 1 : .3,
+                    child: SizedBox(width: 70, child: Column(children: [Text(x.$1, style: const TextStyle(fontSize: 30)), Text(x.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))])),
+                  ),
+              ]),
+            ]),
+          ),
+        );
+}
