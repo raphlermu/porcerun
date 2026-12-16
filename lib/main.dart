@@ -1065,7 +1065,7 @@ class _LiveScreenState extends State<LiveScreen> {
   StreamSubscription<Position>? sub;
   final sw = Stopwatch();
   int lastShare = 0;
-  List<LivePos> others = [];
+  List<LivePos> liveOthers = [];
   DateTime cheerSince = DateTime.now().toUtc();
 
   Future<void> shareAndListen() async {
@@ -1075,7 +1075,7 @@ class _LiveScreenState extends State<LiveScreen> {
       if (l != null) await sharePosition(rid, Pt(l.latitude, l.longitude), l.speed < 0 ? 0 : l.speed);
       if (widget.run.id.isNotEmpty) {
         final o = await positionsFor(widget.run.id);
-        if (mounted) setState(() => others = [for (final x in o) if (x.userId != me?.id) x]);
+        if (mounted) setState(() => liveOthers = [for (final x in o) if (x.userId != me?.id) x]);
       }
       final msgs = await sb.from('messages').select('from_id,body,created_at').eq('to_id', me!.id).gt('created_at', cheerSince.toIso8601String()).order('created_at');
       for (final m in msgs) {
@@ -1304,7 +1304,7 @@ class _LiveScreenState extends State<LiveScreen> {
           padding: const EdgeInsets.all(20),
           child: Column(children: [
             turnCard(pace),
-            RouteMap(points: route, trail: trail, me: here, height: 190, live: true, speedKmh: speed, others: [for (final p in others) (p.pt, people[p.userId]?.prenom ?? '?')]),
+            RouteMap(points: route, trail: trail, me: here, height: 190, live: true, speedKmh: speed, others: [for (final p in liveOthers) (p.pt, people[p.userId]?.prenom ?? '?')]),
             if (last == null && started)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
