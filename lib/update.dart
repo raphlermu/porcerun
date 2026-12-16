@@ -47,7 +47,7 @@ Future<void> checkUpdate(BuildContext context) async {
 
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 const kWhatsNew = <String>[
-  'Nouveau look nuit et vert fluo, avec courbes de niveau',
+  'Nouveau look clair et orange, façon appli de sport',
   'Traces de pas entre les onglets',
   'Statut « en ligne » des coureurs',
   'Photos dans les discussions',

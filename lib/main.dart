@@ -21,9 +21,9 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:geolocator/geolocator.dart';
 
-const kYellow = Color(0xFFC6FF3D);
+const kYellow = Color(0xFFFF5A1F);
 const kAsphalt = Color(0xFF2A2D32);
-const kCream = Color(0xFFF5F1E8);
+const kCream = Color(0xFFF2F2F0);
 const kLight = Color(0xFFFFF3C4);
 const kMap = Color(0xFFEDE8D8);
 const kMuted = Color(0xFF8E9197);
@@ -58,12 +58,12 @@ ThemeData buildTheme(Brightness b) {
     listTileTheme: ListTileThemeData(tileColor: dark ? const Color(0xE61E2126) : const Color(0xF2FFFFFF), textColor: ink, iconColor: ink),
     chipTheme: ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: const Color(0x33000000), selectedColor: kYellow, checkmarkColor: kAsphalt, secondaryLabelStyle: const TextStyle(color: kAsphalt, fontWeight: FontWeight.w700), labelStyle: TextStyle(color: ink)),
     scaffoldBackgroundColor: Colors.transparent,
-    colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: const Color(0xFF1B1B1B), surface: dark ? const Color(0xFF121418) : kCream, onSurface: ink),
+    colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: Colors.white, surface: dark ? const Color(0xFF121418) : const Color(0xFFF2F2F0), onSurface: ink),
     appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0),
     iconTheme: IconThemeData(color: ink),
     navigationBarTheme: NavigationBarThemeData(
-      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? const Color(0xFF0B0D10) : const Color(0xFFC9CDD4))),
-      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: s.contains(WidgetState.selected) ? kYellow : const Color(0xFFC9CDD4))),
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? Colors.white : const Color(0xFF55524C))),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: s.contains(WidgetState.selected) ? kYellow : const Color(0xFF55524C))),
     ),
   );
 }
@@ -86,7 +86,7 @@ class PorceRunApp extends StatelessWidget {
       supportedLocales: const [Locale('fr', 'FR')],
       localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.dark,
+      themeMode: ThemeMode.light,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       builder: (context, child) => Stack(children: [const Positioned.fill(child: StripesBackdrop()), if (child != null) Positioned.fill(child: child)]),
@@ -334,7 +334,7 @@ class _HomeShellState extends State<HomeShell> {
             decoration: BoxDecoration(border: Border(top: BorderSide(color: isDark(context) ? const Color(0x33FFFFFF) : const Color(0x22000000)))),
             child: NavigationBar(
         labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-        backgroundColor: isDark(context) ? const Color(0xF21A1D22) : const Color(0xF5FFFFFF),
+        backgroundColor: isDark(context) ? const Color(0xF21A1D22) : Colors.white,
         indicatorColor: kYellow,
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() {
@@ -381,7 +381,7 @@ class _RunsListState extends State<RunsList> {
           GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
           const SizedBox(height: 10),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1E2228), foregroundColor: kYellow, side: const BorderSide(color: kYellow, width: 1.4), padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+            style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5))))),
             icon: const Icon(Icons.play_arrow),
             label: const Text('Courir seul maintenant', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -444,22 +444,22 @@ class FeaturedCard extends StatelessWidget {
       child: Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF23272E), Color(0xFF14161A)]),
-        border: Border.all(color: const Color(0x73C6FF3D), width: 1.2),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white, Colors.white]),
+        border: Border.all(color: const Color(0x66FF5A1F), width: 1.2),
         borderRadius: BorderRadius.circular(26),
-        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 12))],
+        boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 16, offset: Offset(0, 6))],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('PROCHAINE COURSE', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
         const SizedBox(height: 8),
-        Text(run.long, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+        Text(run.long, style: const TextStyle(color: Color(0xFF1B1B1B), fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
-        Text('${km1(run.km)} km · ${run.level} · ${run.count} inscrit${run.count > 1 ? 's' : ''}', style: const TextStyle(color: Colors.white70)),
+        Text('${km1(run.km)} km · ${run.level} · ${run.count} inscrit${run.count > 1 ? 's' : ''}', style: const TextStyle(color: Color(0xFF6B6B66))),
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
           child: FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
             onPressed: onTap,
             child: Text(run.joined ? 'Tu es inscrit' : "Voir et s'inscrire", style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
           ),
@@ -1243,7 +1243,7 @@ class _LiveScreenState extends State<LiveScreen> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(widget.run.ids.length > 1 && widget.run.id.isNotEmpty ? 'Départ dans' : 'Prêt ? Départ dans', style: const TextStyle(color: Colors.white, fontSize: 20)),
                   Text('$cd', style: const TextStyle(color: kYellow, fontSize: 140, fontWeight: FontWeight.w800, height: 1.1)),
-                  Text(widget.run.id.isEmpty ? 'Range ton téléphone, le GPS démarre tout seul' : 'Tout le monde part en même temps', style: const TextStyle(color: Colors.white70)),
+                  Text(widget.run.id.isEmpty ? 'Range ton téléphone, le GPS démarre tout seul' : 'Tout le monde part en même temps', style: const TextStyle(color: Color(0xFF6B6B66))),
                 ]),
               ),
             ),
@@ -1550,11 +1550,11 @@ class Glass extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: isDark(context) ? const [Color(0xE6262A31), Color(0xE6151719)] : const [Color(0xFFFFFFFF), Color(0xF2F4F1EA)],
+          colors: isDark(context) ? const [Color(0xE6262A31), Color(0xE6151719)] : const [Color(0xFFFFFFFF), Color(0xFFFFFFFF)],
         ),
-        border: Border.all(color: isDark(context) ? const Color(0x24FFFFFF) : const Color(0xE6FFFFFF)),
+        border: Border.all(color: isDark(context) ? const Color(0x24FFFFFF) : const Color(0xFFE5E5E2)),
         boxShadow: [
-          BoxShadow(color: isDark(context) ? const Color(0x66000000) : const Color(0x22000000), blurRadius: 22, offset: const Offset(0, 10)),
+          BoxShadow(color: isDark(context) ? const Color(0x66000000) : const Color(0x14000000), blurRadius: 14, offset: const Offset(0, 4)),
           BoxShadow(color: isDark(context) ? const Color(0x14FFFFFF) : const Color(0xCCFFFFFF), blurRadius: 1, offset: const Offset(0, -1)),
         ],
       ),

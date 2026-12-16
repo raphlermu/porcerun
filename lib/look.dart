@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-const _yellow = Color(0xFFC6FF3D);
+const _yellow = Color(0xFFFF5A1F);
 
 /// Fond « nuit topo » : noir profond, courbes de niveau et lueur vert fluo.
 class StripesBackdrop extends StatelessWidget {
@@ -16,13 +16,13 @@ class _TopoPainter extends CustomPainter {
   const _TopoPainter();
   @override
   void paint(Canvas canvas, Size s) {
-    canvas.drawRect(Offset.zero & s, Paint()..color = const Color(0xFF0B0D10));
+    canvas.drawRect(Offset.zero & s, Paint()..color = const Color(0xFFF2F2F0));
     // lueurs
     void glow(Offset c, double r, Color col) {
       canvas.drawCircle(c, r, Paint()..shader = RadialGradient(colors: [col, col.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: c, radius: r)));
     }
-    glow(Offset(s.width * .9, s.height * .08), s.width * .8, _yellow.withValues(alpha: .10));
-    glow(Offset(s.width * .05, s.height * .78), s.width * .7, const Color(0xFF2DE2FF).withValues(alpha: .06));
+    glow(Offset(s.width * .9, s.height * .08), s.width * .8, _yellow.withValues(alpha: .07));
+    
     // courbes de niveau (formes ondulées emboîtées)
     void topo(Offset c, double base, int n, double rot, Color col) {
       final p = Paint()
@@ -42,9 +42,9 @@ class _TopoPainter extends CustomPainter {
         canvas.drawPath(path, p);
       }
     }
-    topo(Offset(s.width * .78, s.height * .22), s.width * .07, 11, .4, const Color(0x14FFFFFF));
-    topo(Offset(s.width * .15, s.height * .72), s.width * .08, 9, 1.3, const Color(0x12FFFFFF));
-    topo(Offset(s.width * .78, s.height * .22), s.width * .07, 2, .4, _yellow.withValues(alpha: .22));
+    topo(Offset(s.width * .78, s.height * .22), s.width * .07, 11, .4, const Color(0x0D000000));
+    topo(Offset(s.width * .15, s.height * .72), s.width * .08, 9, 1.3, const Color(0x0B000000));
+    topo(Offset(s.width * .78, s.height * .22), s.width * .07, 2, .4, _yellow.withValues(alpha: .18));
   }
 
   @override
@@ -120,9 +120,9 @@ class _StepsPainter extends CustomPainter {
   }
 
   void _print(Canvas c, double op) {
-    final fill = Paint()..color = _yellow.withValues(alpha: .55 * op);
+    final fill = Paint()..color = _yellow.withValues(alpha: .4 * op);
     final glow = Paint()
-      ..color = _yellow.withValues(alpha: .35 * op)
+      ..color = _yellow.withValues(alpha: .15 * op)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
     // semelle (avant du pied) + talon + orteils, dessinés pointe vers le haut
     final sole = Rect.fromCenter(center: const Offset(0, -6), width: 17, height: 24);
