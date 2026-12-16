@@ -123,6 +123,8 @@ jobs:
             -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER_ID"
           ls "$RUNNER_TEMP/export" || true
+          # Diagnostic : droits de l'appli signée (doit contenir aps-environment pour les notifications)
+          ( cd "$RUNNER_TEMP" && rm -rf chk && mkdir chk && cd chk && unzip -q "$RUNNER_TEMP"/export/*.ipa && codesign -d --entitlements :- Payload/*.app 2>/dev/null | grep -A1 -i "aps-environment" ) || echo "aps-environment ABSENT"
       - name: Signaler la nouvelle version iOS
         env:
           GH_TOKEN: ${{ github.token }}
