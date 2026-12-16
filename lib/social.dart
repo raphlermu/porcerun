@@ -598,12 +598,17 @@ class BubbleList extends StatelessWidget {
                 ),
               )
             else
-            Container(
+            GestureDetector(
+              onLongPress: () {
+                Clipboard.setData(ClipboardData(text: m.text));
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message copié ✅'), duration: Duration(seconds: 1)));
+              },
+              child: Container(
               constraints: BoxConstraints(maxWidth: maxW),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               decoration: BoxDecoration(color: m.mine ? kYellow : cardColor(context), borderRadius: radius),
               child: Text(m.text, style: TextStyle(fontSize: 15.5, color: m.mine ? kAsphalt : null)),
-            ),
+            )),
           ]),
         ]),
       ));

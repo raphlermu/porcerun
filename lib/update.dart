@@ -59,6 +59,7 @@ const kWhatsNew = <String>[
   'Messages : « Vu à 19:20 » quand ton message a été lu',
   'Une notification te prévient quand une mise à jour sort',
   'Touche un membre pour voir sa fiche (niveau, ville, sorties)',
+  'Appui long sur un message pour le copier',
   'Ici, seulement les nouveautés de la dernière version',
 ];
 
