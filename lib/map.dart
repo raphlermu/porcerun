@@ -105,8 +105,8 @@ class _SatMapState extends State<SatMap> {
                   Polyline(points: widget.trail.map(ll).toList(), color: const Color(0xFFF5C518), strokeWidth: 6),
                 ]),
               MarkerLayer(markers: [
+                if (widget.points.isEmpty && widget.start != null) Marker(point: ll(widget.start!), width: 40, height: 40, child: const Icon(Icons.location_on, size: 40, color: Color(0xFFFF5A1F))),
                 if (widget.points.isNotEmpty)
-                  if (widget.points.isEmpty && widget.start != null) Marker(point: ll(widget.start!), width: 40, height: 40, child: const Icon(Icons.location_on, size: 40, color: Color(0xFFFF5A1F))),
                   Marker(point: ll(widget.points.first), width: 26, height: 26, child: Container(decoration: BoxDecoration(color: const Color(0xFFB8400F), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)), child: const Icon(Icons.flag, size: 12, color: Colors.white))),
                 for (final o in widget.others)
                   Marker(point: ll(o.$1), width: 60, height: 40, child: Column(children: [
