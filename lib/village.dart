@@ -14,6 +14,7 @@ class FeedPage extends StatefulWidget {
 
 class _FeedPageState extends State<FeedPage> {
   List<Map<String, dynamic>> acts = [], month = [], live = [];
+  List<String> news = [];
   Map<String, Set<String>> kudos = {};
   bool loading = true;
 
@@ -43,6 +44,32 @@ class _FeedPageState extends State<FeedPage> {
         if (r['sport'] == 'marche') continue;
         tot['${r['user_id']}'] = (tot['${r['user_id']}'] ?? 0) + ((r['km'] as num?)?.toDouble() ?? 0);
       }
+      // Résumé : exploits des 7 derniers jours
+      final hist = await sb.from('activities').select('user_id,km,created_at,sport').order('created_at').limit(3000);
+      final recent = now.subtract(const Duration(days: 7));
+      final cnt = <String, int>{}, tot = <String, double>{}, best = <String, double>{};
+      final nw = <String>[];
+      for (final r in hist) {
+        if (r['sport'] == 'marche') continue;
+        final u = '${r['user_id']}', k = (r['km'] as num?)?.toDouble() ?? 0;
+        final d = DateTime.tryParse('${r['created_at']}')?.toLocal();
+        final name = people[u]?.prenom;
+        final fresh = d != null && d.isAfter(recent) && name != null;
+        final c = (cnt[u] ?? 0) + 1, t0 = tot[u] ?? 0, t = t0 + k, b0 = best[u] ?? 0;
+        if (fresh) {
+          if (c == 1) nw.add('🎉 Bienvenue à $name pour sa première sortie (${km1(k)} km) !');
+          if (k >= 10 && b0 < 10) nw.add('👏 Bravo $name, ses 10 premiers kilomètres !');
+          if (k >= 21 && b0 < 21) nw.add('🏅 $name a couru son premier semi (${km1(k)} km) !');
+          for (final m in [50, 100, 250, 500, 1000]) {
+            if (t0 < m && t >= m) nw.add('💯 $name vient de passer les $m km au total !');
+          }
+          if (c == 10 || c == 50 || c == 100) nw.add('🔥 $name en est à $c sorties !');
+          if (c > 3 && k > b0 && k >= 5 && !(k >= 10 && b0 < 10)) nw.add('🚀 Record perso pour $name : ${km1(k)} km !');
+        }
+        cnt[u] = c;
+        tot[u] = t;
+        if (k > b0) best[u] = k;
+      }
       final lim = now.subtract(const Duration(minutes: 3));
       if (!mounted) return;
       setState(() {
@@ -50,6 +77,10 @@ class _FeedPageState extends State<FeedPage> {
         month = [for (final e in tot.entries) {'id': e.key, 'km': e.value}]..sort((x, y) => (y['km'] as double).compareTo(x['km'] as double));
         live = [for (final r in l) if (r['user_id'] != me?.id && (DateTime.tryParse('${r['updated_at']}')?.toLocal().isAfter(lim) ?? false)) Map<String, dynamic>.from(r)];
         kudos = k;
+        news = nw.reversed.take(8).toList();
+        if (month.isNotEmpty && people[month.first['id']] != null) {
+          news.insert(0, '🥇 ${people[month.first['id']]!.prenom} est en tête ce mois-ci avec ${km1(month.first['km'] as double)} km');
+        }
         loading = false;
       });
     } catch (_) {
@@ -83,6 +114,14 @@ class _FeedPageState extends State<FeedPage> {
           : RefreshIndicator(
               onRefresh: load,
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 30), children: [
+                if (news.isNotEmpty) ...[
+                  title(Icons.campaign, 'Les nouvelles du village'),
+                  Glass(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      for (final n in news) Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Text(n, style: const TextStyle(fontSize: 15, height: 1.3))),
+                    ]),
+                  ),
+                ],
                 if (live.isNotEmpty) ...[
                   title(Icons.directions_run, 'En course maintenant'),
                   for (final r in live)

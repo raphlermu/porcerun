@@ -65,6 +65,7 @@ Future<void> checkUpdate(BuildContext context) async {
 const kWhatsNew = <String>[
   'Fil du village : les dernières sorties, avec des 👏 Bravo',
   'Classement du mois avec podium 🥇',
+  'Les nouvelles du village : premiers 10 km, records, qui est en tête…',
   'Badges dans ton Profil 🏅',
   'Pendant une course : vois les autres coureurs sur la carte',
   'Encourage quelqu\u2019un qui court : il entend ton message dans ses écouteurs 🎧',
