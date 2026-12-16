@@ -344,7 +344,7 @@ class _MessagesPageState extends State<MessagesPage> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${p.prenom} a été retiré.')));
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Suppression impossible.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Suppression impossible : $e')));
     }
   }
 

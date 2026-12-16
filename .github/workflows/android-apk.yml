@@ -54,6 +54,8 @@ jobs:
           PY
           cat $M | head -20
       - run: flutter pub get
+      - name: Icône Porce'run
+        run: dart run flutter_launcher_icons
       - name: Désactiver le lint Android en release
         run: |
           F=android/app/build.gradle.kts

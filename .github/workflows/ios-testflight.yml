@@ -79,6 +79,8 @@ jobs:
           ENT
 
       - run: flutter pub get
+      - name: Icône Porce'run
+        run: dart run flutter_launcher_icons
       - name: iOS 15 minimum (Firebase)
         run: |
           flutter build ios --config-only --release --no-codesign || true
