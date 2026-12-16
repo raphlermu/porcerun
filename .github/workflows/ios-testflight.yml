@@ -122,7 +122,7 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8" \
             -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER_ID"
-          cd "$RUNNER_TEMP/export" && ls && (unzip -oq *.ipa 2>/dev/null && codesign -d --entitlements :- Payload/Runner.app || true)
+          ls "$RUNNER_TEMP/export" || true
       - name: Signaler la nouvelle version iOS
         env:
           GH_TOKEN: ${{ github.token }}
