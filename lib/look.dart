@@ -175,6 +175,12 @@ Future<void> loadTheme() async {
 Future<void> setTheme(int i) async {
   kYellow = kThemes[i].accent;
   themeIdx.value = i;
+  // redessine tout l'écran en place (on reste sur la page actuelle)
+  void r(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(r);
+  }
+  WidgetsBinding.instance.rootElement?.visitChildren(r);
   (await SharedPreferences.getInstance()).setInt('theme', i);
 }
 

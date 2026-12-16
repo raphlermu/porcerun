@@ -86,7 +86,6 @@ class PorceRunApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, ti, __) => MaterialApp(
-      key: ValueKey(ti),
       title: "Porce'run",
       locale: const Locale('fr', 'FR'),
       supportedLocales: const [Locale('fr', 'FR')],
