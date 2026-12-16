@@ -103,7 +103,21 @@ async function relances() {
   return sent;
 }
 
+// Seuls les webhooks et la tâche planifiée de Supabase peuvent appeler cette fonction
+function allowed(req: Request) {
+  const auth = req.headers.get("authorization") ?? "";
+  const apikey = req.headers.get("apikey") ?? "";
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  let secrets: string[] = [];
+  try {
+    secrets = Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}")) as string[];
+  } catch (_) { /* rien */ }
+  if (legacy && auth === `Bearer ${legacy}`) return true;
+  return secrets.some((k) => k && (apikey === k || auth === `Bearer ${k}`));
+}
+
 Deno.serve(async (req) => {
+  if (!allowed(req)) return new Response("interdit", { status: 401 });
   try {
     const p = await req.json();
     const r = p.record ?? {};
