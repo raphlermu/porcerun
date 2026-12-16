@@ -354,9 +354,9 @@ class _RunsListState extends State<RunsList> {
       children: [
         if (!widget.onlyMine) ...[
           GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1E2228), foregroundColor: kYellow, side: const BorderSide(color: kYellow, width: 1.4), padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5))))),
             icon: const Icon(Icons.play_arrow),
             label: const Text('Courir seul maintenant', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -368,18 +368,18 @@ class _RunsListState extends State<RunsList> {
           const SizedBox(height: 4),
           const Text('Les courses où tu es inscrit', style: TextStyle(color: kMuted)),
         ],
-        const SizedBox(height: 18),
+        SizedBox(height: widget.onlyMine ? 18 : 10),
         if (!widget.onlyMine && list.isNotEmpty) FeaturedCard(run: list.first, onTap: () => open(list.first)),
         if (widget.onlyMine && list.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 40),
             child: Center(child: Text("Tu n'es inscrit à aucune course.", style: TextStyle(color: kMuted))),
           ),
-        const SizedBox(height: 18),
-        if (!widget.onlyMine) const SectionTitle('À venir', Icons.event),
+        SizedBox(height: widget.onlyMine ? 18 : 12),
+        if (!widget.onlyMine && list.length > 1) const SectionTitle('À venir', Icons.event),
         if (!widget.onlyMine && list.length <= 1)
           Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.only(bottom: 4),
             child: Text(list.isEmpty ? 'Aucune course du village prévue pour l\u2019instant. Lance-toi : onglet ⊕ pour en programmer une !' : 'Pas d\u2019autre course prévue pour l\u2019instant. Propose la tienne avec l\u2019onglet ⊕ !', style: TextStyle(color: kMuted)),
           ),
         const SizedBox(height: 8),
@@ -419,7 +419,8 @@ class FeaturedCard extends StatelessWidget {
       child: Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF3A3E46), Color(0xFF1C1E22)]),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF23272E), Color(0xFF14161A)]),
+        border: Border.all(color: const Color(0x73C6FF3D), width: 1.2),
         borderRadius: BorderRadius.circular(26),
         boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 12))],
       ),

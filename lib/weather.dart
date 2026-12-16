@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/scheduler.dart';
 
 enum Sky { clear, partly, cloudy, fog, rain, snow, storm }
@@ -116,17 +117,35 @@ bool _locAsked = false;
 Future<void> initLocation() async {
   if (_locAsked) return;
   _locAsked = true;
+  SharedPreferences? prefs;
+  try {
+    // Dernière position connue, gardée d'une ouverture (et d'une mise à jour) à l'autre
+    prefs = await SharedPreferences.getInstance();
+    final cl = prefs.getDouble('wLat'), cn = prefs.getDouble('wLon');
+    if (cl != null && cn != null) {
+      wLat = cl;
+      wLon = cn;
+      wPlace = prefs.getString('wPlace') ?? 'Ma position';
+      locTick.value++;
+    }
+  } catch (_) {}
   try {
     if (!await Geolocator.isLocationServiceEnabled()) return;
     var perm = await Geolocator.checkPermission();
-    if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+    // On ne redemande jamais à l'ouverture si la question a déjà été posée une fois
+    if (perm == LocationPermission.denied && !(prefs?.getBool('locAskedOnce') ?? false)) {
+      await prefs?.setBool('locAskedOnce', true);
+      perm = await Geolocator.requestPermission();
+    }
     if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return;
     Position? p = await Geolocator.getLastKnownPosition();
     p ??= await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 10)));
     wLat = double.parse(p.latitude.toStringAsFixed(3));
     wLon = double.parse(p.longitude.toStringAsFixed(3));
-    wPlace = 'Ma position';
+    wPlace = prefs?.getString('wPlace') ?? 'Ma position';
     locTick.value++;
+    await prefs?.setDouble('wLat', wLat);
+    await prefs?.setDouble('wLon', wLon);
     try {
       final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
       final req = await client.getUrl(Uri.parse('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=$wLat&longitude=$wLon&localityLanguage=fr'));
@@ -137,6 +156,7 @@ Future<void> initLocation() async {
       if (name.isNotEmpty) {
         wPlace = name;
         locTick.value++;
+        await prefs?.setString('wPlace', name);
       }
     } catch (_) {}
   } catch (_) {}
@@ -301,33 +321,30 @@ class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProvider
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
         child: SizedBox(
-          height: 230,
+          height: 164,
           child: Stack(children: [
             Positioned.fill(child: CustomPaint(painter: ScenePainter(cfg, time, par))),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Container(width: 48, height: 6, decoration: BoxDecoration(color: const Color(0xFFF5C518), borderRadius: BorderRadius.circular(3))),
-                const SizedBox(height: 10),
-                const Text("Porce'run", style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white, shadows: shadow)),
-                const Text('Les courses à pied du village', style: TextStyle(fontSize: 13, color: Colors.white, shadows: shadow)),
-                if (widget.hint)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Container(
+                Row(children: [
+                  const Text("Porce'run", style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, shadows: shadow)),
+                  const Spacer(),
+                  if (widget.hint)
+                    Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(color: const Color(0x40000000), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0x55FFFFFF))),
+                      decoration: BoxDecoration(color: const Color(0x59000000), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0x55FFFFFF))),
                       child: const Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(Icons.calendar_view_week, size: 14, color: Colors.white),
                         SizedBox(width: 5),
-                        Text('Météo de la semaine', style: TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w700)),
+                        Text('Semaine', style: TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w700)),
                         Icon(Icons.chevron_right, size: 16, color: Colors.white),
                       ]),
                     ),
-                  ),
+                ]),
                 const Spacer(),
                 Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text(w.temp == null ? '--°' : '${w.temp!.round()}°', style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w800, color: Colors.white, height: 1, shadows: shadow)),
+                  Text(w.temp == null ? '--°' : '${w.temp!.round()}°', style: const TextStyle(fontSize: 42, fontWeight: FontWeight.w800, color: Colors.white, height: 1, shadows: shadow)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
