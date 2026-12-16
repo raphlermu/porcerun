@@ -319,6 +319,7 @@ Future<void> touchSeen() async {
     _platformSaved = true;
     try {
       await sb.from('profiles').update({'platform': Platform.isIOS ? 'ios' : 'android'}).eq('id', uid);
+      await sb.from('profiles').update({'app_build': const int.fromEnvironment('BUILD', defaultValue: 0)}).eq('id', uid);
     } catch (_) {}
   }
 }

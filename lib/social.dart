@@ -14,13 +14,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 import 'push.dart';
 import 'main.dart';
+import 'update.dart';
 
 final kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
 class Profile {
-  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = const Color(0xFFFF5A1F), this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo, this.genre, this.seen, this.platform});
+  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = const Color(0xFFFF5A1F), this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo, this.genre, this.seen, this.platform, this.appBuild});
   DateTime? seen;
   String? platform;
+  int? appBuild;
   bool get online => seen != null && DateTime.now().difference(seen!).inSeconds < 150;
   String get seenText {
     if (online) return 'En ligne';
@@ -57,6 +59,7 @@ class Profile {
       genre: r['genre'] as String?,
       seen: DateTime.tryParse('${r['last_seen'] ?? ''}')?.toLocal(),
       platform: r['platform'] as String?,
+      appBuild: (r['app_build'] as num?)?.toInt(),
     );
   }
 }
@@ -278,10 +281,20 @@ class _MessagesPageState extends State<MessagesPage> {
   bool okG(Profile? p) => g == null || p?.genre == g;
   Timer? poll;
 
+  Map<String, int> latest = {};
+
+  Future<void> remind(Profile p) async {
+    try {
+      await sb.from('messages').insert({'from_id': me!.id, 'to_id': p.id, 'body': '🔔 Une nouvelle version de Porce\u2019run est dispo ! Pense à la mettre à jour (${p.platform == 'ios' ? 'dans TestFlight' : 'en ouvrant l\u2019appli'}) 🙂'});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Rappel envoyé à ${p.prenom}')));
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
     refresh();
+    if (me?.admin ?? false) latestBuilds().then((v) { if (mounted) setState(() => latest = v); });
     poll = Timer.periodic(const Duration(seconds: 4), (_) => refresh());
   }
 
@@ -384,6 +397,17 @@ class _MessagesPageState extends State<MessagesPage> {
                 PName(p, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 Text(p.id == me?.id ? 'Toi' : p.seenText, style: TextStyle(fontSize: 13, color: p.online ? const Color(0xFF1E9E5A) : kMuted, fontWeight: p.online ? FontWeight.w700 : FontWeight.w400)),
               ])),
+              if ((me?.admin ?? false) && latest.isNotEmpty && p.id != me?.id)
+                Builder(builder: (_) {
+                  final l = latest[p.platform ?? ''] ?? 0;
+                  final ok = p.appBuild != null && l > 0 && p.appBuild! >= l;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ok
+                        ? const Tooltip(message: 'À jour', child: Icon(Icons.verified, size: 20, color: Color(0xFF1E9E5A)))
+                        : IconButton(tooltip: 'Ancienne version : envoyer un rappel', icon: const Icon(Icons.system_update, size: 20, color: Color(0xFFE08A1E)), onPressed: () => remind(p)),
+                  );
+                }),
               if ((me?.admin ?? false) && p.platform != null)
                 Padding(padding: const EdgeInsets.only(right: 10), child: Icon(p.platform == 'ios' ? Icons.apple : Icons.android, size: 20, color: p.platform == 'ios' ? Colors.black87 : const Color(0xFF3DDC84))),
               if (p.id != me?.id) IconButton(icon: const Icon(Icons.chat_bubble_outline, size: 20, color: kMuted), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh())),

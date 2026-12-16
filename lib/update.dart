@@ -11,6 +11,20 @@ const kApkUrl = 'https://github.com/raphlermu/porcerun/releases/download/android
 
 bool _shown = false;
 
+/// Dernières versions publiées (pour savoir qui est à jour)
+Future<Map<String, int>> latestBuilds() async {
+  final out = <String, int>{};
+  for (final e in {'ios': 'ios-build.txt', 'android': 'android-build.txt'}.entries) {
+    try {
+      final c = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+      final r = await (await c.getUrl(Uri.parse('https://github.com/raphlermu/porcerun/releases/download/android-latest/${e.value}'))).close();
+      if (r.statusCode == 200) out[e.key] = int.tryParse((await r.transform(utf8.decoder).join()).trim()) ?? 0;
+      c.close();
+    } catch (_) {}
+  }
+  return out;
+}
+
 Future<void> checkUpdate(BuildContext context) async {
   if (_shown || kBuild == 0) return;
   try {
