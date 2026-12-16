@@ -1,0 +1,47 @@
+name: Envoyer au groupe Village
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["iOS TestFlight"]
+    types: [completed]
+jobs:
+  village:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - run: pip install pyjwt cryptography requests
+      - name: Ajouter le dernier build au groupe Village (testeurs du lien public)
+        run: |
+          python3 - <<'PY'
+          import os, time, jwt, requests
+          API = "https://api.appstoreconnect.apple.com/v1"
+          APP = "6847645824"
+          def h():
+              t = jwt.encode({"iss": os.environ["ISSUER_ID"], "iat": int(time.time()), "exp": int(time.time()) + 900, "aud": "appstoreconnect-v1"},
+                             os.environ["KEY_P8"], algorithm="ES256", headers={"kid": os.environ["KEY_ID"]})
+              return {"Authorization": "Bearer " + t, "Content-Type": "application/json"}
+          g = requests.get(f"{API}/betaGroups?filter[app]={APP}&filter[name]=Village", headers=h()).json()["data"]
+          if not g:
+              raise SystemExit("Groupe Village introuvable")
+          gid = g[0]["id"]
+          # attendre que le dernier build envoyé soit traité par Apple
+          for _ in range(50):
+              b = requests.get(f"{API}/builds?filter[app]={APP}&sort=-uploadedDate&limit=1", headers=h()).json()["data"][0]
+              st = b["attributes"]["processingState"]
+              print("build", b["attributes"]["version"], st)
+              if st == "VALID":
+                  break
+              time.sleep(60)
+          else:
+              raise SystemExit("Build pas encore traité")
+          bid = b["id"]
+          r = requests.post(f"{API}/betaGroups/{gid}/relationships/builds", headers=h(), json={"data": [{"type": "builds", "id": bid}]})
+          print("ajout au groupe", r.status_code, r.text[:300])
+          r = requests.post(f"{API}/betaAppReviewSubmissions", headers=h(), json={"data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": bid}}}}})
+          print("soumission Apple", r.status_code, r.text[:300])
+          PY
