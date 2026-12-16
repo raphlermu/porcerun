@@ -56,6 +56,8 @@ const kWhatsNew = <String>[
   'Importe tes courses depuis Apple Santé / Health Connect (montre comprise) – dans le Profil',
   'Appli Apple Watch : carte, chemins de champ et forêt, flèche « dans 50 m », cœur',
   'Virages annoncés sur toutes les montres (Garmin…) par notification',
+  'Stats par semaine, mois, année',
+  'Bouton « Inviter des amis » dans le Profil',
   'Choisis ton thème : Original ou 5 thèmes de Noël 🎄 (dans le Profil)',
   'Notifications corrigées',
 ];

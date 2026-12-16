@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'look.dart';
 import 'sante.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 import 'push.dart';
@@ -1001,6 +1002,18 @@ class _ProfilePageState extends State<ProfilePage> {
         padding: EdgeInsets.zero,
         child: ListTile(
           tileColor: Colors.transparent,
+          leading: Icon(Icons.share, color: kYellow),
+          title: const Text('Inviter des amis', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('Envoie le lien pour installer Porce\u2019run'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => invite(context),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Glass(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          tileColor: Colors.transparent,
           leading: Icon(Icons.lightbulb_outline, color: kYellow),
           title: const Text('Idées et suggestions', style: TextStyle(fontWeight: FontWeight.w700)),
           subtitle: const Text('Une idée, un bug ? Écris directement au créateur de l\u2019appli'),
@@ -1144,6 +1157,25 @@ class _StatsCardState extends State<StatsCard> {
   Stats? st;
   bool loading = true;
 
+  int period = 3;
+  static const periods = ['Semaine', 'Mois', 'Année', 'Tout'];
+  DateTime? since() {
+    final n = DateTime.now(), d = DateTime(n.year, n.month, n.day);
+    return [d.subtract(Duration(days: n.weekday - 1)), DateTime(n.year, n.month), DateTime(n.year), null][period];
+  }
+
+  void reload() {
+    setState(() => loading = true);
+    myStats(since: since()).then((v) {
+      if (mounted) setState(() {
+        st = v;
+        loading = false;
+      });
+    }).catchError((_) {
+      if (mounted) setState(() => loading = false);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1184,6 +1216,24 @@ class _StatsCardState extends State<StatsCard> {
           : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('MES STATISTIQUES', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
               const SizedBox(height: 10),
+              Row(children: [
+                for (var i = 0; i < periods.length; i++)
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        period = i;
+                        reload();
+                      },
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        decoration: BoxDecoration(color: period == i ? kYellow : Colors.white10, borderRadius: BorderRadius.circular(20)),
+                        child: Text(periods[i], textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: period == i ? FontWeight.w800 : FontWeight.w500)),
+                      ),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 14),
               if (!has)
                 const Text('Fais ta première sortie avec « Courir seul » ou une course du village : tes statistiques se calculeront automatiquement.', style: TextStyle(color: Colors.white70))
               else ...[
@@ -1402,4 +1452,25 @@ class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateM
       ]),
     );
   }
+}
+
+
+/// Partage du lien d'installation (iPhone ou Android)
+Future<void> invite(BuildContext context) async {
+  final ios = await showModalBottomSheet<bool>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Padding(padding: EdgeInsets.all(16), child: Text('Ton ami a quel téléphone ?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+        ListTile(leading: const Icon(Icons.phone_iphone), title: const Text('iPhone'), onTap: () => Navigator.pop(c, true)),
+        ListTile(leading: const Icon(Icons.android), title: const Text('Android'), onTap: () => Navigator.pop(c, false)),
+        const SizedBox(height: 8),
+      ]),
+    ),
+  );
+  if (ios == null) return;
+  final text = ios
+      ? "🏃 Viens courir avec nous sur Porce'run !\n1. Installe « TestFlight » depuis l'App Store\n2. Ouvre ce lien : https://testflight.apple.com/join/SZtgeNuT\n3. Appuie sur « Installer »"
+      : "🏃 Viens courir avec nous sur Porce'run !\nOuvre ce lien, télécharge puis ouvre le fichier (autorise « sources inconnues » si demandé) :\nhttps://github.com/raphlermu/porcerun/releases/download/android-latest/porcerun.apk";
+  await Share.share(text);
 }
