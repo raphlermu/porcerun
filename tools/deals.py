@@ -20,7 +20,7 @@ FEEDS = [
     "https://www.dealabs.com/rss/hot",
 ]
 KEYS = re.compile(r"running|trail|course à pied|marathon|kiprun|kalenji|evadict|asics|hoka|brooks|saucony|salomon|on running|cloudmonster|new balance|mizuno|garmin forerunner|coros|suunto|polar|montre gps|frontale|chaussettes de running|gilet d.hydratation|lampe frontale|novablast|pegasus|speedgoat|clifton|adizero", re.I)
-BAD = re.compile(r"\bvélo\b|velo électrique|trottinette|football|basket-ball|ski\b", re.I)
+BAD = re.compile(r"\bvélo\b|velo électrique|trottinette|football|basket-ball|ski\b|moto|casque|piles?\b|batterie|chargeur|aspirateur|télé|tv\b|smartphone|ordinateur|pneu|voiture|jouet|lego", re.I)
 NS = {"media": "http://search.yahoo.com/mrss/", "pepper": "http://www.pepper.com/rss"}
 
 def get(url):
@@ -41,7 +41,7 @@ for f in FEEDS:
         if not title or not link or link in seen:
             continue
         desc = re.sub("<[^>]+>", " ", it.findtext("description") or "")
-        if not KEYS.search(title + " " + desc[:300]) or BAD.search(title):
+        if not KEYS.search(title) or BAD.search(title):
             continue
         seen.add(link)
         img = None
