@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -61,7 +62,7 @@ Future<void> registerPush() async {
       pushStatus.value = 'Notifications refusées (à activer dans Réglages)';
       return;
     }
-    await m.setForegroundNotificationPresentationOptions(alert: false, badge: true, sound: false);
+    await m.setForegroundNotificationPresentationOptions(alert: true, badge: true, sound: true);
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       String? apns;
       for (var i = 0; i < 15 && (apns = await m.getAPNSToken()) == null; i++) {
@@ -88,6 +89,12 @@ Future<void> registerPush() async {
       _listening = true;
       m.onTokenRefresh.listen(_save);
       FirebaseMessaging.onMessageOpenedApp.listen((msg) => pushOpen.value = Map<String, dynamic>.from(msg.data));
+      // appli ouverte : on fait vibrer à chaque message reçu
+      FirebaseMessaging.onMessage.listen((msg) {
+        HapticFeedback.heavyImpact();
+        Future.delayed(const Duration(milliseconds: 180), HapticFeedback.heavyImpact);
+        HapticFeedback.vibrate();
+      });
       final first = await m.getInitialMessage();
       if (first != null) pushOpen.value = Map<String, dynamic>.from(first.data);
     }

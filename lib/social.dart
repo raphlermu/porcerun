@@ -718,6 +718,7 @@ class _ChatScreenState extends State<ChatScreen> {
         sb.from('messages').update({'read_at': DateTime.now().toUtc().toIso8601String()}).eq('to_id', mine).eq('from_id', other).isFilter('read_at', null).then((_) {}).catchError((_) {});
       }
       final grew = list.length != msgs.length;
+      if (grew && msgs.isNotEmpty && list.isNotEmpty && !list.last.mine) HapticFeedback.mediumImpact();
       if (mounted) setState(() => msgs = list);
       if (grew) toBottom();
       markRead(key);

@@ -60,6 +60,7 @@ const kWhatsNew = <String>[
   'Une notification te prévient quand une mise à jour sort',
   'Touche un membre pour voir sa fiche (niveau, ville, sorties)',
   'Appui long sur un message pour le copier',
+  'Le téléphone vibre quand tu reçois un message',
   'Ici, seulement les nouveautés de la dernière version',
 ];
 
