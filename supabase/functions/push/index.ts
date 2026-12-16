@@ -143,7 +143,7 @@ Deno.serve(async (req) => {
     if (p.type === "cron") {
       sent = await relances();
     } else if (p.table === "messages") {
-      sent = await sendTo([r.to_id], await name(r.from_id), txt(r.body), { type: "dm", from: r.from_id });
+      sent = await sendTo([r.to_id], await name(r.from_id), txt(r.body), { type: "dm", sender: String(r.from_id) });
     } else if (p.table === "run_messages") {
       const { data: regs } = await db.from("registrations").select("user_id").eq("run_id", r.run_id);
       const ids = (regs ?? []).map((x) => x.user_id).filter((id) => id !== r.user_id);

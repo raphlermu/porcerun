@@ -235,7 +235,7 @@ class _HomeShellState extends State<HomeShell> {
     if (!mounted) return;
     final type = '${d['type']}';
     if (type == 'dm') {
-      final p = people['${d['from']}'];
+      final p = people['${d['sender'] ?? d['from']}'];
       setState(() => tab = 3);
       if (p != null) Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p)));
     } else {
