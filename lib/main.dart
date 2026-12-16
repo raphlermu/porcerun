@@ -1614,6 +1614,13 @@ class _SchedulePageState extends State<SchedulePage> {
               row = await sb.from('runs').insert(data).select().single();
             }
             await sb.from('registrations').insert({'run_id': row['id']});
+            // le tracé GPX rejoint aussi la bibliothèque « Parcours du village »
+            if (gpxText != null && pts.length > 1) {
+              try {
+                final n = (gpxName ?? 'Parcours').replaceAll(RegExp(r'\.gpx$', caseSensitive: false), '');
+                await saveParcours(n, lengthKm(pts), pts);
+              } catch (_) {}
+            }
             await loadAll();
             if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Course publiée !')));

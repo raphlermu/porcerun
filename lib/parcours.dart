@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'look.dart';
 import 'package:geolocator/geolocator.dart';
 import 'data.dart';
@@ -150,6 +151,24 @@ class _ParcoursPageState extends State<ParcoursPage> {
     return r;
   }
 
+  Future<void> importGpx() async {
+    try {
+      final res = await FilePicker.platform.pickFiles(type: FileType.any, withData: true);
+      final b = res?.files.single.bytes;
+      if (b == null) return;
+      final pts = parseGpx(utf8.decode(b, allowMalformed: true));
+      if (pts.length < 2) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ce fichier ne contient pas de tracé GPX.')));
+        return;
+      }
+      if (!mounted) return;
+      await askSaveParcours(context, lengthKm(pts), pts);
+      load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import impossible : $e')));
+    }
+  }
+
   Widget chip(String t, bool on, VoidCallback f) => Padding(
         padding: const EdgeInsets.only(right: 6),
         child: ChoiceChip(label: Text(t), selected: on, onSelected: (_) => setState(f)),
@@ -232,6 +251,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
     final l = list;
     return Scaffold(
       appBar: AppBar(title: const Text('Parcours du village', style: TextStyle(fontWeight: FontWeight.w700)), actions: [
+        IconButton(tooltip: 'Importer un GPX', icon: const Icon(Icons.upload_file), onPressed: importGpx),
         IconButton(tooltip: carte ? 'Liste' : 'Tous sur la carte', icon: Icon(carte ? Icons.view_list : Icons.map), onPressed: () => setState(() => carte = !carte)),
       ]),
       body: l == null

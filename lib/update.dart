@@ -53,6 +53,7 @@ const kWhatsNew = <String>[
   'Message de bienvenue et partage facile à tes amis',
   'Stats : distance maîtrisée et niveau plus clairs',
   'Parcours du village : recherche, filtres par distance et tous les parcours sur une carte',
+  'Importe un GPX dans les parcours (les GPX des courses y sont ajoutés aussi)',
   'Ici, seulement les nouveautés de la dernière version',
 ];
 
