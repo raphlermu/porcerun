@@ -396,8 +396,8 @@ class _RunsListState extends State<RunsList> {
               ]),
             ),
           Stack(clipBehavior: Clip.none, children: [
-            GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
             Positioned(left: -6, right: -6, top: -6, bottom: -12, child: ValueListenableBuilder<bool>(valueListenable: noelTheme, builder: (_, on, __) => on ? const Garland() : const SizedBox())),
+            GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
           ]),
           const SizedBox(height: 10),
           const SizedBox(height: 10),
