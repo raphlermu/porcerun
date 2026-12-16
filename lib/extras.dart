@@ -179,8 +179,8 @@ Future<(String?, String?)> linkPreview(String url) async {
     final html = await res.transform(const Utf8Decoder(allowMalformed: true)).join();
     client.close();
     String? meta(String p) {
-      final a = RegExp('<meta[^>]+(?:property|name)=["\\']$p["\\'][^>]+content=["\\']([^"\\']+)', caseSensitive: false).firstMatch(html);
-      final b = RegExp('<meta[^>]+content=["\\']([^"\\']+)["\\'][^>]+(?:property|name)=["\\']$p["\\']', caseSensitive: false).firstMatch(html);
+      final a = RegExp("<meta[^>]+(?:property|name)=[\"']$p[\"'][^>]+content=[\"']([^\"']+)", caseSensitive: false).firstMatch(html);
+      final b = RegExp("<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+(?:property|name)=[\"']$p[\"']", caseSensitive: false).firstMatch(html);
       return (a ?? b)?.group(1);
     }
 
