@@ -1481,20 +1481,26 @@ Future<void> invite(BuildContext context) async {
 }
 
 
-/// Une seule fois : proposer de partager l'appli
+/// Message de bienvenue (une seule fois) avec invitation à partager
 Future<void> askInviteOnce(BuildContext context) async {
   final p = await SharedPreferences.getInstance();
-  if (p.getBool('inviteAsked') == true) return;
-  await p.setBool('inviteAsked', true);
+  if (p.getBool('welcomeShown') == true) return;
+  await p.setBool('welcomeShown', true);
   if (!context.mounted) return;
+  final h = DateTime.now().hour;
+  final hello = h >= 18 || h < 5 ? 'Bonsoir' : 'Bonjour';
+  final name = me?.prenom ?? '';
   final yes = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
-      title: const Text('Invite tes amis 🏃'),
-      content: const Text('Plus on est nombreux, plus c\u2019est facile de trouver quelqu\u2019un pour courir ! Envoie le lien d\u2019installation à tes amis, sur iPhone ou Android.\n\nTu le retrouves aussi dans le Profil › Inviter des amis.'),
+      title: Text('$hello${name.isEmpty ? '' : ' $name'} 👋'),
+      content: const Text('Merci d\u2019avoir téléchargé Porce\u2019run, bienvenue dans la bande !\n\n'
+          'L\u2019appli est toute neuve : le temps de son lancement, il faudra sans doute quelques semaines avant qu\u2019il y ait du monde à chaque sortie.\n\n'
+          'Pour aller plus vite, n\u2019hésite pas à la partager à tes amis coureurs. Plus on est nombreux, plus c\u2019est motivant ! 🏃\n\n'
+          'Tu retrouves le partage dans Profil › Inviter des amis.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Plus tard')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Inviter')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Partager')),
       ],
     ),
   );
