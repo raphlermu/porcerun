@@ -118,14 +118,6 @@ Future<List<Pt>> routeFromHere(List<Pt> pts, Pt me, {bool back = false}) async {
   return out;
 }
 
-double lengthKm(List<Pt> pts) {
-  var m = 0.0;
-  for (var i = 1; i < pts.length; i++) {
-    m += Geolocator.distanceBetween(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
-  }
-  return m / 1000;
-}
-
 class ParcoursPage extends StatefulWidget {
   const ParcoursPage({super.key});
   @override

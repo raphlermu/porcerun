@@ -52,6 +52,7 @@ const kWhatsNew = <String>[
   'GPS plus fluide et carte de secours si le satellite ne charge pas',
   'Bouton « Y aller à pied » vers le lieu de départ',
   'Onglet Membres, compteur d\u2019inscrits et lieu de départ sur la prochaine course',
+  'Messages : on voit quand l\u2019autre est en train d\u2019écrire',
   'Notifications corrigées',
 ];
 

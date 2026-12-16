@@ -616,6 +616,8 @@ class _ChatScreenState extends State<ChatScreen> {
   final scroll = ScrollController();
   Timer? poll;
   List<Bubble> msgs = [];
+  bool typing = false;
+  DateTime? _sentTyping;
   String get key => 'dm:${widget.who.id}';
 
   @override
@@ -624,6 +626,17 @@ class _ChatScreenState extends State<ChatScreen> {
     openChat = key;
     load();
     poll = Timer.periodic(const Duration(seconds: 3), (_) => load());
+    ctrl.addListener(onType);
+  }
+
+  // Signale « en train d'écrire » (au plus toutes les 3 s)
+  void onType() {
+    final uid = me?.id;
+    if (uid == null || ctrl.text.trim().isEmpty) return;
+    final now = DateTime.now();
+    if (_sentTyping != null && now.difference(_sentTyping!).inSeconds < 3) return;
+    _sentTyping = now;
+    sb.from('profiles').update({'typing_to': widget.who.id, 'typing_at': now.toUtc().toIso8601String()}).eq('id', uid).then((_) {}, onError: (_) {});
   }
 
   void toBottom() {
@@ -636,6 +649,14 @@ class _ChatScreenState extends State<ChatScreen> {
     final mine = me?.id;
     if (mine == null) return;
     final other = widget.who.id;
+    try {
+      final t = await sb.from('profiles').select('typing_to,typing_at,last_seen').eq('id', other).maybeSingle();
+      final at = DateTime.tryParse('${t?['typing_at'] ?? ''}');
+      final isTyping = t?['typing_to'] == mine && at != null && DateTime.now().toUtc().difference(at.toUtc()).inSeconds < 7;
+      widget.who.seen = DateTime.tryParse('${t?['last_seen'] ?? ''}')?.toLocal() ?? widget.who.seen;
+      if (mounted && isTyping != typing) setState(() => typing = isTyping);
+      if (isTyping) toBottom();
+    } catch (_) {}
     try {
       final rows = await sb.from('messages').select().or('and(from_id.eq.$mine,to_id.eq.$other),and(from_id.eq.$other,to_id.eq.$mine)').order('created_at', ascending: true);
       final list = <Bubble>[
@@ -690,6 +711,21 @@ class _ChatScreenState extends State<ChatScreen> {
               ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Avatar(widget.who, size: 80), const SizedBox(height: 10), PName(widget.who, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)), const SizedBox(height: 4), const Text('Dis bonjour 👋', style: TextStyle(color: kMuted))]))
               : BubbleList(items: msgs, controller: scroll),
         ),
+        if (typing)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Row(children: [
+              Avatar(widget.who, size: 24),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(color: const Color(0xFFE6E6E2), borderRadius: BorderRadius.circular(18)),
+                child: const TypingDots(),
+              ),
+              const SizedBox(width: 8),
+              Text('${widget.who.prenom} écrit…', style: const TextStyle(fontSize: 12, color: kMuted)),
+            ]),
+          ),
         Composer(ctrl: ctrl, onSend: send, onPhoto: () async {
           final u = await pickChatPhoto(context);
           if (u != null) send(u);
@@ -1281,4 +1317,38 @@ void showPhoto(BuildContext context, String url) {
     appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
     body: Center(child: InteractiveViewer(maxScale: 5, child: Image.network(url))),
   )));
+}
+
+
+// Trois points animés « en train d'écrire »
+class TypingDots extends StatefulWidget {
+  const TypingDots({super.key});
+  @override
+  State<TypingDots> createState() => _TypingDotsState();
+}
+
+class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: c,
+      builder: (_, __) => Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < 3; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Transform.translate(
+              offset: Offset(0, -3 * math.sin(((c.value + i / 3) % 1) * math.pi)),
+              child: Container(width: 7, height: 7, decoration: const BoxDecoration(color: Color(0xFF8E9197), shape: BoxShape.circle)),
+            ),
+          ),
+      ]),
+    );
+  }
 }
