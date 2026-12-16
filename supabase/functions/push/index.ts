@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
       const ids = (all ?? []).map((x) => x.id).filter((id) => id !== r.organizer);
       const lieu = r.lieu ? ` au départ de ${String(r.lieu).split(",")[0]}` : "";
       sent = await sendTo(ids, "Nouvelle course à Porcelette 🏃", `${await name(r.organizer)} propose ${r.km} km ${jour(r.run_date)} (${r.slot ?? ""})${lieu}`, { type: "newrun", run: r.id });
-      await db.from("runs").update({ invited_at: new Date().toISOString() }).eq("id", r.id);
+      if (r.run_date <= addDays(parisNow().date, 2)) await db.from("runs").update({ invited_at: new Date().toISOString() }).eq("id", r.id);
     }
     return new Response(JSON.stringify({ sent }), { headers: { "Content-Type": "application/json" } });
   } catch (e) {
