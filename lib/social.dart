@@ -12,10 +12,10 @@ import 'data.dart';
 import 'push.dart';
 import 'main.dart';
 
-kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
+final kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
 class Profile {
-  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow, this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo, this.genre, this.seen});
+  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = const Color(0xFFFF5A1F), this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo, this.genre, this.seen});
   DateTime? seen;
   bool get online => seen != null && DateTime.now().difference(seen!).inSeconds < 150;
   String get seenText {

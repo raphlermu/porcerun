@@ -397,7 +397,7 @@ class _RunsListState extends State<RunsList> {
               ]),
             ),
           Stack(clipBehavior: Clip.none, children: [
-            Positioned(left: -6, right: -6, top: -6, bottom: -12, child: ValueListenableBuilder<bool>(valueListenable: themeIdx, builder: (_, i, __) => i > 0 ? Garland(key: ValueKey(i)) : const SizedBox())),
+            Positioned(left: -6, right: -6, top: -6, bottom: -12, child: ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, i, __) => i > 0 ? Garland(key: ValueKey(i)) : const SizedBox())),
             GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
           ]),
           const SizedBox(height: 10),
@@ -410,7 +410,7 @@ class _RunsListState extends State<RunsList> {
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: const BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+            style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage())),
             icon: const Icon(Icons.route),
             label: const Text('Parcours du village', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
@@ -921,7 +921,7 @@ class _RunDetailState extends State<RunDetail> {
         if (startPt != null) ...[
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: const BorderSide(color: kYellow), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: BorderSide(color: kYellow), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
             onPressed: () {
               final p = startPt!;
               final ios = defaultTargetPlatform == TargetPlatform.iOS;
@@ -1375,7 +1375,7 @@ class ResultScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: const BorderSide(color: kYellow), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: BorderSide(color: kYellow), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
               onPressed: () => askSaveParcours(context, km, trail),
               icon: const Icon(Icons.route),
               label: const Text('Enregistrer et partager ce parcours', style: TextStyle(fontWeight: FontWeight.w800)),
