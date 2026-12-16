@@ -100,3 +100,23 @@ class _PlaceFieldState extends State<PlaceField> {
     ]);
   }
 }
+
+
+// Coordonnées d'une adresse (lieu de rendez-vous), null si introuvable
+Future<(double, double)?> geocodePlace(String q) async {
+  if (q.trim().isEmpty) return null;
+  try {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    final r = await client.getUrl(Uri.https('photon.komoot.io', '/api/', {'q': q, 'lat': '$wLat', 'lon': '$wLon', 'limit': '1', 'lang': 'fr'}));
+    r.headers.set('User-Agent', 'Porcerun/1.0 (fr.raphael.runapp)');
+    final res = await r.close().timeout(const Duration(seconds: 8));
+    final j = jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
+    client.close();
+    final f = (j['features'] as List?)?.firstOrNull as Map<String, dynamic>?;
+    final c = (f?['geometry'] as Map<String, dynamic>?)?['coordinates'] as List?;
+    if (c == null || c.length < 2) return null;
+    return ((c[1] as num).toDouble(), (c[0] as num).toDouble());
+  } catch (_) {
+    return null;
+  }
+}

@@ -14,7 +14,8 @@ LatLng ll(Pt p) => LatLng(p.lat, p.lon);
 // En course (live), la carte suit le coureur et zoome ; à l'arrêt elle dézoome sur tout le parcours ;
 // si on la déplace au doigt, elle arrête de suivre jusqu'à ce qu'on touche « Recentrer ».
 class SatMap extends StatefulWidget {
-  const SatMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const []});
+  const SatMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start});
+  final Pt? start;
   final List<Pt> points;
   final List<Pt> trail;
   final Pt? me;
@@ -70,7 +71,7 @@ class _SatMapState extends State<SatMap> {
   @override
   Widget build(BuildContext context) {
     final a = all;
-    final initial = a.isNotEmpty ? a.first : LatLng(wLat, wLon);
+    final initial = a.isNotEmpty ? a.first : (widget.start != null ? ll(widget.start!) : LatLng(wLat, wLon));
     return SizedBox(
       height: widget.height,
       child: ClipRRect(
@@ -80,7 +81,7 @@ class _SatMapState extends State<SatMap> {
             mapController: ctrl,
             options: MapOptions(
               initialCenter: initial,
-              initialZoom: a.isEmpty ? 14 : 15,
+              initialZoom: a.isEmpty ? (widget.start != null ? 17 : 14) : 15,
               initialCameraFit: a.length >= 2 ? CameraFit.bounds(bounds: LatLngBounds.fromPoints(a), padding: const EdgeInsets.all(36)) : null,
               onMapReady: () {
                 ready = true;
@@ -105,6 +106,7 @@ class _SatMapState extends State<SatMap> {
                 ]),
               MarkerLayer(markers: [
                 if (widget.points.isNotEmpty)
+                  if (widget.points.isEmpty && widget.start != null) Marker(point: ll(widget.start!), width: 40, height: 40, child: const Icon(Icons.location_on, size: 40, color: Color(0xFFFF5A1F))),
                   Marker(point: ll(widget.points.first), width: 26, height: 26, child: Container(decoration: BoxDecoration(color: const Color(0xFFB8400F), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)), child: const Icon(Icons.flag, size: 12, color: Colors.white))),
                 for (final o in widget.others)
                   Marker(point: ll(o.$1), width: 60, height: 40, child: Column(children: [

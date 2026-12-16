@@ -49,7 +49,7 @@ Future<void> checkUpdate(BuildContext context) async {
 const kWhatsNew = <String>[
   'Messages : onglet Membres avec qui est en ligne',
   'Nombre de coureurs inscrits et en ligne en haut de l\u2019accueil',
-  'Lieu de départ affiché sur la prochaine course',
+  'Lieu de départ affiché sur la prochaine course, et la carte zoome dessus',
   'Idées et suggestions : écris-moi depuis ton profil',
   'Bons plans déplacés en bas de l\u2019accueil',
 ];

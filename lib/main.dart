@@ -595,7 +595,8 @@ class RoutePainter extends CustomPainter {
 }
 
 class RouteMap extends StatelessWidget {
-  const RouteMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const []});
+  const RouteMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start});
+  final Pt? start;
   final List<Pt> points;
   final List<Pt> trail;
   final Pt? me;
@@ -604,7 +605,7 @@ class RouteMap extends StatelessWidget {
   final double speedKmh;
   final List<(Pt, String)> others;
   @override
-  Widget build(BuildContext context) => SatMap(points: points, trail: trail, me: me, height: height, live: live, speedKmh: speedKmh, others: others);
+  Widget build(BuildContext context) => SatMap(points: points, trail: trail, me: me, height: height, live: live, speedKmh: speedKmh, others: others, start: start);
 }
 
 class WeatherCard extends StatefulWidget {
@@ -731,6 +732,7 @@ class RunDetail extends StatefulWidget {
 
 class _RunDetailState extends State<RunDetail> {
   List<Pt> route = [];
+  Pt? startPt;
   Timer? posTimer;
   bool sharing = false;
   Pt? myPos;
@@ -753,6 +755,9 @@ class _RunDetailState extends State<RunDetail> {
     super.initState();
     routeFor(widget.run.id).then((v) {
       if (mounted) setState(() => route = v);
+    });
+    geocodePlace(widget.run.lieu ?? '').then((c) {
+      if (c != null && mounted) setState(() => startPt = Pt(c.$1, c.$2));
     });
     posTimer = Timer.periodic(const Duration(seconds: 20), (_) => tickPos());
     tickPos();
@@ -809,7 +814,7 @@ class _RunDetailState extends State<RunDetail> {
     return Scaffold(
       appBar: AppBar(title: Text(r.long, style: const TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(padding: const EdgeInsets.all(20), children: [
-        RouteMap(points: route),
+        RouteMap(key: ValueKey(startPt), points: route, start: startPt),
         const SizedBox(height: 14),
         Row(children: [
           Stat('${km1(r.km)} km', 'Distance'),
