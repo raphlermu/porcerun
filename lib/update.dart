@@ -47,12 +47,11 @@ Future<void> checkUpdate(BuildContext context) async {
 
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 const kWhatsNew = <String>[
-  'Nouveau look clair et orange, façon appli de sport',
-  'Traces de pas entre les onglets',
-  'Statut « en ligne » des coureurs',
-  'Photos dans les discussions',
-  'Bons plans avec ancien prix et remise',
-  'Notifications de messages et de nouvelles courses',
+  'Messages : onglet Membres avec qui est en ligne',
+  'Nombre de coureurs inscrits et en ligne en haut de l\u2019accueil',
+  'Lieu de départ affiché sur la prochaine course',
+  'Idées et suggestions : écris-moi depuis ton profil',
+  'Bons plans déplacés en bas de l\u2019accueil',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {

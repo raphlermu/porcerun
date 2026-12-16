@@ -378,6 +378,19 @@ class _RunsListState extends State<RunsList> {
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       children: [
         if (!widget.onlyMine) ...[
+          if (people.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                const Icon(Icons.groups_rounded, size: 18, color: kYellow),
+                const SizedBox(width: 6),
+                Text('${people.length} coureur${people.length > 1 ? 's' : ''} inscrit${people.length > 1 ? 's' : ''}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF1B1B1B))),
+                const SizedBox(width: 10),
+                const Icon(Icons.circle, size: 9, color: Color(0xFF38E08C)),
+                const SizedBox(width: 4),
+                Text('${people.values.where((p) => p.online).length} en ligne', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E9E5A))),
+              ]),
+            ),
           GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
           const SizedBox(height: 10),
           FilledButton.icon(
@@ -386,15 +399,6 @@ class _RunsListState extends State<RunsList> {
             icon: const Icon(Icons.play_arrow),
             label: const Text('Courir seul maintenant', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
-          if (people.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                const Icon(Icons.groups_rounded, size: 18, color: kYellow),
-                const SizedBox(width: 6),
-                Text('${people.length} coureur${people.length > 1 ? 's' : ''} inscrit${people.length > 1 ? 's' : ''} sur Porce\u2019run', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF55524C))),
-              ]),
-            ),
         ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),
@@ -420,7 +424,6 @@ class _RunsListState extends State<RunsList> {
         for (final r in (widget.onlyMine ? list : list.skip(1)))
           RunTile(run: r, onTap: () => open(r)),
         if (!widget.onlyMine) ...[
-          const DealsStrip(),
           const OfficialSection(),
           const SizedBox(height: 4),
           const Text('Calendrier complet', style: TextStyle(fontSize: 13, color: kMuted, fontWeight: FontWeight.w600)),
@@ -436,6 +439,8 @@ class _RunsListState extends State<RunsList> {
               onTap: () => launchUrl(Uri.parse('https://fr.milesrepublic.com/search?geoSearch=49.606230181862266%2C7.3426709892133015%2C48.70690981813773%2C5.967589010786698&geoLocation=Porcelette&radius=50&geoCenter=49.15657%2C6.65513'), mode: LaunchMode.externalApplication),
             ),
           ),
+          const SizedBox(height: 14),
+          const DealsStrip(),
         ],
       ],
     );
@@ -460,6 +465,18 @@ class FeaturedCard extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('PROCHAINE COURSE', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+        if ((run.lieu ?? '').trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(color: const Color(0xFFFFEDE5), borderRadius: BorderRadius.circular(999)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.place, size: 16, color: kYellow),
+              const SizedBox(width: 4),
+              Flexible(child: Text(run.lieu!.split(',').first, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFB93C10), fontWeight: FontWeight.w800, fontSize: 13))),
+            ]),
+          ),
+        ],
         const SizedBox(height: 8),
         Text(run.long, style: const TextStyle(color: Color(0xFF1B1B1B), fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),

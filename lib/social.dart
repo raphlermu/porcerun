@@ -267,6 +267,7 @@ class MessagesPage extends StatefulWidget {
 class _MessagesPageState extends State<MessagesPage> {
   String q = '';
   String? g;
+  bool members = false;
   bool okG(Profile? p) => g == null || p?.genre == g;
   Timer? poll;
 
@@ -319,6 +320,42 @@ class _MessagesPageState extends State<MessagesPage> {
     );
   }
 
+  List<Widget> memberList() {
+    final all = people.values.where((p) => okG(p) && (q.isEmpty || p.full.toLowerCase().contains(q))).toList()
+      ..sort((a, b) {
+        if (a.online != b.online) return a.online ? -1 : 1;
+        return (b.seen ?? DateTime(2000)).compareTo(a.seen ?? DateTime(2000));
+      });
+    final on = people.values.where((p) => p.online).length;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(children: [
+          const Icon(Icons.circle, size: 10, color: Color(0xFF38E08C)),
+          const SizedBox(width: 6),
+          Text('${people.length} membre${people.length > 1 ? 's' : ''} · $on en ligne', style: const TextStyle(fontWeight: FontWeight.w700)),
+        ]),
+      ),
+      for (final p in all)
+        InkWell(
+          onTap: p.id == me?.id ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh()),
+          child: Container(
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE2E2DE)))),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            child: Row(children: [
+              Avatar(p, size: 48),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                PName(p, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Text(p.id == me?.id ? 'Toi' : p.seenText, style: TextStyle(fontSize: 13, color: p.online ? const Color(0xFF1E9E5A) : kMuted, fontWeight: p.online ? FontWeight.w700 : FontWeight.w400)),
+              ])),
+              if (p.id != me?.id) const Icon(Icons.chat_bubble_outline, size: 20, color: kMuted),
+            ]),
+          ),
+        ),
+    ];
+  }
+
   Widget convTile(Conv c) {
     final bold = c.unread;
     Widget avatar;
@@ -369,7 +406,7 @@ class _MessagesPageState extends State<MessagesPage> {
     final others = crew.where((c) => (q.isNotEmpty || g != null) && (q.isEmpty || c.full.toLowerCase().contains(q)) && okG(c) && !convs.any((v) => v.person?.id == c.id)).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 20), children: [
       Row(children: [
-        const Expanded(child: Text('Discussions', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
+        Expanded(child: Text(members ? 'Membres' : 'Discussions', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
         IconButton.filled(
           style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt),
           onPressed: newMessage,
@@ -377,7 +414,18 @@ class _MessagesPageState extends State<MessagesPage> {
           tooltip: 'Nouveau message',
         ),
       ]),
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
+      SegmentedButton<bool>(
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(selectedBackgroundColor: kYellow, selectedForegroundColor: Colors.white),
+        segments: [
+          const ButtonSegment(value: false, icon: Icon(Icons.forum_outlined), label: Text('Discussions')),
+          ButtonSegment(value: true, icon: const Icon(Icons.groups_outlined), label: Text('Membres (${people.length})')),
+        ],
+        selected: {members},
+        onSelectionChanged: (v) => setState(() => members = v.first),
+      ),
+      const SizedBox(height: 10),
       TextField(
         onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
         decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Rechercher', contentPadding: const EdgeInsets.symmetric(vertical: 10), border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)),
@@ -389,7 +437,8 @@ class _MessagesPageState extends State<MessagesPage> {
         ChoiceChip(avatar: const Icon(Icons.female, size: 18, color: Color(0xFFD4537E)), label: const Text('Femmes'), selected: g == 'F', onSelected: (_) => setState(() => g = 'F')),
       ]),
       const SizedBox(height: 10),
-      if (crew.isNotEmpty && q.isEmpty)
+      if (members) ...memberList(),
+      if (!members && crew.isNotEmpty && q.isEmpty)
         SizedBox(
           height: 86,
           child: ListView(scrollDirection: Axis.horizontal, children: [
@@ -409,7 +458,7 @@ class _MessagesPageState extends State<MessagesPage> {
           ]),
         ),
       const SizedBox(height: 6),
-      if (list.isEmpty && others.isEmpty)
+      if (!members && list.isEmpty && others.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 40),
           child: Column(children: [
@@ -420,8 +469,8 @@ class _MessagesPageState extends State<MessagesPage> {
             const Text('Touche un coureur ci-dessus ou le crayon pour écrire.', textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
           ]),
         ),
-      for (final c in list) convTile(c),
-      for (final p in others)
+      if (!members) for (final c in list) convTile(c),
+      if (!members) for (final p in others)
         ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 4), leading: Avatar(p, size: 54), title: PName(p, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: const Text('Nouvelle discussion'), tileColor: Colors.transparent, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh())),
     ]);
   }
@@ -860,6 +909,29 @@ class _ProfilePageState extends State<ProfilePage> {
       const Center(child: Text('Touche ta pastille pour ajouter une photo', style: TextStyle(fontSize: 12, color: kMuted))),
       const SizedBox(height: 16),
       const StatsCard(),
+      const SizedBox(height: 10),
+      Glass(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          tileColor: Colors.transparent,
+          leading: const Icon(Icons.lightbulb_outline, color: kYellow),
+          title: const Text('Idées et suggestions', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('Une idée, un bug ? Écris directement au créateur de l\u2019appli'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            Profile? boss;
+            for (final p in people.values) {
+              if (p.prenom == 'Raphaël' && p.nom.toLowerCase().startsWith('muller')) boss = p;
+            }
+            if (boss == null || boss.id == me?.id) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('C\u2019est toi le créateur 😉 Les idées arriveront dans tes messages.')));
+              return;
+            }
+            final b = boss;
+            Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: b)));
+          },
+        ),
+      ),
       const SizedBox(height: 10),
       ValueListenableBuilder<String>(
         valueListenable: pushStatus,
