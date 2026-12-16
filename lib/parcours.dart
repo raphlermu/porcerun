@@ -7,6 +7,8 @@ import 'data.dart';
 import 'gpx.dart';
 import 'main.dart';
 import 'map.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'weather.dart' show wLat, wLon;
 
 // ---------------------------------------------------------------------------
@@ -128,6 +130,83 @@ class ParcoursPage extends StatefulWidget {
 class _ParcoursPageState extends State<ParcoursPage> {
   List<Parcours>? list;
   double lat = wLat, lon = wLon;
+  String q = '';
+  int dist = 0; // 0 tous, 1 <5, 2 5-10, 3 >10
+  int sort = 0; // 0 plus près, 1 plus court, 2 plus long
+  bool carte = false;
+  static const _cols = [Color(0xFFFF5A1F), Color(0xFF2F7FD4), Color(0xFF3B9B4A), Color(0xFF9B4AD4), Color(0xFFD42F6B), Color(0xFF14A3A3)];
+
+  List<Parcours> filtered(List<Parcours> l) {
+    final t = q.trim().toLowerCase();
+    final r = l.where((p) {
+      if (t.isNotEmpty && !p.name.toLowerCase().contains(t) && !(people[p.by]?.full.toLowerCase().contains(t) ?? false)) return false;
+      if (dist == 1 && p.km >= 5) return false;
+      if (dist == 2 && (p.km < 5 || p.km > 10)) return false;
+      if (dist == 3 && p.km <= 10) return false;
+      return true;
+    }).toList();
+    if (sort == 1) r.sort((a, b) => a.km.compareTo(b.km));
+    if (sort == 2) r.sort((a, b) => b.km.compareTo(a.km));
+    return r;
+  }
+
+  Widget chip(String t, bool on, VoidCallback f) => Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: ChoiceChip(label: Text(t), selected: on, onSelected: (_) => setState(f)),
+      );
+
+  Widget filters() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        TextField(
+          decoration: InputDecoration(hintText: 'Rechercher un parcours ou un coureur', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
+          onChanged: (v) => setState(() => q = v),
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+          chip('Tous', dist == 0, () => dist = 0),
+          chip('< 5 km', dist == 1, () => dist = 1),
+          chip('5 à 10 km', dist == 2, () => dist = 2),
+          chip('> 10 km', dist == 3, () => dist = 3),
+          const SizedBox(width: 10),
+          chip('Plus près', sort == 0, () => sort = 0),
+          chip('Plus court', sort == 1, () => sort = 1),
+          chip('Plus long', sort == 2, () => sort = 2),
+        ])),
+        const SizedBox(height: 10),
+      ]);
+
+  Widget mapAll(List<Parcours> l) => ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: SizedBox(
+          height: 460,
+          child: FlutterMap(
+            options: MapOptions(initialCenter: LatLng(lat, lon), initialZoom: 13),
+            children: [
+              TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'fr.raphael.runapp'),
+              PolylineLayer(polylines: [
+                for (var i = 0; i < l.length; i++)
+                  Polyline(points: [for (final p in l[i].pts) LatLng(p.lat, p.lon)], color: _cols[i % _cols.length], strokeWidth: 4),
+              ]),
+              MarkerLayer(markers: [
+                for (var i = 0; i < l.length; i++)
+                  if (l[i].pts.isNotEmpty)
+                    Marker(
+                      point: LatLng(l[i].pts.first.lat, l[i].pts.first.lon),
+                      width: 120,
+                      height: 34,
+                      child: GestureDetector(
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ParcoursDetail(p: l[i]))),
+                        child: Container(
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: _cols[i % _cols.length], borderRadius: BorderRadius.circular(999), boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 4)]),
+                          child: Text('${l[i].name} · ${l[i].km.toStringAsFixed(1).replaceAll('.', ',')} km', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                    ),
+              ]),
+            ],
+          ),
+        ),
+      );
 
   @override
   void initState() {
@@ -152,7 +231,9 @@ class _ParcoursPageState extends State<ParcoursPage> {
   Widget build(BuildContext context) {
     final l = list;
     return Scaffold(
-      appBar: AppBar(title: const Text('Parcours du village', style: TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: const Text('Parcours du village', style: TextStyle(fontWeight: FontWeight.w700)), actions: [
+        IconButton(tooltip: carte ? 'Liste' : 'Tous sur la carte', icon: Icon(carte ? Icons.view_list : Icons.map), onPressed: () => setState(() => carte = !carte)),
+      ]),
       body: l == null
           ? const Center(child: CircularProgressIndicator())
           : l.isEmpty
@@ -160,7 +241,11 @@ class _ParcoursPageState extends State<ParcoursPage> {
               : RefreshIndicator(
                   onRefresh: load,
                   child: ListView(padding: const EdgeInsets.all(16), children: [
-                    for (final p in l)
+                    filters(),
+                    if (filtered(l).isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('Aucun parcours ne correspond.', textAlign: TextAlign.center, style: TextStyle(color: kMuted))),
+                    if (carte) mapAll(filtered(l)),
+                    if (!carte)
+                    for (final p in filtered(l))
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: Glass(

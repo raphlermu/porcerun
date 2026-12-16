@@ -52,6 +52,7 @@ const kWhatsNew = <String>[
   'Bouton « Inviter des amis » dans le Profil, avec le bon lien iPhone ou Android',
   'Message de bienvenue et partage facile à tes amis',
   'Stats : distance maîtrisée et niveau plus clairs',
+  'Parcours du village : recherche, filtres par distance et tous les parcours sur une carte',
   'Ici, seulement les nouveautés de la dernière version',
 ];
 
