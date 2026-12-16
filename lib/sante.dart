@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:health/health.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Import des séances de course depuis Apple Santé / Health Connect (60 jours)
 Future<String> importSante({int days = 60}) async {
@@ -17,7 +18,10 @@ Future<String> importSante({int days = 60}) async {
   }
   final types = [HealthDataType.WORKOUT, HealthDataType.HEART_RATE];
   final ok = await h.requestAuthorization(types, permissions: types.map((_) => HealthDataAccess.READ).toList());
-  if (!ok) return 'Accès refusé (Réglages > Santé)';
+  if (!ok) {
+    openSanteSettings();
+    return Platform.isIOS ? 'Autorise Porce\u2019run dans Santé : Partage › Apps › Porce\u2019run' : 'Autorise Porce\u2019run dans Health Connect';
+  }
   if (Platform.isAndroid) {
     try {
       if (!await h.isHealthDataHistoryAuthorized()) await h.requestHealthDataHistoryAuthorization();
@@ -96,4 +100,39 @@ class _SanteTileState extends State<SanteTile> {
                 });
               },
       );
+}
+
+/// Ouvre directement l'écran d'autorisation (app Santé / Health Connect)
+Future<void> openSanteSettings() async {
+  try {
+    if (Platform.isIOS) {
+      await launchUrl(Uri.parse('x-apple-health://'));
+    } else {
+      await launchUrl(Uri.parse('market://details?id=com.google.android.apps.healthdata'));
+    }
+  } catch (_) {}
+}
+
+/// Après la mise à jour : propose une fois d'importer les courses
+Future<void> askSanteOnce(BuildContext context) async {
+  final p = await SharedPreferences.getInstance();
+  if (p.getBool('santeAsked') == true) return;
+  await p.setBool('santeAsked', true);
+  if (!context.mounted) return;
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Importer tes courses ?'),
+      content: Text(Platform.isIOS
+          ? 'Porce\u2019run peut récupérer tes courses des 2 derniers mois depuis Apple Santé (Apple Watch, Garmin…), avec la fréquence cardiaque.'
+          : 'Porce\u2019run peut récupérer tes courses des 2 derniers mois depuis Health Connect (montre comprise), avec la fréquence cardiaque.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Plus tard')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Oui, importer')),
+      ],
+    ),
+  );
+  if (yes != true) return;
+  final r = await importSante().catchError((e) => 'Erreur : $e');
+  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
 }

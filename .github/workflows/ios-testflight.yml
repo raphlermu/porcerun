@@ -122,7 +122,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
           APP="$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"
-          if [ ! -f "$APP/archived-expanded-entitlements.xcent" ]; then
+          if true; then
             cat > "$APP/archived-expanded-entitlements.xcent" <<XC
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -150,6 +150,11 @@ jobs:
           XC
             echo "Montre intégrée ✅"; ls "$W"
           else echo "Montre ABSENTE"; ls "$APP"; fi
+          # Signature ad hoc AVEC les droits (notifications, Santé) : l'export les reprend
+          for f in "$APP"/Frameworks/* "$APP"/PlugIns/* "$W"/Frameworks/*; do [ -e "$f" ] && codesign --force --sign - "$f" || true; done
+          [ -d "$W" ] && codesign --force --sign - --entitlements "$W/archived-expanded-entitlements.xcent" "$W"
+          codesign --force --sign - --entitlements "$APP/archived-expanded-entitlements.xcent" "$APP"
+          codesign -d --entitlements - "$APP" 2>&1 | grep -E "aps|healthkit" || echo "droits absents !"
 
       - name: Export et envoi à TestFlight
         run: |
