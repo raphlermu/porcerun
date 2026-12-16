@@ -33,6 +33,7 @@ const txt = (b: unknown) => (String(b).startsWith("[img]") ? "📷 Photo" : Stri
 async function sendTo(userIds: string[], title: string, body: string, data: Record<string, string>) {
   if (userIds.length === 0) return 0;
   const { data: rows } = await db.from("push_tokens").select("token,user_id").in("user_id", userIds);
+  console.log("tokens", userIds.length, rows?.length ?? 0);
   if (!rows?.length) return 0;
   const tok = await accessToken();
   let n = 0;
@@ -48,6 +49,7 @@ async function sendTo(userIds: string[], title: string, body: string, data: Reco
         apns: { payload: { aps: { sound: "default", badge: 1 } } },
       } }),
     });
+    console.log("FCM", row.user_id, r.status, r.ok ? "" : await r.clone().text());
     if (r.ok) n++;
     else if (r.status === 404 || r.status === 400) await db.from("push_tokens").delete().eq("token", row.token);
   }
