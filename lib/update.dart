@@ -47,11 +47,12 @@ Future<void> checkUpdate(BuildContext context) async {
 
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 const kWhatsNew = <String>[
-  'Messages : onglet Membres avec qui est en ligne',
-  'Nombre de coureurs inscrits et en ligne en haut de l\u2019accueil',
-  'Lieu de départ affiché sur la prochaine course, et la carte zoome dessus',
-  'Idées et suggestions : écris-moi depuis ton profil',
-  'Bons plans déplacés en bas de l\u2019accueil',
+  'Parcours du village : enregistre et partage tes parcours',
+  'Cours un parcours en partant de chez toi : l\u2019appli calcule l\u2019aller et le retour',
+  'GPS plus fluide et carte de secours si le satellite ne charge pas',
+  'Bouton « Y aller à pied » vers le lieu de départ',
+  'Onglet Membres, compteur d\u2019inscrits et lieu de départ sur la prochaine course',
+  'Notifications corrigées',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {

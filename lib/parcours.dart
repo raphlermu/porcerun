@@ -1,0 +1,286 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'data.dart';
+import 'gpx.dart';
+import 'main.dart';
+import 'map.dart';
+import 'weather.dart' show wLat, wLon;
+
+// ---------------------------------------------------------------------------
+// Parcours du village : parcours enregistrés et partagés entre coureurs
+// ---------------------------------------------------------------------------
+
+class Parcours {
+  Parcours(this.id, this.name, this.km, this.pts, this.by);
+  final int id;
+  final String name;
+  final double km;
+  final List<Pt> pts;
+  final String? by;
+}
+
+Future<List<Parcours>> loadParcours() async {
+  try {
+    final rows = await sb.from('parcours').select().order('created_at', ascending: false);
+    return [
+      for (final r in rows)
+        Parcours(
+          (r['id'] as num).toInt(),
+          '${r['name']}',
+          ((r['km'] ?? 0) as num).toDouble(),
+          [for (final p in (r['points'] as List? ?? [])) Pt(((p as List)[0] as num).toDouble(), (p[1] as num).toDouble())],
+          r['created_by'] as String?,
+        ),
+    ];
+  } catch (_) {
+    return [];
+  }
+}
+
+// Garde un point tous les ~12 m pour alléger
+List<Pt> simplify(List<Pt> pts) {
+  if (pts.length < 3) return pts;
+  final out = <Pt>[pts.first];
+  for (final p in pts.skip(1)) {
+    final l = out.last;
+    if (Geolocator.distanceBetween(l.lat, l.lon, p.lat, p.lon) >= 12) out.add(p);
+  }
+  if (out.last != pts.last) out.add(pts.last);
+  return out;
+}
+
+Future<String?> saveParcours(String name, double km, List<Pt> pts) async {
+  try {
+    await sb.from('parcours').insert({
+      'name': name,
+      'km': double.parse(km.toStringAsFixed(2)),
+      'points': [for (final p in simplify(pts)) [double.parse(p.lat.toStringAsFixed(6)), double.parse(p.lon.toStringAsFixed(6))]],
+    });
+    return null;
+  } catch (e) {
+    return '$e';
+  }
+}
+
+double _nearestM(List<Pt> pts, double lat, double lon) {
+  var best = double.infinity;
+  for (final p in pts) {
+    final d = Geolocator.distanceBetween(lat, lon, p.lat, p.lon);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+String fmtDist(double m) => m < 1000 ? '${(m / 10).round() * 10} m' : '${(m / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';
+
+// Itinéraire à pied entre deux points (rues et chemins OpenStreetMap)
+Future<List<Pt>> footPath(Pt a, Pt b) async {
+  try {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    final r = await client.getUrl(Uri.parse('https://routing.openstreetmap.de/routed-foot/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson'));
+    r.headers.set('User-Agent', 'Porcerun/1.0 (fr.raphael.runapp)');
+    final res = await r.close().timeout(const Duration(seconds: 10));
+    final j = jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
+    client.close();
+    final c = (((j['routes'] as List).first as Map)['geometry'] as Map)['coordinates'] as List;
+    return [for (final x in c) Pt(((x as List)[1] as num).toDouble(), (x[0] as num).toDouble())];
+  } catch (_) {
+    return [a, b];
+  }
+}
+
+// Construit le trajet complet depuis ma position : approche + boucle (+ retour)
+Future<List<Pt>> routeFromHere(List<Pt> pts, Pt me, {bool back = false}) async {
+  if (pts.length < 2) return pts;
+  var idx = 0;
+  var best = double.infinity;
+  for (var i = 0; i < pts.length; i++) {
+    final d = Geolocator.distanceBetween(me.lat, me.lon, pts[i].lat, pts[i].lon);
+    if (d < best) {
+      best = d;
+      idx = i;
+    }
+  }
+  final first = pts.first, lastP = pts.last;
+  final loop = Geolocator.distanceBetween(first.lat, first.lon, lastP.lat, lastP.lon) < 150;
+  // boucle : on la parcourt depuis le point le plus proche ; aller simple : depuis le début
+  final body = loop ? [...pts.sublist(idx), ...pts.sublist(0, idx + 1)] : pts;
+  final out = <Pt>[];
+  if (Geolocator.distanceBetween(me.lat, me.lon, body.first.lat, body.first.lon) > 40) {
+    out.addAll(await footPath(me, body.first));
+  }
+  out.addAll(body);
+  if (back && Geolocator.distanceBetween(me.lat, me.lon, body.last.lat, body.last.lon) > 40) {
+    out.addAll(await footPath(body.last, me));
+  }
+  return out;
+}
+
+double lengthKm(List<Pt> pts) {
+  var m = 0.0;
+  for (var i = 1; i < pts.length; i++) {
+    m += Geolocator.distanceBetween(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
+  }
+  return m / 1000;
+}
+
+class ParcoursPage extends StatefulWidget {
+  const ParcoursPage({super.key});
+  @override
+  State<ParcoursPage> createState() => _ParcoursPageState();
+}
+
+class _ParcoursPageState extends State<ParcoursPage> {
+  List<Parcours>? list;
+  double lat = wLat, lon = wLon;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final p = await Geolocator.getLastKnownPosition();
+      if (p != null) {
+        lat = p.latitude;
+        lon = p.longitude;
+      }
+    } catch (_) {}
+    final l = await loadParcours();
+    l.sort((a, b) => _nearestM(a.pts, lat, lon).compareTo(_nearestM(b.pts, lat, lon)));
+    if (mounted) setState(() => list = l);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = list;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Parcours du village', style: TextStyle(fontWeight: FontWeight.w700))),
+      body: l == null
+          ? const Center(child: CircularProgressIndicator())
+          : l.isEmpty
+              ? const Center(child: Padding(padding: EdgeInsets.all(30), child: Text('Aucun parcours pour l’instant.\nFais une sortie en solo, puis touche « Enregistrer ce parcours » à la fin !', textAlign: TextAlign.center, style: TextStyle(color: kMuted))))
+              : RefreshIndicator(
+                  onRefresh: load,
+                  child: ListView(padding: const EdgeInsets.all(16), children: [
+                    for (final p in l)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Glass(
+                          padding: EdgeInsets.zero,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ParcoursDetail(p: p))),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              IgnorePointer(child: SatMap(points: p.pts, height: 140)),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                                child: Row(children: [
+                                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    Text(p.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                                    Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km${people[p.by]?.prenom != null ? ' · par ${people[p.by]!.prenom}' : ''}', style: const TextStyle(color: kMuted)),
+                                  ])),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(color: const Color(0xFFFFEDE5), borderRadius: BorderRadius.circular(999)),
+                                    child: Text('à ${fmtDist(_nearestM(p.pts, lat, lon))}', style: const TextStyle(color: Color(0xFFB93C10), fontWeight: FontWeight.w800, fontSize: 12)),
+                                  ),
+                                ]),
+                              ),
+                            ]),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+    );
+  }
+}
+
+class ParcoursDetail extends StatefulWidget {
+  const ParcoursDetail({super.key, required this.p});
+  final Parcours p;
+  @override
+  State<ParcoursDetail> createState() => _ParcoursDetailState();
+}
+
+class _ParcoursDetailState extends State<ParcoursDetail> {
+  bool back = true;
+  bool busy = false;
+
+  Future<void> go() async {
+    setState(() => busy = true);
+    var pts = widget.p.pts;
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12)));
+      pts = await routeFromHere(widget.p.pts, Pt(pos.latitude, pos.longitude), back: back);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => busy = false);
+    final total = lengthKm(pts);
+    Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(
+          run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: total, level: '', ids: <String>{}, joined: true),
+          startAt: DateTime.now().add(const Duration(seconds: 5)),
+          preset: pts,
+          title: widget.p.name,
+        )));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.p;
+    return Scaffold(
+      appBar: AppBar(title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700))),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        SatMap(points: p.pts, height: 300),
+        const SizedBox(height: 14),
+        Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
+        if (people[p.by] != null) Text('Parcours partagé par ${people[p.by]!.full}', style: const TextStyle(color: kMuted)),
+        const SizedBox(height: 16),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: back,
+          onChanged: (v) => setState(() => back = v),
+          title: const Text('Revenir à mon point de départ', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('L’appli calcule le trajet depuis là où tu es jusqu’au parcours, et le retour.'),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+          onPressed: busy ? null : go,
+          icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.play_arrow),
+          label: Text(busy ? 'Calcul du trajet depuis ta position…' : 'Courir ce parcours depuis ma position', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        ),
+      ]),
+    );
+  }
+}
+
+// Fenêtre pour nommer et enregistrer le parcours d'une sortie
+Future<void> askSaveParcours(BuildContext context, double km, List<Pt> trail) async {
+  final ctrl = TextEditingController();
+  final name = await showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Enregistrer ce parcours'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${km.toStringAsFixed(1).replaceAll('.', ',')} km · il sera visible par tous les coureurs du village.', style: const TextStyle(color: kMuted)),
+        const SizedBox(height: 12),
+        TextField(controller: ctrl, autofocus: true, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Nom du parcours (ex. Boucle de l’étang)')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
+        FilledButton(onPressed: () => Navigator.pop(c, ctrl.text.trim()), child: const Text('Enregistrer')),
+      ],
+    ),
+  );
+  if (name == null || name.isEmpty || !context.mounted) return;
+  final err = await saveParcours(name, km, trail);
+  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err == null ? 'Parcours « $name » partagé 🎉' : 'Parcours non enregistré.')));
+}

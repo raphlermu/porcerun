@@ -34,6 +34,27 @@ jobs:
       - name: Générer les projets iOS/Android
         run: flutter create --org fr.raphael --project-name runapp --platforms ios,android .
 
+      - name: Notifications iOS (jeton Apple transmis à Firebase)
+        run: |
+          python3 - <<'PY'
+          import re
+          p = "ios/Runner/AppDelegate.swift"
+          s = open(p).read()
+          print(s)
+          if "apnsToken" not in s:
+              s = "import FirebaseMessaging\n" + s
+              i = s.rindex("}")
+              s = s[:i] + """
+            override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+              Messaging.messaging().apnsToken = deviceToken
+              super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+            }
+          """ + s[i:]
+              s = s.replace("GeneratedPluginRegistrant.register(with: self)", "GeneratedPluginRegistrant.register(with: self)\n    application.registerForRemoteNotifications()", 1)
+              open(p, "w").write(s)
+          print(open(p).read())
+          PY
+
       - name: Réglages iOS (nom, chiffrement)
         run: |
           PLIST=ios/Runner/Info.plist

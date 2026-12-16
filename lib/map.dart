@@ -93,6 +93,8 @@ class _SatMapState extends State<SatMap> {
               interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
             ),
             children: [
+              // plan classique dessous : visible si le satellite ne charge pas
+              TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
               TileLayer(urlTemplate: _sat, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
               TileLayer(urlTemplate: _labels, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
               if (widget.points.length > 1)

@@ -15,6 +15,7 @@ import 'extras.dart';
 import 'look.dart';
 import 'places.dart';
 import 'nav.dart';
+import 'parcours.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'gpx.dart';
 import 'dart:convert';
@@ -398,6 +399,13 @@ class _RunsListState extends State<RunsList> {
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5))))),
             icon: const Icon(Icons.play_arrow),
             label: const Text('Courir seul maintenant', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: const BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage())),
+            icon: const Icon(Icons.route),
+            label: const Text('Parcours du village', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
           ),
         ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
@@ -902,6 +910,19 @@ class _RunDetailState extends State<RunDetail> {
             trailing: const Icon(Icons.chat_bubble_outline, size: 20),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(p: c))),
           ),
+        if (startPt != null) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: const BorderSide(color: kYellow), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            onPressed: () {
+              final p = startPt!;
+              final ios = defaultTargetPlatform == TargetPlatform.iOS;
+              launchUrl(Uri.parse(ios ? 'https://maps.apple.com/?daddr=${p.lat},${p.lon}&dirflg=w' : 'https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking'), mode: LaunchMode.externalApplication);
+            },
+            icon: const Icon(Icons.directions_walk),
+            label: Text(defaultTargetPlatform == TargetPlatform.iOS ? 'Y aller à pied avec Plans' : 'Y aller à pied avec Google Maps', style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
         if (r.joined && today) ...[
           const SizedBox(height: 10),
           Builder(builder: (_) {
@@ -1007,9 +1028,11 @@ class _RunDetailState extends State<RunDetail> {
 }
 
 class LiveScreen extends StatefulWidget {
-  const LiveScreen({super.key, required this.run, this.startAt});
+  const LiveScreen({super.key, required this.run, this.startAt, this.preset, this.title});
   final Run run;
   final DateTime? startAt;
+  final List<Pt>? preset;
+  final String? title;
   @override
   State<LiveScreen> createState() => _LiveScreenState();
 }
@@ -1048,6 +1071,11 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     cd = countdown();
+    final pre = widget.preset;
+    if (pre != null && pre.length > 1) {
+      route = pre;
+      if (pre.length > 4) guide = Guide(pre);
+    }
     if (widget.run.id.isNotEmpty) {
       routeFor(widget.run.id).then((v) {
         if (mounted) setState(() {
@@ -1084,10 +1112,11 @@ class _LiveScreenState extends State<LiveScreen> {
       }
       sw.start();
       final LocationSettings settings = defaultTargetPlatform == TargetPlatform.iOS
-          ? AppleSettings(accuracy: LocationAccuracy.bestForNavigation, activityType: ActivityType.fitness, distanceFilter: 5, pauseLocationUpdatesAutomatically: false, showBackgroundLocationIndicator: true, allowBackgroundLocationUpdates: true)
+          ? AppleSettings(accuracy: LocationAccuracy.bestForNavigation, activityType: ActivityType.fitness, distanceFilter: 2, pauseLocationUpdatesAutomatically: false, showBackgroundLocationIndicator: true, allowBackgroundLocationUpdates: true)
           : AndroidSettings(
               accuracy: LocationAccuracy.best,
-              distanceFilter: 5,
+              distanceFilter: 2,
+              intervalDuration: const Duration(seconds: 1),
               foregroundNotificationConfig: const ForegroundNotificationConfig(notificationTitle: 'Porce\u2019run', notificationText: 'Suivi de ta course en cours', enableWakeLock: true),
             );
       sub = Geolocator.getPositionStream(locationSettings: settings).listen(onPos, onError: (_) {
@@ -1157,7 +1186,7 @@ class _LiveScreenState extends State<LiveScreen> {
     sub?.cancel();
     voice.stop();
     sw.stop();
-    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultScreen(km: km, seconds: sw.elapsed.inSeconds, runId: widget.run.id)));
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultScreen(km: km, seconds: sw.elapsed.inSeconds, runId: widget.run.id, trail: List<Pt>.from(trail))));
   }
 
   @override
@@ -1206,7 +1235,7 @@ class _LiveScreenState extends State<LiveScreen> {
     final others = widget.run.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id).toList();
     final here = last == null ? null : Pt(last!.latitude, last!.longitude);
     return Scaffold(
-      appBar: AppBar(title: Text(solo ? 'Sortie libre' : 'Course en direct', style: const TextStyle(fontWeight: FontWeight.w700)), actions: [
+      appBar: AppBar(title: Text(widget.title ?? (solo ? 'Sortie libre' : 'Course en direct'), style: const TextStyle(fontWeight: FontWeight.w700)), actions: [
         IconButton(tooltip: 'Guidage vocal', onPressed: () => setState(() {
           voice.enabled = !voice.enabled;
           if (!voice.enabled) voice.stop();
@@ -1217,7 +1246,16 @@ class _LiveScreenState extends State<LiveScreen> {
           padding: const EdgeInsets.all(20),
           child: Column(children: [
             turnCard(pace),
-            RouteMap(points: route, trail: trail, me: here, height: 230, live: true, speedKmh: speed),
+            RouteMap(points: route, trail: trail, me: here, height: 190, live: true, speedKmh: speed),
+            if (last == null && started)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                  SizedBox(width: 8),
+                  Text('Recherche du GPS…', style: TextStyle(color: kMuted, fontWeight: FontWeight.w600)),
+                ]),
+              ),
             const SizedBox(height: 14),
             Text(km2(km), style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w800, height: 1)),
             const Text('kilomètres', style: TextStyle(color: kMuted)),
@@ -1285,7 +1323,8 @@ class _LiveScreenState extends State<LiveScreen> {
 }
 
 class ResultScreen extends StatelessWidget {
-  const ResultScreen({super.key, required this.km, required this.seconds, this.runId = ''});
+  const ResultScreen({super.key, required this.km, required this.seconds, this.runId = '', this.trail = const []});
+  final List<Pt> trail;
   final double km;
   final int seconds;
   final String runId;
@@ -1324,6 +1363,16 @@ class ResultScreen extends StatelessWidget {
           },
           child: Text(km >= 0.2 ? 'Enregistrer ma sortie' : 'Terminer', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         ),
+        if (trail.length > 10 && km >= 0.5)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: const BorderSide(color: kYellow), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              onPressed: () => askSaveParcours(context, km, trail),
+              icon: const Icon(Icons.route),
+              label: const Text('Enregistrer et partager ce parcours', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
         TextButton(
           onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
           child: const Text('Ne pas enregistrer', style: TextStyle(color: kOrange)),
