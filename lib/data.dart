@@ -72,11 +72,18 @@ Future<void> loadAll({bool light = false}) async {
   } catch (_) {
     rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at').order('run_date', ascending: true);
   }
-  final limit = DateTime.now().subtract(const Duration(days: 1));
+  final now = DateTime.now();
   final list = <Run>[];
   for (final r in rr) {
     final run = Run.fromRow(r, regs[r['id'] as String] ?? <String>{}, uid);
-    if (run.date.isAfter(limit)) list.add(run);
+    // une course disparaît 2 h après son heure de départ
+    var start = run.startAt;
+    if (start == null) {
+      final m = RegExp(r'(\d{1,2})\s*[hH:]\s*(\d{0,2})').firstMatch(run.slot);
+      final d = DateTime(run.date.year, run.date.month, run.date.day);
+      start = m == null ? d.add(const Duration(hours: 22)) : d.add(Duration(hours: int.parse(m.group(1)!), minutes: int.tryParse(m.group(2) ?? '') ?? 0));
+    }
+    if (start.add(const Duration(hours: 2)).isAfter(now)) list.add(run);
   }
   runs
     ..clear()
