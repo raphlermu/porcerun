@@ -1,52 +1,50 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-const _yellow = Color(0xFFF5C518);
-const _asphalt = Color(0xFF1B1B1B);
+const _yellow = Color(0xFFC6FF3D);
 
-/// Fond « Vitesse » : bandes diagonales jaune et noir, adouci pour rester lisible.
+/// Fond « nuit topo » : noir profond, courbes de niveau et lueur vert fluo.
 class StripesBackdrop extends StatelessWidget {
   const StripesBackdrop({super.key});
   @override
   Widget build(BuildContext context) {
-    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-    return Stack(children: [
-      const Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _StripesPainter()))),
-      Positioned.fill(child: ColoredBox(color: dark ? const Color(0xA60E1014) : const Color(0x4DF5F1E8))),
-    ]);
+    return const RepaintBoundary(child: CustomPaint(painter: _TopoPainter(), child: SizedBox.expand()));
   }
 }
 
-class _StripesPainter extends CustomPainter {
-  const _StripesPainter();
+class _TopoPainter extends CustomPainter {
+  const _TopoPainter();
   @override
   void paint(Canvas canvas, Size s) {
-    canvas.drawRect(Offset.zero & s, Paint()..color = _yellow);
-    final w = s.width / 360, h = s.height;
-    // pente commune des bandes (comme sur la maquette)
-    final dx = h * 220 / 740;
-    void band(double top, double width, double op) {
-      final x = top * w;
-      final p = Path()
-        ..moveTo(x, 0)
-        ..lineTo(x + width * w, 0)
-        ..lineTo(x + width * w - dx, h)
-        ..lineTo(x - dx, h)
-        ..close();
-      canvas.drawPath(p, Paint()..color = _asphalt.withValues(alpha: op));
+    canvas.drawRect(Offset.zero & s, Paint()..color = const Color(0xFF0B0D10));
+    // lueurs
+    void glow(Offset c, double r, Color col) {
+      canvas.drawCircle(c, r, Paint()..shader = RadialGradient(colors: [col, col.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: c, radius: r)));
     }
-    band(250, 80, 1);
-    band(350, 22, .85);
-    band(200, 14, .6);
-    band(420, 20, .5);
-    band(160, 6, .35);
-    final foot = Path()
-      ..moveTo(0, h * .76)
-      ..lineTo(s.width, h * .64)
-      ..lineTo(s.width, h)
-      ..lineTo(0, h)
-      ..close();
-    canvas.drawPath(foot, Paint()..color = _asphalt.withValues(alpha: .9));
+    glow(Offset(s.width * .9, s.height * .08), s.width * .8, _yellow.withValues(alpha: .10));
+    glow(Offset(s.width * .05, s.height * .78), s.width * .7, const Color(0xFF2DE2FF).withValues(alpha: .06));
+    // courbes de niveau (formes ondulées emboîtées)
+    void topo(Offset c, double base, int n, double rot, Color col) {
+      final p = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..color = col;
+      for (var k = 1; k <= n; k++) {
+        final r = base * k;
+        final path = Path();
+        for (var i = 0; i <= 72; i++) {
+          final a = i / 72 * math.pi * 2;
+          final wob = 1 + .13 * math.sin(a * 3 + k * .7 + rot) + .07 * math.cos(a * 5 - k * .4);
+          final pt = c + Offset(math.cos(a + rot) * r * wob * 1.15, math.sin(a + rot) * r * wob * .85);
+          i == 0 ? path.moveTo(pt.dx, pt.dy) : path.lineTo(pt.dx, pt.dy);
+        }
+        path.close();
+        canvas.drawPath(path, p);
+      }
+    }
+    topo(Offset(s.width * .78, s.height * .22), s.width * .07, 11, .4, const Color(0x14FFFFFF));
+    topo(Offset(s.width * .15, s.height * .72), s.width * .08, 9, 1.3, const Color(0x12FFFFFF));
+    topo(Offset(s.width * .78, s.height * .22), s.width * .07, 2, .4, _yellow.withValues(alpha: .22));
   }
 
   @override
@@ -124,9 +122,9 @@ class _StepsPainter extends CustomPainter {
   }
 
   void _print(Canvas c, double op) {
-    final fill = Paint()..color = _asphalt.withValues(alpha: .78 * op);
+    final fill = Paint()..color = _yellow.withValues(alpha: .55 * op);
     final glow = Paint()
-      ..color = _yellow.withValues(alpha: .55 * op)
+      ..color = _yellow.withValues(alpha: .35 * op)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
     // semelle (avant du pied) + talon + orteils, dessinés pointe vers le haut
     final sole = Rect.fromCenter(center: const Offset(0, -6), width: 17, height: 24);

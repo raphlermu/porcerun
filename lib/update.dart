@@ -47,12 +47,12 @@ Future<void> checkUpdate(BuildContext context) async {
 
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 const kWhatsNew = <String>[
-  'Nouveau look « Vitesse » et traces de pas entre les onglets',
-  'Modifier ou supprimer une course que tu as créée',
-  'Les allures affichées sous chaque niveau',
-  'Bons plans running avec photos, prix et ancien prix',
-  'Courses officielles à la une : colle un lien, l\u2019image et le nom se remplissent',
-  'Notifications de messages et de nouvelles courses (bientôt actives)',
+  'Nouveau look nuit et vert fluo, avec courbes de niveau',
+  'Traces de pas entre les onglets',
+  'Statut « en ligne » des coureurs',
+  'Photos dans les discussions',
+  'Bons plans avec ancien prix et remise',
+  'Notifications de messages et de nouvelles courses',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {

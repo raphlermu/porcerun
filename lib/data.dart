@@ -273,3 +273,17 @@ Future<List<LivePos>> positionsFor(String runId) async {
   }
   return out;
 }
+
+
+// Statut « en ligne » : on note l'heure de la dernière activité (au plus une fois par minute)
+DateTime? _lastTouch;
+Future<void> touchSeen() async {
+  final uid = sb.auth.currentUser?.id;
+  if (uid == null) return;
+  final now = DateTime.now();
+  if (_lastTouch != null && now.difference(_lastTouch!).inSeconds < 60) return;
+  _lastTouch = now;
+  try {
+    await sb.from('profiles').update({'last_seen': now.toUtc().toIso8601String()}).eq('id', uid);
+  } catch (_) {}
+}

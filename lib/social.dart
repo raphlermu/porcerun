@@ -13,7 +13,17 @@ import 'main.dart';
 const kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
 class Profile {
-  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow, this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo, this.genre});
+  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow, this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo, this.genre, this.seen});
+  DateTime? seen;
+  bool get online => seen != null && DateTime.now().difference(seen!).inSeconds < 150;
+  String get seenText {
+    if (online) return 'En ligne';
+    if (seen == null) return niveau;
+    final d = DateTime.now().difference(seen!);
+    if (d.inMinutes < 60) return 'Actif il y a ${d.inMinutes} min';
+    if (d.inHours < 24) return 'Actif il y a ${d.inHours} h';
+    return 'Actif il y a ${d.inDays} j';
+  }
   final String id;
   final bool admin;
   String? telephone, ville, club, bio, photo, genre;
@@ -39,6 +49,7 @@ class Profile {
       bio: r['bio'] as String?,
       photo: r['avatar_url'] as String?,
       genre: r['genre'] as String?,
+      seen: DateTime.tryParse('${r['last_seen'] ?? ''}')?.toLocal(),
     );
   }
 }
@@ -55,6 +66,20 @@ class Avatar extends StatelessWidget {
   final double size;
   @override
   Widget build(BuildContext context) {
+    final circle = _circle();
+    if (!p.online || size < 26 || p.id == me?.id) return circle;
+    final d = (size * .28).clamp(10.0, 18.0);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(clipBehavior: Clip.none, children: [
+        circle,
+        Positioned(right: 0, bottom: 0, child: Container(width: d, height: d, decoration: BoxDecoration(color: const Color(0xFF38E08C), shape: BoxShape.circle, border: Border.all(color: const Color(0xFF0B0D10), width: 2.5)))),
+      ]),
+    );
+  }
+
+  Widget _circle() {
     return Container(
       width: size,
       height: size,
@@ -326,7 +351,7 @@ class _MessagesPageState extends State<MessagesPage> {
               Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: bold ? FontWeight.w800 : FontWeight.w600)),
               const SizedBox(height: 2),
               Row(children: [
-                Flexible(child: Text('$who${c.last}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: bold ? null : kMuted, fontWeight: bold ? FontWeight.w700 : FontWeight.w400))),
+                Flexible(child: Text('$who${c.last.startsWith('[img]') ? '📷 Photo' : c.last}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: bold ? null : kMuted, fontWeight: bold ? FontWeight.w700 : FontWeight.w400))),
                 Text(' · ${shortTime(c.at)}', style: const TextStyle(color: kMuted, fontSize: 13)),
               ]),
             ]),
@@ -475,6 +500,15 @@ class BubbleList extends StatelessWidget {
           if (!m.mine) SizedBox(width: 34, child: last && m.sender != null ? Avatar(m.sender!, size: 28) : null),
           Column(crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
             if (!m.mine && showNames && first && m.sender != null) Padding(padding: const EdgeInsets.only(left: 12, bottom: 2), child: Text(m.sender!.prenom, style: const TextStyle(fontSize: 12, color: kMuted))),
+            if (m.text.startsWith('[img]'))
+              GestureDetector(
+                onTap: () => showPhoto(context, m.text.substring(5)),
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: Image.network(m.text.substring(5), width: maxW * .8, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: maxW * .8, height: 120, color: cardColor(context), alignment: Alignment.center, child: const Icon(Icons.broken_image_outlined, color: kMuted))),
+                ),
+              )
+            else
             Container(
               constraints: BoxConstraints(maxWidth: maxW),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -490,9 +524,10 @@ class BubbleList extends StatelessWidget {
 }
 
 class Composer extends StatelessWidget {
-  const Composer({super.key, required this.ctrl, required this.onSend, this.hint = 'Message…'});
+  const Composer({super.key, required this.ctrl, required this.onSend, this.hint = 'Message…', this.onPhoto});
   final TextEditingController ctrl;
   final void Function(String) onSend;
+  final VoidCallback? onPhoto;
   final String hint;
   @override
   Widget build(BuildContext context) {
@@ -501,6 +536,7 @@ class Composer extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          if (onPhoto != null) IconButton(tooltip: 'Envoyer une photo', onPressed: onPhoto, icon: const Icon(Icons.photo_camera_rounded, color: kYellow)),
           Expanded(
             child: TextField(
               controller: ctrl,
@@ -594,7 +630,7 @@ class _ChatScreenState extends State<ChatScreen> {
           child: Row(children: [
             Avatar(widget.who, size: 38),
             const SizedBox(width: 10),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [PName(widget.who, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)), Text(widget.who.niveau, style: const TextStyle(fontSize: 12, color: kMuted))])),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [PName(widget.who, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)), Text(widget.who.seenText, style: TextStyle(fontSize: 12, color: widget.who.online ? const Color(0xFF38E08C) : kMuted, fontWeight: widget.who.online ? FontWeight.w700 : FontWeight.w400))])),
           ]),
         ),
       ),
@@ -604,7 +640,10 @@ class _ChatScreenState extends State<ChatScreen> {
               ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Avatar(widget.who, size: 80), const SizedBox(height: 10), PName(widget.who, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)), const SizedBox(height: 4), const Text('Dis bonjour 👋', style: TextStyle(color: kMuted))]))
               : BubbleList(items: msgs, controller: scroll),
         ),
-        Composer(ctrl: ctrl, onSend: send),
+        Composer(ctrl: ctrl, onSend: send, onPhoto: () async {
+          final u = await pickChatPhoto(context);
+          if (u != null) send(u);
+        }),
       ]),
     );
   }
@@ -1120,4 +1159,43 @@ class GenreChoice extends StatelessWidget {
       ChoiceChip(label: const Text('Ne pas préciser'), selected: value == null, onSelected: (_) => onChanged(null)),
     ]);
   }
+}
+
+
+// ---------------------------------------------------------------------------
+// Photos dans les discussions
+// ---------------------------------------------------------------------------
+
+Future<String?> pickChatPhoto(BuildContext context) async {
+  final src = await showModalBottomSheet<ImageSource>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text('Prendre une photo'), onTap: () => Navigator.pop(c, ImageSource.camera)),
+        ListTile(leading: const Icon(Icons.photo_library_rounded), title: const Text('Choisir dans mes photos'), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+      ]),
+    ),
+  );
+  if (src == null) return null;
+  try {
+    final x = await ImagePicker().pickImage(source: src, maxWidth: 1280, maxHeight: 1280, imageQuality: 70);
+    if (x == null) return null;
+    final bytes = await x.readAsBytes();
+    final uid = sb.auth.currentUser?.id;
+    if (uid == null) return null;
+    final path = '$uid/${DateTime.now().millisecondsSinceEpoch}.jpg';
+    await sb.storage.from('chat').uploadBinary(path, bytes, fileOptions: const FileOptions(contentType: 'image/jpeg'));
+    return '[img]${sb.storage.from('chat').getPublicUrl(path)}';
+  } catch (_) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo non envoyée.')));
+    return null;
+  }
+}
+
+void showPhoto(BuildContext context, String url) {
+  Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
+    backgroundColor: Colors.black,
+    appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
+    body: Center(child: InteractiveViewer(maxScale: 5, child: Image.network(url))),
+  )));
 }

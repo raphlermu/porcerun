@@ -21,7 +21,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:geolocator/geolocator.dart';
 
-const kYellow = Color(0xFFF5C518);
+const kYellow = Color(0xFFC6FF3D);
 const kAsphalt = Color(0xFF2A2D32);
 const kCream = Color(0xFFF5F1E8);
 const kLight = Color(0xFFFFF3C4);
@@ -58,9 +58,13 @@ ThemeData buildTheme(Brightness b) {
     listTileTheme: ListTileThemeData(tileColor: dark ? const Color(0xE61E2126) : const Color(0xF2FFFFFF), textColor: ink, iconColor: ink),
     chipTheme: ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: const Color(0x33000000), selectedColor: kYellow, checkmarkColor: kAsphalt, secondaryLabelStyle: const TextStyle(color: kAsphalt, fontWeight: FontWeight.w700), labelStyle: TextStyle(color: ink)),
     scaffoldBackgroundColor: Colors.transparent,
-    colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: const Color(0xFF1B1B1B), surface: dark ? const Color(0xFF16181C) : kCream, onSurface: ink),
+    colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: const Color(0xFF1B1B1B), surface: dark ? const Color(0xFF121418) : kCream, onSurface: ink),
     appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0),
     iconTheme: IconThemeData(color: ink),
+    navigationBarTheme: NavigationBarThemeData(
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? const Color(0xFF0B0D10) : const Color(0xFFC9CDD4))),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: s.contains(WidgetState.selected) ? kYellow : const Color(0xFFC9CDD4))),
+    ),
   );
 }
 const kOrange = Color(0xFFB8400F);
@@ -82,7 +86,7 @@ class PorceRunApp extends StatelessWidget {
       supportedLocales: const [Locale('fr', 'FR')],
       localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.system,
+      themeMode: ThemeMode.dark,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       builder: (context, child) => Stack(children: [const Positioned.fill(child: StripesBackdrop()), if (child != null) Positioned.fill(child: child)]),
@@ -229,6 +233,7 @@ class _HomeShellState extends State<HomeShell> {
     busyTick = true;
     try {
       await loadAll(light: n % 5 != 0);
+      touchSeen();
       if (n % 2 == 0) {
         final before = {for (final c in convs) c.key: c.at};
         await loadConvs();
@@ -304,7 +309,7 @@ class _HomeShellState extends State<HomeShell> {
             decoration: BoxDecoration(border: Border(top: BorderSide(color: isDark(context) ? const Color(0x33FFFFFF) : const Color(0x22000000)))),
             child: NavigationBar(
         labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-        backgroundColor: isDark(context) ? const Color(0xF2393C43) : const Color(0xF5FFFFFF),
+        backgroundColor: isDark(context) ? const Color(0xF21A1D22) : const Color(0xF5FFFFFF),
         indicatorColor: kYellow,
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() {
@@ -1519,9 +1524,9 @@ class Glass extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: isDark(context) ? const [Color(0xF02C3038), Color(0xF01A1D22)] : const [Color(0xFFFFFFFF), Color(0xF2F4F1EA)],
+          colors: isDark(context) ? const [Color(0xE6262A31), Color(0xE6151719)] : const [Color(0xFFFFFFFF), Color(0xF2F4F1EA)],
         ),
-        border: Border.all(color: isDark(context) ? const Color(0x33FFFFFF) : const Color(0xE6FFFFFF)),
+        border: Border.all(color: isDark(context) ? const Color(0x24FFFFFF) : const Color(0xE6FFFFFF)),
         boxShadow: [
           BoxShadow(color: isDark(context) ? const Color(0x66000000) : const Color(0x22000000), blurRadius: 22, offset: const Offset(0, 10)),
           BoxShadow(color: isDark(context) ? const Color(0x14FFFFFF) : const Color(0xCCFFFFFF), blurRadius: 1, offset: const Offset(0, -1)),
@@ -1700,7 +1705,10 @@ class _RunChatScreenState extends State<RunChatScreen> {
             for (final q in quick) Padding(padding: const EdgeInsets.only(right: 6), child: ActionChip(label: Text(q), onPressed: () => send(q))),
           ]),
         ),
-        Composer(ctrl: ctrl, onSend: send, hint: 'Message aux inscrits…'),
+        Composer(ctrl: ctrl, onSend: send, hint: 'Message aux inscrits…', onPhoto: () async {
+          final u = await pickChatPhoto(context);
+          if (u != null) send(u);
+        }),
       ]),
     );
   }
