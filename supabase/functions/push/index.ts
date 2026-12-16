@@ -2,7 +2,14 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const sa = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT") ?? "{}");
-const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+function adminKey() {
+  try {
+    const k = Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}")) as string[];
+    if (k.length && k[0]) return k[0];
+  } catch (_) { /* rien */ }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+}
+const db = createClient(Deno.env.get("SUPABASE_URL")!, adminKey(), { auth: { persistSession: false } });
 
 function b64url(data: ArrayBuffer | string) {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
@@ -32,7 +39,8 @@ const txt = (b: unknown) => (String(b).startsWith("[img]") ? "📷 Photo" : Stri
 
 async function sendTo(userIds: string[], title: string, body: string, data: Record<string, string>) {
   if (userIds.length === 0) return 0;
-  const { data: rows } = await db.from("push_tokens").select("token,user_id").in("user_id", userIds);
+  const { data: rows, error } = await db.from("push_tokens").select("token,user_id").in("user_id", userIds);
+  if (error) console.log("erreur push_tokens", error.message);
   console.log("tokens", userIds.length, rows?.length ?? 0);
   if (!rows?.length) return 0;
   const tok = await accessToken();
