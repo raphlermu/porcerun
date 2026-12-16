@@ -27,8 +27,8 @@ Future<void> checkUpdate(BuildContext context) async {
       builder: (c) => AlertDialog(
         title: const Text('Nouvelle version disponible'),
         content: Text(Platform.isIOS
-            ? 'La version $latest de Porce’run est prête. Ouvre TestFlight pour la mettre à jour.'
-            : 'La version $latest de Porce’run est prête. Télécharge-la et installe-la par-dessus : ton compte est conservé.'),
+            ? 'Une nouvelle version de Porce’run est prête. Ouvre TestFlight pour la mettre à jour.'
+            : 'Une nouvelle version de Porce’run est prête. Télécharge-la et installe-la par-dessus : ton compte est conservé.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Plus tard')),
           FilledButton(
@@ -74,7 +74,7 @@ Future<void> showWhatsNew(BuildContext context) async {
             Row(children: [
               const Icon(Icons.auto_awesome, color: Color(0xFFF5C518), size: 26),
               const SizedBox(width: 10),
-              Text('Nouveautés · version $kBuild', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              const Text('Nouveau', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             ]),
             const SizedBox(height: 14),
             for (final n in kWhatsNew)
