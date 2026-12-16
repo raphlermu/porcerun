@@ -50,6 +50,7 @@ jobs:
       - name: Compiler l'APK
         run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
       - name: Publier l'APK
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
