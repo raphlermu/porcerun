@@ -49,19 +49,9 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Stats par semaine, mois, année ou depuis le début',
-  'Bouton « Inviter des amis » dans le Profil, avec le bon lien iPhone ou Android',
-  'Message de bienvenue et partage facile à tes amis',
-  'Stats : distance maîtrisée et niveau plus clairs',
-  'Parcours du village : recherche, filtres par distance et tous les parcours sur une carte',
-  'Importe un GPX dans les parcours (les GPX des courses y sont ajoutés aussi)',
-  'En créant une course, choisis un parcours déjà enregistré',
-  'Messages : « Vu à 19:20 » quand ton message a été lu',
-  'Une notification te prévient quand une mise à jour sort',
-  'Touche un membre pour voir sa fiche (niveau, ville, sorties)',
   'Appui long sur un message pour le copier',
   'Le téléphone vibre quand tu reçois un message',
-  'Ici, seulement les nouveautés de la dernière version',
+  'Tes courses Santé / Garmin arrivent plus vite (synchro toutes les 30 min)',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {
