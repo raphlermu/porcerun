@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'look.dart';
 import 'sante.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
@@ -1473,4 +1474,25 @@ Future<void> invite(BuildContext context) async {
       ? "🏃 Viens courir avec nous sur Porce'run !\n1. Installe « TestFlight » depuis l'App Store\n2. Ouvre ce lien : https://testflight.apple.com/join/SZtgeNuT\n3. Appuie sur « Installer »"
       : "🏃 Viens courir avec nous sur Porce'run !\nOuvre ce lien, télécharge puis ouvre le fichier (autorise « sources inconnues » si demandé) :\nhttps://github.com/raphlermu/porcerun/releases/download/android-latest/porcerun.apk";
   await Share.share(text);
+}
+
+
+/// Une seule fois : proposer de partager l'appli
+Future<void> askInviteOnce(BuildContext context) async {
+  final p = await SharedPreferences.getInstance();
+  if (p.getBool('inviteAsked') == true) return;
+  await p.setBool('inviteAsked', true);
+  if (!context.mounted) return;
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Invite tes amis 🏃'),
+      content: const Text('Plus on est nombreux, plus c\u2019est facile de trouver quelqu\u2019un pour courir ! Envoie le lien d\u2019installation à tes amis, sur iPhone ou Android.\n\nTu le retrouves aussi dans le Profil › Inviter des amis.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Plus tard')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Inviter')),
+      ],
+    ),
+  );
+  if (yes == true && context.mounted) await invite(context);
 }

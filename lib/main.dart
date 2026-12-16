@@ -215,7 +215,12 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(seconds: 5), () { if (mounted) askSanteOnce(context); });
+    Future.delayed(const Duration(seconds: 5), () async {
+      if (!mounted) return;
+      await askSanteOnce(context);
+      await Future.delayed(const Duration(seconds: 2));
+      if (mounted) askInviteOnce(context);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await showWhatsNew(context);
       if (mounted) checkUpdate(context);
