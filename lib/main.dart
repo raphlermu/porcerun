@@ -758,6 +758,51 @@ class _RunDetailState extends State<RunDetail> {
         const SizedBox(height: 14),
         WeatherCard(date: r.date, slot: r.slot),
         const SizedBox(height: 16),
+        if (r.organizer.isNotEmpty && r.organizer == me?.id) ...[
+          Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                onPressed: () async {
+                  final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(), body: SafeArea(child: SchedulePage(edit: r, onPublished: () {})))));
+                  if (ok == true && mounted) Navigator.pop(context);
+                },
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Modifier', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: kOrange, side: const BorderSide(color: kOrange), padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                onPressed: () async {
+                  final yes = await showDialog<bool>(
+                    context: context,
+                    builder: (c) => AlertDialog(
+                      title: const Text('Supprimer cette course ?'),
+                      content: const Text('Les inscrits ne la verront plus et la discussion sera effacée.'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+                        FilledButton(style: FilledButton.styleFrom(backgroundColor: kOrange), onPressed: () => Navigator.pop(c, true), child: const Text('Supprimer')),
+                      ],
+                    ),
+                  );
+                  if (yes != true) return;
+                  try {
+                    await sb.from('runs').delete().eq('id', r.id);
+                    await loadAll();
+                    if (mounted) Navigator.pop(context);
+                  } catch (e) {
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Suppression impossible : $e')));
+                  }
+                },
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Supprimer', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 16),
+        ],
         const Text('Coureurs inscrits', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         for (final c in r.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id))
@@ -1207,8 +1252,9 @@ class ResultScreen extends StatelessWidget {
 }
 
 class SchedulePage extends StatefulWidget {
-  const SchedulePage({super.key, required this.onPublished});
+  const SchedulePage({super.key, required this.onPublished, this.edit});
   final VoidCallback onPublished;
+  final Run? edit;
   @override
   State<SchedulePage> createState() => _SchedulePageState();
 }
@@ -1228,6 +1274,28 @@ class _SchedulePageState extends State<SchedulePage> {
   final lieu = TextEditingController();
   final desc = TextEditingController();
   bool publishing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.edit;
+    if (e != null) {
+      date = e.date;
+      final m = RegExp(r'(\d{1,2})h(\d{2})?').allMatches(e.slot).toList();
+      if (m.isNotEmpty) from = TimeOfDay(hour: int.parse(m[0].group(1)!), minute: int.parse(m[0].group(2) ?? '0'));
+      if (m.length > 1) to = TimeOfDay(hour: int.parse(m[1].group(1)!), minute: int.parse(m[1].group(2) ?? '0'));
+      level = e.level.isEmpty ? 'Tous niveaux' : e.level;
+      kmManual = e.km <= 0 ? 10 : e.km.roundToDouble();
+      lieu.text = e.lieu ?? '';
+      desc.text = e.description ?? '';
+      routeFor(e.id).then((v) {
+        if (mounted && v.length > 1 && pts.isEmpty) setState(() {
+          pts = v;
+          gpxName = 'le tracé actuel';
+        });
+      });
+    }
+  }
 
   Future<void> pickGpx() async {
     try {
@@ -1260,7 +1328,7 @@ class _SchedulePageState extends State<SchedulePage> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
       const SizedBox(height: 12),
-      const Text('Programmer une course', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+      Text(widget.edit == null ? 'Programmer une course' : 'Modifier la course', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
       const SizedBox(height: 16),
       ListTile(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -1370,6 +1438,19 @@ class _SchedulePageState extends State<SchedulePage> {
             };
             if (lieu.text.trim().isNotEmpty) data['lieu'] = lieu.text.trim();
             if (desc.text.trim().isNotEmpty) data['description'] = desc.text.trim();
+            final e = widget.edit;
+            if (e != null) {
+              if (gpxText == null) data.remove('gpx');
+              data['lieu'] = lieu.text.trim().isEmpty ? null : lieu.text.trim();
+              data['description'] = desc.text.trim().isEmpty ? null : desc.text.trim();
+              await sb.from('runs').update(data).eq('id', e.id);
+              routeCache.remove(e.id);
+              await loadAll();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Course modifiée')));
+              Navigator.pop(context, true);
+              return;
+            }
             Map<String, dynamic> row;
             try {
               row = await sb.from('runs').insert(data).select().single();
@@ -1395,7 +1476,7 @@ class _SchedulePageState extends State<SchedulePage> {
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erreur : $e')));
           }
         },
-        child: const Text('Publier la course', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        child: Text(widget.edit == null ? 'Publier la course' : 'Enregistrer les modifications', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
       ),
     ]);
   }
