@@ -283,7 +283,9 @@ class _HomeShellState extends State<HomeShell> {
     if (tab >= pages.length) tab = 0;
     return Scaffold(
       body: SafeArea(
-        child: Stack(children: [Positioned.fill(child: AnimatedSwitcher(
+        child: Stack(children: [
+        Positioned.fill(child: Footsteps(trigger: tab, forward: stepsFwd)),
+        Positioned.fill(child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 380),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
@@ -293,7 +295,6 @@ class _HomeShellState extends State<HomeShell> {
           ),
           child: KeyedSubtree(key: ValueKey(tab), child: pages[tab]),
         )),
-        Positioned.fill(child: Footsteps(trigger: tab, forward: stepsFwd)),
         ]),
       ),
       bottomNavigationBar: ClipRect(
