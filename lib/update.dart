@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 // Numéro de build injecté à la compilation (--dart-define=BUILD=...)
 const kBuild = int.fromEnvironment('BUILD', defaultValue: 0);
@@ -38,6 +39,64 @@ Future<void> checkUpdate(BuildContext context) async {
             child: const Text('Mettre à jour'),
           ),
         ],
+      ),
+    );
+  } catch (_) {}
+}
+
+
+// Nouveautés affichées une fois, à la première ouverture après une mise à jour
+const kWhatsNew = <String>[
+  'Modifier ou supprimer une course que tu as créée',
+  'Les allures affichées sous chaque niveau',
+  'Bons plans running avec photos, prix et ancien prix',
+  'Courses officielles à la une : colle un lien, l\u2019image et le nom se remplissent',
+  'Notifications de messages et de nouvelles courses (bientôt actives)',
+];
+
+Future<void> showWhatsNew(BuildContext context) async {
+  if (kBuild == 0) return;
+  try {
+    final p = await SharedPreferences.getInstance();
+    final seen = p.getInt('seenBuild') ?? 0;
+    await p.setInt('seenBuild', kBuild);
+    if (seen == 0 || seen >= kBuild || !context.mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: const Color(0x558E9197), borderRadius: BorderRadius.circular(3)))),
+            const SizedBox(height: 14),
+            Row(children: [
+              const Icon(Icons.auto_awesome, color: Color(0xFFF5C518), size: 26),
+              const SizedBox(width: 10),
+              Text('Nouveautés · version $kBuild', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            ]),
+            const SizedBox(height: 14),
+            for (final n in kWhatsNew)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.check_circle, color: Color(0xFFF5C518), size: 20)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(n, style: const TextStyle(fontSize: 15.5, height: 1.3))),
+                ]),
+              ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF5C518), foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 14)),
+                onPressed: () => Navigator.pop(c),
+                child: const Text('C\u2019est parti !', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              ),
+            ),
+          ]),
+        ),
       ),
     );
   } catch (_) {}

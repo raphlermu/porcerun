@@ -204,7 +204,10 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => checkUpdate(context));
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await showWhatsNew(context);
+      if (mounted) checkUpdate(context);
+    });
     registerPush();
     tick();
     watch = Timer.periodic(const Duration(seconds: 2), (_) => tick());
@@ -358,10 +361,10 @@ class _RunsListState extends State<RunsList> {
           ),
         const SizedBox(height: 18),
         if (!widget.onlyMine) const SectionTitle('À venir', Icons.event),
-        if (!widget.onlyMine && list.isEmpty)
+        if (!widget.onlyMine && list.length <= 1)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('Aucune course du village prévue pour l\u2019instant. Lance-toi : onglet ⊕ pour en programmer une !', style: TextStyle(color: kMuted)),
+            child: Text(list.isEmpty ? 'Aucune course du village prévue pour l\u2019instant. Lance-toi : onglet ⊕ pour en programmer une !' : 'Pas d\u2019autre course prévue pour l\u2019instant. Propose la tienne avec l\u2019onglet ⊕ !', style: TextStyle(color: kMuted)),
           ),
         const SizedBox(height: 8),
         for (final r in (widget.onlyMine ? list : list.skip(1)))

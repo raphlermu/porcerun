@@ -59,11 +59,16 @@ for f in FEEDS:
         if not price:
             mp = re.search(r"(\d+[,.]?\d*)\s?€", title)
             price = mp.group(0) if mp else None
+        rawdesc = re.sub("<[^>]+>", " ", it.findtext("description") or "")
+        old = None
+        mo = re.search(r"au lieu de\s*(\d+(?:[,.]\d+)?)\s?€", title + " " + rawdesc, re.I) or re.search(r"(?:prix (?:de base|habituel|conseillé|public)|PVC|initialement)\D{0,15}(\d+(?:[,.]\d+)?)\s?€", rawdesc, re.I)
+        if mo:
+            old = mo.group(1) + "€"
         try:
             date = parsedate_to_datetime(it.findtext("pubDate")).isoformat()
         except Exception:
             date = None
-        deals.append({"title": title[:140], "url": link, "image": img, "merchant": merchant, "price": price, "date": date})
+        deals.append({"title": title[:140], "url": link, "image": img, "merchant": merchant, "price": price, "old": old, "date": date})
 
 # garder les bons plans des 7 derniers jours déjà trouvés
 import datetime
