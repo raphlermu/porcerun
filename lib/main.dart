@@ -392,7 +392,11 @@ class _RunsListState extends State<RunsList> {
                 Text('${people.values.where((p) => p.online).length} en ligne', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E9E5A))),
               ]),
             ),
-          GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
+          Stack(clipBehavior: Clip.none, children: [
+            GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
+            if (DateTime.now().month == 12) const Positioned(left: 6, right: 6, bottom: -14, height: 30, child: Garland()),
+          ]),
+          if (DateTime.now().month == 12) const SizedBox(height: 10),
           const SizedBox(height: 10),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),

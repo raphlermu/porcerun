@@ -141,3 +141,57 @@ class _StepsPainter extends CustomPainter {
   @override
   bool shouldRepaint(_StepsPainter o) => o.t != t || o.forward != forward;
 }
+
+/// Guirlande de Noël sous la bannière météo (affichée seulement en décembre)
+class Garland extends StatefulWidget {
+  const Garland({super.key});
+  @override
+  State<Garland> createState() => _GarlandState();
+}
+
+class _GarlandState extends State<Garland> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat();
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(child: AnimatedBuilder(animation: c, builder: (_, __) => CustomPaint(size: Size.infinite, painter: _GarlandPainter(c.value))));
+  }
+}
+
+class _GarlandPainter extends CustomPainter {
+  _GarlandPainter(this.t);
+  final double t;
+  static const colors = [Color(0xFFE24B4A), Color(0xFFFAC775), Color(0xFF378ADD), Color(0xFF639922)];
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final wire = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = const Color(0xFF27500A);
+    const n = 9;
+    final path = Path()..moveTo(4, 4);
+    final seg = (s.width - 8) / n;
+    for (var i = 0; i < n; i++) {
+      final x0 = 4 + seg * i;
+      path.quadraticBezierTo(x0 + seg / 2, s.height * .75, x0 + seg, 4);
+    }
+    canvas.drawPath(path, wire);
+    for (var i = 0; i < n; i++) {
+      final x = 4 + seg * i + seg / 2;
+      final y = s.height * .45 + 4;
+      final on = ((t * 4 + i) % 4) < 2.6;
+      final col = colors[i % colors.length];
+      if (on) canvas.drawCircle(Offset(x, y), 9, Paint()..color = col.withValues(alpha: .25));
+      canvas.drawCircle(Offset(x, y), 5, Paint()..color = on ? col : col.withValues(alpha: .45));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GarlandPainter o) => o.t != t;
+}
