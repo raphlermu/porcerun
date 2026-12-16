@@ -114,6 +114,12 @@ jobs:
           </dict>
           </plist>
           PLIST
+          # 1) export local pour vérifier les droits réellement signés (notifications)
+          sed 's#<string>upload</string>#<string>export</string>#' "$RUNNER_TEMP/ExportOptions.plist" > "$RUNNER_TEMP/ExportLocal.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Runner.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportLocal.plist" -exportPath "$RUNNER_TEMP/local" \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" > /dev/null 2>&1 || echo "export local impossible"
+          ( cd "$RUNNER_TEMP" && rm -rf chk && mkdir chk && cd chk && unzip -q "$RUNNER_TEMP"/local/*.ipa && echo "=== DROITS SIGNES ===" && codesign -d --entitlements - --xml Payload/*.app 2>&1 | plutil -p - 2>/dev/null || codesign -d --entitlements :- Payload/*.app ) || echo "verif impossible"
+          # 2) export + envoi à TestFlight
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
@@ -123,8 +129,6 @@ jobs:
             -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER_ID"
           ls "$RUNNER_TEMP/export" || true
-          # Diagnostic : droits de l'appli signée (doit contenir aps-environment pour les notifications)
-          ( cd "$RUNNER_TEMP" && rm -rf chk && mkdir chk && cd chk && unzip -q "$RUNNER_TEMP"/export/*.ipa && codesign -d --entitlements :- Payload/*.app 2>/dev/null | grep -A1 -i "aps-environment" ) || echo "aps-environment ABSENT"
       - name: Signaler la nouvelle version iOS
         env:
           GH_TOKEN: ${{ github.token }}
