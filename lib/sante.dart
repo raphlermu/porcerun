@@ -64,7 +64,7 @@ Future<void> autoSante() async {
   try {
     final p = await SharedPreferences.getInstance();
     final last = DateTime.tryParse(p.getString('santeSync') ?? '');
-    if (last == null || DateTime.now().difference(last).inHours < 6) return;
+    if (last == null || DateTime.now().difference(last).inMinutes < 30) return;
     await importSante(days: 14);
   } catch (_) {}
 }
