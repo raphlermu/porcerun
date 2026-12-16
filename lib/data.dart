@@ -127,7 +127,7 @@ class Stats {
   final double weekKm;
 }
 
-Future<Stats?> myStats() async {
+Future<Stats?> myStats({DateTime? since}) async {
   final uid = sb.auth.currentUser?.id;
   if (uid == null) return null;
   List all;
@@ -143,7 +143,7 @@ Future<Stats?> myStats() async {
       if (r['sport'] != 'marche' &&
           !(r['source'] != null && own.any((d) => d != null && (DateTime.tryParse('${r['created_at']}') ?? DateTime(2000)).difference(d).inMinutes.abs() < 45)))
         r
-  ];
+  ].where((r) => since == null || (DateTime.tryParse('${r['created_at']}')?.isAfter(since) ?? false)).toList();
   var tk = 0.0, ts = 0, longest = 0.0, best = 0.0, wk = 0.0;
   final now = DateTime.now();
   final weekAgo = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
