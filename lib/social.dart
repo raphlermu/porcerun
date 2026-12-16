@@ -545,7 +545,9 @@ class _PeoplePickerState extends State<_PeoplePicker> {
 
 // Bulles façon Messenger : moi à droite (jaune), les autres à gauche avec leur photo
 class Bubble {
-  const Bubble({required this.text, required this.mine, required this.at, this.sender});
+  const Bubble({required this.text, required this.mine, required this.at, this.sender, this.readAt, this.receipt = false});
+  final DateTime? readAt;
+  final bool receipt;
   final String text;
   final bool mine;
   final DateTime at;
@@ -603,6 +605,14 @@ class BubbleList extends StatelessWidget {
             ),
           ]),
         ]),
+      ));
+    }
+    // « Vu à … » sous le dernier message envoyé (messages privés)
+    if (items.isNotEmpty && items.last.mine && items.last.receipt) {
+      final r = items.last.readAt;
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 2, right: 6),
+        child: Text(r == null ? 'Envoyé' : 'Vu à ${r.hour.toString().padLeft(2, '0')}:${r.minute.toString().padLeft(2, '0')}', textAlign: TextAlign.right, style: TextStyle(fontSize: 12, color: r == null ? kMuted : kYellow, fontWeight: FontWeight.w600)),
       ));
     }
     return ListView(controller: controller, reverse: false, padding: const EdgeInsets.fromLTRB(12, 8, 12, 12), children: children);
@@ -696,8 +706,11 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final rows = await sb.from('messages').select().or('and(from_id.eq.$mine,to_id.eq.$other),and(from_id.eq.$other,to_id.eq.$mine)').order('created_at', ascending: true);
       final list = <Bubble>[
-        for (final r in rows) Bubble(text: '${r['body']}', mine: r['from_id'] == mine, at: DateTime.parse('${r['created_at']}').toLocal(), sender: r['from_id'] == mine ? me : widget.who),
+        for (final r in rows) Bubble(text: '${r['body']}', mine: r['from_id'] == mine, at: DateTime.parse('${r['created_at']}').toLocal(), sender: r['from_id'] == mine ? me : widget.who, readAt: DateTime.tryParse('${r['read_at'] ?? ''}')?.toLocal(), receipt: true),
       ];
+      if (rows.any((r) => r['to_id'] == mine && r['from_id'] == other && r['read_at'] == null)) {
+        sb.from('messages').update({'read_at': DateTime.now().toUtc().toIso8601String()}).eq('to_id', mine).eq('from_id', other).isFilter('read_at', null).then((_) {}).catchError((_) {});
+      }
       final grew = list.length != msgs.length;
       if (mounted) setState(() => msgs = list);
       if (grew) toBottom();

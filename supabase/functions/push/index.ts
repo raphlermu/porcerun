@@ -89,6 +89,39 @@ function jour(d: string) {
   return new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 }
 
+// Nouvelle version publiée → notification « mise à jour disponible » (Android tout de suite, iPhone 30 min après, le temps qu'Apple la valide)
+async function checkUpdates() {
+  let sent = 0;
+  for (const [plat, file] of [["android", "android-build.txt"], ["ios", "ios-build.txt"]]) {
+    try {
+      const r = await fetch(`https://github.com/raphlermu/porcerun/releases/download/android-latest/${file}`);
+      if (!r.ok) continue;
+      const b = (await r.text()).trim();
+      if (!b) continue;
+      const { data: st } = await db.from("app_state").select("build,seen_at,notified").eq("key", plat).maybeSingle();
+      if (!st) {
+        await db.from("app_state").insert({ key: plat, build: b, seen_at: new Date().toISOString(), notified: "" });
+        continue;
+      }
+      if (st.build !== b) {
+        await db.from("app_state").update({ build: b, seen_at: new Date().toISOString() }).eq("key", plat);
+        continue;
+      }
+      const waited = Date.now() - new Date(st.seen_at).getTime();
+      if (st.notified === b || (plat === "ios" && waited < 30 * 60000)) continue;
+      const { data: us } = await db.from("profiles").select("id,platform");
+      const ids = (us ?? []).filter((u) => u.platform === plat || (!u.platform && plat === "android")).map((u) => u.id);
+      sent += await sendTo(ids, "Porce'run", plat === "ios"
+        ? "🎉 Nouvelle mise à jour disponible ! Ouvre TestFlight pour l'installer."
+        : "🎉 Nouvelle mise à jour disponible ! Ouvre Porce'run pour l'installer.", { type: "update" });
+      await db.from("app_state").update({ notified: b }).eq("key", plat);
+    } catch (e) {
+      console.log("maj", plat, String(e));
+    }
+  }
+  return sent;
+}
+
 async function relances() {
   const now = parisNow();
   const { data: runs } = await db.from("runs").select("id,run_date,slot,km,level,lieu,organizer,invited_at,reminded_at").gte("run_date", now.date).lte("run_date", addDays(now.date, 2));
@@ -143,6 +176,7 @@ Deno.serve(async (req) => {
     let sent = 0;
     if (p.type === "cron") {
       sent = await relances();
+      sent += await checkUpdates();
     } else if (p.table === "messages") {
       sent = await sendTo([r.to_id], await name(r.from_id), txt(r.body), { type: "dm", sender: String(r.from_id) });
     } else if (p.table === "run_messages") {

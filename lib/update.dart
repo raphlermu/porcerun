@@ -55,6 +55,8 @@ const kWhatsNew = <String>[
   'Parcours du village : recherche, filtres par distance et tous les parcours sur une carte',
   'Importe un GPX dans les parcours (les GPX des courses y sont ajoutés aussi)',
   'En créant une course, choisis un parcours déjà enregistré',
+  'Messages : « Vu à 19:20 » quand ton message a été lu',
+  'Une notification te prévient quand une mise à jour sort',
   'Ici, seulement les nouveautés de la dernière version',
 ];
 
