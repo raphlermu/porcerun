@@ -26,4 +26,6 @@ jobs:
           print(json.dumps(r.json(), indent=1)[:3500])
           r = requests.get("https://api.appstoreconnect.apple.com/v1/apps/6847645824/builds?limit=10", headers=h)
           print("appbuilds", r.status_code, json.dumps(r.json().get("data"), indent=1)[:1500])
+          r = requests.get("https://api.appstoreconnect.apple.com/v1/betaAppReviewSubmissions?filter[build]=" + ",".join(b["id"] for b in requests.get("https://api.appstoreconnect.apple.com/v1/builds?filter[app]=6847645824&limit=50", headers=h).json().get("data", [])), headers=h)
+          print("REVIEW", r.status_code, [(x["relationships"]["build"]["data"]["id"] if x.get("relationships",{}).get("build",{}).get("data") else None, x["attributes"]) for x in r.json().get("data", [])], r.text[:500] if r.status_code!=200 else "")
           PY
