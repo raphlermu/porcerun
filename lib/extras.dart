@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'data.dart';
 import 'main.dart';
+import 'social.dart' show me;
 
 // ---------------------------------------------------------------------------
 // Bons plans running (fichier mis à jour 3 fois par jour par le robot GitHub)
