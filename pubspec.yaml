@@ -20,6 +20,8 @@ dependencies:
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
   flutter_tts: ^4.2.0
+  firebase_core: any
+  firebase_messaging: any
 
 dev_dependencies:
   flutter_test:

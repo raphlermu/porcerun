@@ -47,8 +47,21 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string location" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:1 string audio" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:2 string remote-notification" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :FirebaseAppDelegateProxyEnabled bool true" $PLIST || true
+          cat > ios/Runner/Runner.entitlements <<'ENT'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>aps-environment</key><string>production</string></dict></plist>
+          ENT
 
       - run: flutter pub get
+      - name: iOS 15 minimum (Firebase)
+        run: |
+          flutter build ios --config-only --release --no-codesign || true
+          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g" ios/Runner.xcodeproj/project.pbxproj
+          if [ -f ios/Podfile ]; then sed -i '' "s/^# platform :ios.*/platform :ios, '15.0'/" ios/Podfile; grep -n "platform :ios" ios/Podfile; fi
+          grep -m2 IPHONEOS_DEPLOYMENT_TARGET ios/Runner.xcodeproj/project.pbxproj
 
       - name: Build Flutter (sans signature)
         run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
@@ -69,7 +82,22 @@ jobs:
             -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS=Runner/Runner.entitlements
+          APP="$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"
+          if [ ! -f "$APP/archived-expanded-entitlements.xcent" ]; then
+            cat > "$APP/archived-expanded-entitlements.xcent" <<XC
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>application-identifier</key><string>${TEAM_ID}.fr.raphael.runapp</string>
+          <key>com.apple.developer.team-identifier</key><string>${TEAM_ID}</string>
+          <key>aps-environment</key><string>production</string>
+          <key>get-task-allow</key><false/>
+          </dict></plist>
+          XC
+          fi
+          cat "$APP/archived-expanded-entitlements.xcent"
 
       - name: Export et envoi à TestFlight
         run: |
@@ -94,6 +122,7 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8" \
             -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER_ID"
+          cd "$RUNNER_TEMP/export" && ls && (unzip -oq *.ipa 2>/dev/null && codesign -d --entitlements :- Payload/Runner.app || true)
       - name: Signaler la nouvelle version iOS
         env:
           GH_TOKEN: ${{ github.token }}

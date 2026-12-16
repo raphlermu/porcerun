@@ -9,6 +9,7 @@ import 'weather.dart';
 import 'social.dart';
 import 'data.dart';
 import 'update.dart';
+import 'push.dart';
 import 'map.dart';
 import 'extras.dart';
 import 'places.dart';
@@ -66,6 +67,7 @@ const kOrange = Color(0xFFB8400F);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initBackend();
+  await initPush();
   runApp(const PorceRunApp());
 }
 
@@ -203,6 +205,7 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => checkUpdate(context));
+    registerPush();
     tick();
     watch = Timer.periodic(const Duration(seconds: 2), (_) => tick());
   }

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
+import 'push.dart';
 import 'main.dart';
 
 const kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
@@ -866,6 +867,7 @@ class _ProfilePageState extends State<ProfilePage> {
       OutlinedButton.icon(
         style: OutlinedButton.styleFrom(foregroundColor: kOrange, side: const BorderSide(color: kOrange), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
         onPressed: () async {
+          await unregisterPush();
           await sb.auth.signOut();
           me = null;
           widget.onReset();
