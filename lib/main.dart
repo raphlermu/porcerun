@@ -10,6 +10,7 @@ import 'social.dart';
 import 'data.dart';
 import 'update.dart';
 import 'map.dart';
+import 'extras.dart';
 import 'places.dart';
 import 'nav.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -363,8 +364,10 @@ class _RunsListState extends State<RunsList> {
         for (final r in (widget.onlyMine ? list : list.skip(1)))
           RunTile(run: r, onTap: () => open(r)),
         if (!widget.onlyMine) ...[
-          const SizedBox(height: 18),
-          const SectionTitle('Courses officielles autour de toi', Icons.emoji_events_outlined),
+          const DealsStrip(),
+          const OfficialSection(),
+          const SizedBox(height: 4),
+          const Text('Calendrier complet', style: TextStyle(fontSize: 13, color: kMuted, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           Glass(
             padding: EdgeInsets.zero,
