@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -298,6 +299,7 @@ Future<List<LivePos>> positionsFor(String runId) async {
 
 // Statut « en ligne » : on note l'heure de la dernière activité (au plus une fois par minute)
 DateTime? _lastTouch;
+bool _platformSaved = false;
 Future<void> touchSeen() async {
   final uid = sb.auth.currentUser?.id;
   if (uid == null) return;
@@ -307,4 +309,10 @@ Future<void> touchSeen() async {
   try {
     await sb.from('profiles').update({'last_seen': now.toUtc().toIso8601String()}).eq('id', uid);
   } catch (_) {}
+  if (!_platformSaved) {
+    _platformSaved = true;
+    try {
+      await sb.from('profiles').update({'platform': Platform.isIOS ? 'ios' : 'android'}).eq('id', uid);
+    } catch (_) {}
+  }
 }

@@ -17,8 +17,9 @@ import 'main.dart';
 final kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
 class Profile {
-  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = const Color(0xFFFF5A1F), this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo, this.genre, this.seen});
+  Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = const Color(0xFFFF5A1F), this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo, this.genre, this.seen, this.platform});
   DateTime? seen;
+  String? platform;
   bool get online => seen != null && DateTime.now().difference(seen!).inSeconds < 150;
   String get seenText {
     if (online) return 'En ligne';
@@ -54,6 +55,7 @@ class Profile {
       photo: r['avatar_url'] as String?,
       genre: r['genre'] as String?,
       seen: DateTime.tryParse('${r['last_seen'] ?? ''}')?.toLocal(),
+      platform: r['platform'] as String?,
     );
   }
 }
@@ -381,6 +383,8 @@ class _MessagesPageState extends State<MessagesPage> {
                 PName(p, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 Text(p.id == me?.id ? 'Toi' : p.seenText, style: TextStyle(fontSize: 13, color: p.online ? const Color(0xFF1E9E5A) : kMuted, fontWeight: p.online ? FontWeight.w700 : FontWeight.w400)),
               ])),
+              if ((me?.admin ?? false) && p.platform != null)
+                Padding(padding: const EdgeInsets.only(right: 10), child: Icon(p.platform == 'ios' ? Icons.apple : Icons.android, size: 20, color: p.platform == 'ios' ? Colors.black87 : const Color(0xFF3DDC84))),
               if (p.id != me?.id) const Icon(Icons.chat_bubble_outline, size: 20, color: kMuted),
             ]),
           ),
@@ -1203,7 +1207,7 @@ class _StatsCardState extends State<StatsCard> {
     final has = x != null && x.count > 0;
     String endurance = '—';
     if (has) {
-      endurance = x.longestKm >= 15 ? 'Excellente' : x.longestKm >= 10 ? 'Très bonne' : x.longestKm >= 6 ? 'Bonne' : x.longestKm >= 3 ? 'En progrès' : 'Débutant';
+      endurance = x.longestKm >= 21 ? 'Semi' : x.longestKm >= 15 ? '15 km' : x.longestKm >= 10 ? '10 km' : x.longestKm >= 5 ? '5 km' : '< 5 km';
     }
     return Container(
       padding: const EdgeInsets.all(18),
@@ -1248,8 +1252,8 @@ class _StatsCardState extends State<StatsCard> {
                 const SizedBox(height: 14),
                 Row(children: [
                   cell(km1(x.longestKm), 'plus longue\nsortie (km)'),
-                  cell(endurance, 'endurance'),
-                  cell(x.recentPace > 0 ? levelFromPace(x.recentPace) : '—', 'niveau calculé'),
+                  cell(endurance, 'distance\nmaîtrisée'),
+                  cell(x.recentPace > 0 ? (x.recentPace < 270 ? 'Expert' : x.recentPace < 330 ? 'Confirmé' : x.recentPace < 400 ? 'Intermédiaire' : 'Débutant') : '—', 'ton niveau'),
                 ]),
               ],
             ]),

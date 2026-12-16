@@ -51,6 +51,7 @@ const kWhatsNew = <String>[
   'Stats par semaine, mois, année ou depuis le début',
   'Bouton « Inviter des amis » dans le Profil, avec le bon lien iPhone ou Android',
   'Invite tes amis : l\u2019appli te le propose et envoie le bon lien',
+  'Stats : distance maîtrisée et niveau plus clairs',
   'Ici, seulement les nouveautés de la dernière version',
 ];
 
