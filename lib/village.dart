@@ -47,7 +47,7 @@ class _FeedPageState extends State<FeedPage> {
       // Résumé : exploits des 7 derniers jours
       final hist = await sb.from('activities').select('user_id,km,created_at,sport').order('created_at').limit(3000);
       final recent = now.subtract(const Duration(days: 7));
-      final cnt = <String, int>{}, tot = <String, double>{}, best = <String, double>{};
+      final cnt = <String, int>{}, sum = <String, double>{}, best = <String, double>{};
       final nw = <String>[];
       for (final r in hist) {
         if (r['sport'] == 'marche') continue;
@@ -55,7 +55,7 @@ class _FeedPageState extends State<FeedPage> {
         final d = DateTime.tryParse('${r['created_at']}')?.toLocal();
         final name = people[u]?.prenom;
         final fresh = d != null && d.isAfter(recent) && name != null;
-        final c = (cnt[u] ?? 0) + 1, t0 = tot[u] ?? 0, t = t0 + k, b0 = best[u] ?? 0;
+        final c = (cnt[u] ?? 0) + 1, t0 = sum[u] ?? 0, t = t0 + k, b0 = best[u] ?? 0;
         if (fresh) {
           if (c == 1) nw.add('🎉 Bienvenue à $name pour sa première sortie (${km1(k)} km) !');
           if (k >= 10 && b0 < 10) nw.add('👏 Bravo $name, ses 10 premiers kilomètres !');
@@ -67,7 +67,7 @@ class _FeedPageState extends State<FeedPage> {
           if (c > 3 && k > b0 && k >= 5 && !(k >= 10 && b0 < 10)) nw.add('🚀 Record perso pour $name : ${km1(k)} km !');
         }
         cnt[u] = c;
-        tot[u] = t;
+        sum[u] = t;
         if (k > b0) best[u] = k;
       }
       final lim = now.subtract(const Duration(minutes: 3));

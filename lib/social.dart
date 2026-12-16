@@ -283,6 +283,7 @@ class _MessagesPageState extends State<MessagesPage> {
   Timer? poll;
 
   Map<String, int> latest = {};
+  Set<String>? active;
 
   Future<void> remind(Profile p) async {
     try {
@@ -295,7 +296,13 @@ class _MessagesPageState extends State<MessagesPage> {
   void initState() {
     super.initState();
     refresh();
-    if (me?.admin ?? false) latestBuilds().then((v) { if (mounted) setState(() => latest = v); });
+    if (me?.admin ?? false) {
+      latestBuilds().then((v) { if (mounted) setState(() => latest = v); });
+      final since = DateTime.now().subtract(const Duration(days: 14)).toUtc().toIso8601String();
+      sb.from('activities').select('user_id').gte('created_at', since).then((r) {
+        if (mounted) setState(() => active = {for (final x in r) '${x['user_id']}'});
+      }).catchError((_) {});
+    }
     poll = Timer.periodic(const Duration(seconds: 4), (_) => refresh());
   }
 
@@ -398,6 +405,7 @@ class _MessagesPageState extends State<MessagesPage> {
                 Row(children: [
                   Flexible(child: PName(p, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
                   if ((me?.admin ?? false) && p.age > 0) Text('  ${p.age} ans', style: const TextStyle(fontSize: 13, color: kMuted)),
+                  if ((me?.admin ?? false) && active != null && !active!.contains(p.id)) const Text('  · aucune sortie (14 j)', style: TextStyle(fontSize: 12, color: Color(0xFFE08A1E))),
                 ]),
                 Text(p.id == me?.id ? 'Toi' : p.seenText, style: TextStyle(fontSize: 13, color: p.online ? const Color(0xFF1E9E5A) : kMuted, fontWeight: p.online ? FontWeight.w700 : FontWeight.w400)),
               ])),

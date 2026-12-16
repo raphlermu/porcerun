@@ -122,6 +122,19 @@ async function checkUpdates() {
   return sent;
 }
 
+// Une fois par semaine (dimanche 18h) : ceux qui n'ont rien remonté depuis 14 jours
+async function nudges() {
+  const now = parisNow();
+  const d = new Date();
+  if (d.getUTCDay() !== 0 || now.min < 18 * 60 || now.min >= 18 * 60 + 15) return 0;
+  const since = new Date(Date.now() - 14 * 86400000).toISOString();
+  const { data: acts } = await db.from("activities").select("user_id").gte("created_at", since);
+  const active = new Set((acts ?? []).map((a) => a.user_id));
+  const { data: us } = await db.from("profiles").select("id,platform");
+  const ids = (us ?? []).filter((u) => !active.has(u.id)).map((u) => u.id);
+  return await sendTo(ids, "Porce'run 🏃", "On ne voit pas tes sorties ! Cours avec Porce'run, ou relie ta montre : Profil › Importer depuis Santé (Garmin, Apple Watch, Strava…)", { type: "nudge" });
+}
+
 async function relances() {
   const now = parisNow();
   const { data: runs } = await db.from("runs").select("id,run_date,slot,km,level,lieu,organizer,invited_at,reminded_at").gte("run_date", now.date).lte("run_date", addDays(now.date, 2));
@@ -177,6 +190,7 @@ Deno.serve(async (req) => {
     if (p.type === "cron") {
       sent = await relances();
       sent += await checkUpdates();
+      sent += await nudges();
     } else if (p.table === "profiles" && p.type === "INSERT") {
       const { data: ad } = await db.from("profiles").select("id").eq("admin", true);
       sent = await sendTo((ad ?? []).map((x) => x.id).filter((id) => id !== r.id), "👋 Nouveau membre", `${r.prenom ?? ""} ${r.nom ?? ""}`.trim() + " vient de rejoindre Porce'run !", { type: "member" });
