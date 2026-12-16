@@ -137,14 +137,20 @@ Future<Stats?> myStats({DateTime? since}) async {
   } catch (_) {
     all = await sb.from('activities').select('km,seconds,created_at').eq('user_id', uid).order('created_at', ascending: false);
   }
-  // pas de marche, et pas de doublon (course Porce'run aussi enregistrée par la montre)
-  final own = [for (final r in all) if (r['source'] == null) DateTime.tryParse('${r['created_at']}')];
-  final rows = [
-    for (final r in all)
-      if (r['sport'] != 'marche' &&
-          !(r['source'] != null && own.any((d) => d != null && (DateTime.tryParse('${r['created_at']}') ?? DateTime(2000)).difference(d).inMinutes.abs() < 45)))
-        r
-  ].where((r) => since == null || (DateTime.tryParse('${r['created_at']}')?.isAfter(since) ?? false)).toList();
+  // pas de marche, et pas de doublon : une même sortie peut venir de Porce'run, de la montre, de Strava… (fins à moins de 45 min d'écart)
+  final sorted = [for (final r in all) if (r['sport'] != 'marche') r]
+    ..sort((a, b) => (a['source'] == null ? 0 : 1).compareTo(b['source'] == null ? 0 : 1));
+  final kept = <Map>[];
+  final ends = <DateTime>[];
+  for (final r in sorted) {
+    final d = DateTime.tryParse('${r['created_at']}');
+    if (d == null) continue;
+    if (ends.any((e) => e.difference(d).inMinutes.abs() < 45)) continue;
+    ends.add(d);
+    kept.add(r);
+  }
+  kept.sort((a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'));
+  final rows = kept.where((r) => since == null || (DateTime.tryParse('${r['created_at']}')?.isAfter(since) ?? false)).toList();
   var tk = 0.0, ts = 0, longest = 0.0, best = 0.0, wk = 0.0;
   final now = DateTime.now();
   final weekAgo = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
