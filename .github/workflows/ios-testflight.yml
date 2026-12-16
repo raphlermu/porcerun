@@ -70,10 +70,12 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:1 string audio" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:2 string remote-notification" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :FirebaseAppDelegateProxyEnabled bool true" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :NSHealthShareUsageDescription string Porce’run lit tes séances de course (distance, durée, fréquence cardiaque) pour tes statistiques." $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :NSHealthUpdateUsageDescription string Porce’run peut enregistrer tes courses dans Santé." $PLIST || true
           cat > ios/Runner/Runner.entitlements <<'ENT'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict><key>aps-environment</key><string>production</string></dict></plist>
+          <plist version="1.0"><dict><key>aps-environment</key><string>production</string><key>com.apple.developer.healthkit</key><true/><key>com.apple.developer.healthkit.access</key><array/></dict></plist>
           ENT
 
       - run: flutter pub get
@@ -114,6 +116,7 @@ jobs:
           <key>application-identifier</key><string>${TEAM_ID}.fr.raphael.runapp</string>
           <key>com.apple.developer.team-identifier</key><string>${TEAM_ID}</string>
           <key>aps-environment</key><string>production</string>
+          <key>com.apple.developer.healthkit</key><true/><key>com.apple.developer.healthkit.access</key><array/>
           <key>get-task-allow</key><false/>
           </dict></plist>
           XC

@@ -22,6 +22,7 @@ dependencies:
   flutter_tts: ^4.2.0
   firebase_core: any
   firebase_messaging: any
+  health: any
 
 dev_dependencies:
   flutter_test:

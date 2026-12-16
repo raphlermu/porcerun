@@ -33,6 +33,25 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>\n    <application#' $M
           sed -i 's#android:label="[^"]*"#android:label="Porce’run"#' $M
+          python3 - <<'PY'
+          import re,glob
+          m='android/app/src/main/AndroidManifest.xml'; s=open(m).read()
+          perms=''.join(f'    <uses-permission android:name="android.permission.health.{p}"/>\n' for p in ['READ_EXERCISE','READ_DISTANCE','READ_HEART_RATE','READ_HEALTH_DATA_HISTORY'])
+          s=s.replace('<application',perms+'    <queries><package android:name="com.google.android.apps.healthdata"/></queries>\n    <application',1)
+          s=s.replace('</activity>','''    <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/></intent-filter>
+            </activity>
+            <activity-alias android:name="ViewPermissionUsageActivity" android:exported="true" android:targetActivity=".MainActivity" android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+                <intent-filter><action android:name="android.intent.action.VIEW_PERMISSION_USAGE"/><category android:name="android.intent.category.HEALTH_PERMISSIONS"/></intent-filter>
+            </activity-alias>''',1)
+          open(m,'w').write(s)
+          for f in glob.glob('android/app/src/main/kotlin/**/MainActivity.kt',recursive=True):
+              k=open(f).read().replace('io.flutter.embedding.android.FlutterActivity','io.flutter.embedding.android.FlutterFragmentActivity').replace(': FlutterActivity()',': FlutterFragmentActivity()')
+              open(f,'w').write(k); print(k)
+          for g in ['android/app/build.gradle.kts','android/app/build.gradle']:
+              try:
+                  t=open(g).read(); t=re.sub(r'minSdk\s*=?\s*[^\n]+','minSdk = 26' if g.endswith('kts') else 'minSdkVersion 26',t,count=1); open(g,'w').write(t)
+              except FileNotFoundError: pass
+          PY
           cat $M | head -20
       - run: flutter pub get
       - name: Désactiver le lint Android en release

@@ -13,6 +13,7 @@ import 'push.dart';
 import 'map.dart';
 import 'extras.dart';
 import 'look.dart';
+import 'sante.dart';
 import 'places.dart';
 import 'nav.dart';
 import 'parcours.dart';
@@ -75,6 +76,7 @@ Future<void> main() async {
   await initBackend();
   await initPush();
   await loadTheme();
+  autoSante();
   runApp(const PorceRunApp());
 }
 

@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'look.dart';
+import 'sante.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
@@ -974,6 +975,8 @@ class _ProfilePageState extends State<ProfilePage> {
       const Center(child: Text('Touche ta pastille pour ajouter une photo', style: TextStyle(fontSize: 12, color: kMuted))),
       const SizedBox(height: 16),
       const StatsCard(),
+      const SizedBox(height: 10),
+      const Glass(padding: EdgeInsets.zero, child: SanteTile()),
       const SizedBox(height: 10),
       Glass(
         padding: EdgeInsets.zero,
