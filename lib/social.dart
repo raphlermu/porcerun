@@ -394,7 +394,10 @@ class _MessagesPageState extends State<MessagesPage> {
               Avatar(p, size: 48),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                PName(p, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Row(children: [
+                  Flexible(child: PName(p, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+                  if ((me?.admin ?? false) && p.age > 0) Text('  ${p.age} ans', style: const TextStyle(fontSize: 13, color: kMuted)),
+                ]),
                 Text(p.id == me?.id ? 'Toi' : p.seenText, style: TextStyle(fontSize: 13, color: p.online ? const Color(0xFF1E9E5A) : kMuted, fontWeight: p.online ? FontWeight.w700 : FontWeight.w400)),
               ])),
               if ((me?.admin ?? false) && latest.isNotEmpty && p.id != me?.id)
