@@ -23,7 +23,6 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:geolocator/geolocator.dart';
 
-const kYellow = Color(0xFFFF5A1F);
 const kAsphalt = Color(0xFF2A2D32);
 const kCream = Color(0xFFF2F2F0);
 const kLight = Color(0xFFFFF3C4);
@@ -58,7 +57,7 @@ ThemeData buildTheme(Brightness b) {
     ),
     textTheme: TextTheme(bodyMedium: TextStyle(fontSize: 15, color: ink), bodySmall: TextStyle(fontSize: 13, color: ink), bodyLarge: TextStyle(color: ink), titleMedium: TextStyle(color: ink)),
     listTileTheme: ListTileThemeData(tileColor: dark ? const Color(0xE61E2126) : const Color(0xF2FFFFFF), textColor: ink, iconColor: ink),
-    chipTheme: ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: const Color(0x33000000), selectedColor: kYellow, checkmarkColor: kAsphalt, secondaryLabelStyle: const TextStyle(color: kAsphalt, fontWeight: FontWeight.w700), labelStyle: TextStyle(color: ink)),
+    chipTheme: ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: Color(0x33000000), selectedColor: kYellow, checkmarkColor: kAsphalt, secondaryLabelStyle: const TextStyle(color: kAsphalt, fontWeight: FontWeight.w700), labelStyle: TextStyle(color: ink)),
     scaffoldBackgroundColor: Colors.transparent,
     colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: Colors.white, surface: dark ? const Color(0xFF121418) : const Color(0xFFF2F2F0), onSurface: ink),
     appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0),
@@ -84,7 +83,8 @@ class PorceRunApp extends StatelessWidget {
   const PorceRunApp({super.key});
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, ti, __) => MaterialApp(
+      key: ValueKey(ti),
       title: "Porce'run",
       locale: const Locale('fr', 'FR'),
       supportedLocales: const [Locale('fr', 'FR')],
@@ -95,7 +95,7 @@ class PorceRunApp extends StatelessWidget {
       darkTheme: buildTheme(Brightness.dark),
       builder: (context, child) => Stack(children: [const Positioned.fill(child: StripesBackdrop()), if (child != null) Positioned.fill(child: child)]),
       home: const Root(),
-    );
+    ));
   }
 }
 
@@ -124,7 +124,7 @@ class _RootState extends State<Root> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator(color: kYellow)));
+    if (loading) return Scaffold(body: Center(child: CircularProgressIndicator(color: kYellow)));
     if (me == null) return SignupScreen(onDone: () => setState(() {}));
     return HomeShell(onReset: () => setState(() => me = null));
   }
@@ -277,7 +277,7 @@ class _HomeShellState extends State<HomeShell> {
                 duration: const Duration(seconds: 4),
                 content: Row(children: [
                   if (c.person != null) Padding(padding: const EdgeInsets.only(right: 10), child: Avatar(c.person!, size: 32)),
-                  Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(from, style: const TextStyle(color: kYellow, fontWeight: FontWeight.w800)), Text(c.last, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white))])),
+                  Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(from, style: TextStyle(color: kYellow, fontWeight: FontWeight.w800)), Text(c.last, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white))])),
                 ]),
                 action: SnackBarAction(label: 'Voir', textColor: kYellow, onPressed: () => setState(() => tab = 3)),
               ));
@@ -318,6 +318,7 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       body: SafeArea(
         child: Stack(children: [
+        Positioned.fill(child: ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, i, __) => kThemes[i].snow ? const Snow() : const SizedBox())),
         Positioned.fill(child: Footsteps(trigger: tab, forward: stepsFwd)),
         Positioned.fill(child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 380),
@@ -386,7 +387,7 @@ class _RunsListState extends State<RunsList> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                const Icon(Icons.groups_rounded, size: 18, color: kYellow),
+                Icon(Icons.groups_rounded, size: 18, color: kYellow),
                 const SizedBox(width: 6),
                 Text('${people.length} coureur${people.length > 1 ? 's' : ''} inscrit${people.length > 1 ? 's' : ''}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF1B1B1B))),
                 const SizedBox(width: 10),
@@ -396,7 +397,7 @@ class _RunsListState extends State<RunsList> {
               ]),
             ),
           Stack(clipBehavior: Clip.none, children: [
-            Positioned(left: -6, right: -6, top: -6, bottom: -12, child: ValueListenableBuilder<bool>(valueListenable: noelTheme, builder: (_, on, __) => on ? const Garland() : const SizedBox())),
+            Positioned(left: -6, right: -6, top: -6, bottom: -12, child: ValueListenableBuilder<bool>(valueListenable: themeIdx, builder: (_, i, __) => i > 0 ? Garland(key: ValueKey(i)) : const SizedBox())),
             GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
           ]),
           const SizedBox(height: 10),
@@ -479,14 +480,14 @@ class FeaturedCard extends StatelessWidget {
         boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 16, offset: Offset(0, 6))],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('PROCHAINE COURSE', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+        Text('PROCHAINE COURSE', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
         if ((run.lieu ?? '').trim().isNotEmpty) ...[
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(color: const Color(0xFFFFEDE5), borderRadius: BorderRadius.circular(999)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.place, size: 16, color: kYellow),
+              Icon(Icons.place, size: 16, color: kYellow),
               const SizedBox(width: 4),
               Flexible(child: Text(run.lieu!.split(',').first, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFB93C10), fontWeight: FontWeight.w800, fontSize: 13))),
             ]),
@@ -1318,7 +1319,7 @@ class _LiveScreenState extends State<LiveScreen> {
               child: Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(widget.run.ids.length > 1 && widget.run.id.isNotEmpty ? 'Départ dans' : 'Prêt ? Départ dans', style: const TextStyle(color: Colors.white, fontSize: 20)),
-                  Text('$cd', style: const TextStyle(color: kYellow, fontSize: 140, fontWeight: FontWeight.w800, height: 1.1)),
+                  Text('$cd', style: TextStyle(color: kYellow, fontSize: 140, fontWeight: FontWeight.w800, height: 1.1)),
                   Text(widget.run.id.isEmpty ? 'Range ton téléphone, le GPS démarre tout seul' : 'Tout le monde part en même temps', style: const TextStyle(color: Color(0xFF6B6B66))),
                 ]),
               ),
@@ -1350,7 +1351,7 @@ class ResultScreen extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(color: kAsphalt, borderRadius: BorderRadius.circular(24)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('TON NIVEAU', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+            Text('TON NIVEAU', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
             const SizedBox(height: 6),
             Text(level, style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
@@ -1799,7 +1800,7 @@ class _RunChatScreenState extends State<RunChatScreen> {
       appBar: AppBar(
         titleSpacing: 0,
         title: Row(children: [
-          Container(width: 38, height: 38, decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [kYellow, Color(0xFFF59E0B)])), child: const Icon(Icons.directions_run, color: kAsphalt, size: 22)),
+          Container(width: 38, height: 38, decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [kYellow, Color(0xFFF59E0B)])), child: const Icon(Icons.directions_run, color: kAsphalt, size: 22)),
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.run.long, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)), Text('${widget.run.count} inscrit${widget.run.count > 1 ? 's' : ''}', style: const TextStyle(fontSize: 12, color: kMuted))])),
         ]),

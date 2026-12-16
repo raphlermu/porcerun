@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'look.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'data.dart';
 import 'main.dart';
@@ -76,7 +77,7 @@ class _DealsStripState extends State<DealsStrip> {
       const SizedBox(height: 18),
       Row(children: [
         const Expanded(child: SectionTitle('Bons plans running', Icons.local_offer_outlined)),
-        TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DealsPage(deals: d))), child: const Text('Voir tout', style: TextStyle(color: kYellow, fontWeight: FontWeight.w700))),
+        TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DealsPage(deals: d))), child: Text('Voir tout', style: TextStyle(color: kYellow, fontWeight: FontWeight.w700))),
       ]),
       const SizedBox(height: 6),
       SizedBox(
@@ -119,7 +120,7 @@ class DealCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
                     if (deal.old != null) Text(deal.old!, style: const TextStyle(color: kMuted, fontSize: 12.5, decoration: TextDecoration.lineThrough)),
-                    if (deal.price != null) Text(deal.price!, style: const TextStyle(color: kYellow, fontWeight: FontWeight.w800, fontSize: 15)),
+                    if (deal.price != null) Text(deal.price!, style: TextStyle(color: kYellow, fontWeight: FontWeight.w800, fontSize: 15)),
                     if (dealPct(deal) != null)
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -236,7 +237,7 @@ class _OfficialSectionState extends State<OfficialSection> {
             final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const AddOfficialPage()));
             if (ok == true) load();
           },
-          icon: const Icon(Icons.add_circle, color: kYellow, size: 28),
+          icon: Icon(Icons.add_circle, color: kYellow, size: 28),
         ),
       ]),
       const SizedBox(height: 6),
@@ -302,7 +303,7 @@ class OfficialCard extends StatelessWidget {
                 Text(race.titre, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800, height: 1.15)),
                 const SizedBox(height: 4),
                 Row(children: [
-                  const Icon(Icons.event, size: 15, color: kYellow),
+                  Icon(Icons.event, size: 15, color: kYellow),
                   const SizedBox(width: 5),
                   Text(niceDate(race.date), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                   const Spacer(),
@@ -401,7 +402,7 @@ class _AddOfficialPageState extends State<AddOfficialPage> {
             border: UnderlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
           ),
         ),
-        if (loading) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: kYellow))),
+        if (loading) Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: kYellow))),
         if (image != null) ...[
           const SizedBox(height: 12),
           ClipRRect(borderRadius: BorderRadius.circular(18), child: netImg(image, h: 180, w: double.infinity)),

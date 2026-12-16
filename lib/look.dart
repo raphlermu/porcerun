@@ -143,19 +143,42 @@ class _StepsPainter extends CustomPainter {
   bool shouldRepaint(_StepsPainter o) => o.t != t || o.forward != forward;
 }
 
-/// Thème Noël (choix enregistré, activé par défaut en décembre)
-final noelTheme = ValueNotifier<bool>(DateTime.now().month == 12);
+Color kYellow = const Color(0xFFFF5A1F);
+
+/// Thèmes (Original + 5 thèmes de Noël), choix enregistré
+class NoelTheme {
+  const NoelTheme(this.name, this.accent, {this.fir = false, this.ice = false, this.cane = false, this.bow = false, this.snow = false, this.lights = const [Color(0xFFFFE8A3)], this.ball});
+  final String name;
+  final Color accent;
+  final bool fir, ice, cane, bow, snow;
+  final List<Color> lights;
+  final Color? ball;
+}
+
+const kThemes = [
+  NoelTheme('Original', Color(0xFFFF5A1F), lights: []),
+  NoelTheme('Sapin doré', Color(0xFFFF5A1F), fir: true, ball: Color(0xFFD42F2F)),
+  NoelTheme('Multicolore', Color(0xFFD42F2F), fir: true, snow: true, lights: [Color(0xFFFF5A5A), Color(0xFFFFD34D), Color(0xFF5AB0FF), Color(0xFF7BD66B), Color(0xFFFF8AD0)]),
+  NoelTheme('Givre', Color(0xFF2F7FD4), ice: true, snow: true, lights: [Color(0xFFFFFFFF), Color(0xFFBFE3FF)]),
+  NoelTheme('Rouge et or', Color(0xFFB3122E), fir: true, bow: true, lights: [Color(0xFFFFD87A)], ball: Color(0xFFE8B84A)),
+  NoelTheme("Sucre d'orge", Color(0xFFE0313B), cane: true),
+];
+
+final themeIdx = ValueNotifier<int>(DateTime.now().month == 12 ? 1 : 0);
+NoelTheme get curTheme => kThemes[themeIdx.value.clamp(0, kThemes.length - 1)];
 Future<void> loadTheme() async {
   final p = await SharedPreferences.getInstance();
-  noelTheme.value = p.getBool('noel') ?? DateTime.now().month == 12;
+  themeIdx.value = p.getInt('theme') ?? (DateTime.now().month == 12 ? 1 : 0);
+  kYellow = curTheme.accent;
 }
 
-Future<void> setNoel(bool v) async {
-  noelTheme.value = v;
-  (await SharedPreferences.getInstance()).setBool('noel', v);
+Future<void> setTheme(int i) async {
+  kYellow = kThemes[i].accent;
+  themeIdx.value = i;
+  (await SharedPreferences.getInstance()).setInt('theme', i);
 }
 
-/// Guirlande de sapin lumineuse autour de la bannière
+/// Guirlande autour de la bannière
 class Garland extends StatefulWidget {
   const Garland({super.key});
   @override
@@ -172,12 +195,13 @@ class _GarlandState extends State<Garland> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) =>
-      IgnorePointer(child: AnimatedBuilder(animation: c, builder: (_, __) => CustomPaint(size: Size.infinite, painter: _GarlandPainter(c.value))));
+      IgnorePointer(child: AnimatedBuilder(animation: c, builder: (_, __) => CustomPaint(size: Size.infinite, painter: _GarlandPainter(c.value, curTheme))));
 }
 
 class _GarlandPainter extends CustomPainter {
-  _GarlandPainter(this.t);
+  _GarlandPainter(this.t, this.th);
   final double t;
+  final NoelTheme th;
 
   @override
   void paint(Canvas canvas, Size s) {
@@ -189,32 +213,98 @@ class _GarlandPainter extends CustomPainter {
     for (double x = w; x >= 0; x -= 2) pts.add(Offset(m + x, m + h + math.sin(math.pi * x / w) * 10));
     for (double y = h; y >= 0; y -= 2) pts.add(Offset(m, m + y));
     final r = math.Random(7);
-    final greens = [const Color(0xFF1F3D14), const Color(0xFF2E5A1C), const Color(0xFF3E7026)];
-    final needle = Paint()
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-    for (final p in pts) {
-      for (var k = 0; k < 3; k++) {
-        final a = r.nextDouble() * 6.28, l = 4 + r.nextDouble() * 4;
-        canvas.drawLine(p, p + Offset(math.cos(a) * l, math.sin(a) * l), needle..color = greens[k]);
+    if (th.cane) {
+      final rr = RRect.fromRectAndRadius(Rect.fromLTWH(m - 2, m - 2, w + 4, h + 4), const Radius.circular(20));
+      canvas.drawRRect(rr, Paint()..style = PaintingStyle.stroke..strokeWidth = 7..color = Colors.white);
+      final path = Path()..addRRect(rr);
+      final red = Paint()..style = PaintingStyle.stroke..strokeWidth = 7..color = const Color(0xFFE0313B);
+      for (final mt in path.computeMetrics()) {
+        for (double d = (t * 14) % 14; d < mt.length; d += 14) canvas.drawPath(mt.extractPath(d, d + 7), red);
+      }
+    }
+    if (th.fir || th.ice) {
+      final greens = th.ice ? const [Color(0xFFDDEBF5), Color(0xFFFFFFFF), Color(0xFFB9D3E8)] : const [Color(0xFF1F3D14), Color(0xFF2E5A1C), Color(0xFF3E7026)];
+      final needle = Paint()..strokeWidth = 1.6..strokeCap = StrokeCap.round;
+      for (final p in pts) {
+        for (var k = 0; k < 3; k++) {
+          final a = r.nextDouble() * 6.28, l = 4 + r.nextDouble() * 4;
+          canvas.drawLine(p, p + Offset(math.cos(a) * l, math.sin(a) * l), needle..color = greens[k]);
+        }
       }
     }
     final step = (t * 3).floor();
     for (var i = 0; i < pts.length; i++) {
       final p = pts[i];
-      if (i % 5 == 0) {
+      if (th.lights.isNotEmpty && i % 5 == 0) {
         final o = p + Offset((r.nextDouble() - .5) * 6, (r.nextDouble() - .5) * 6);
         final on = (i ~/ 5 + step) % 3 != 0;
-        canvas.drawCircle(o, on ? 5 : 3, Paint()..color = const Color(0xFFFFD678).withValues(alpha: on ? .35 : .1));
-        canvas.drawCircle(o, 1.8, Paint()..color = on ? const Color(0xFFFFE8A3) : const Color(0xFFB89A5A));
+        final col = th.lights[(i ~/ 5) % th.lights.length];
+        canvas.drawCircle(o, on ? 5.5 : 3, Paint()..color = col.withValues(alpha: on ? .35 : .1));
+        canvas.drawCircle(o, 2, Paint()..color = col.withValues(alpha: on ? 1 : .4));
       }
-      if (i % 23 == 11) {
-        canvas.drawCircle(p + const Offset(2, 3), 3.2, Paint()..color = const Color(0xFFD42F2F));
+      if (th.ball != null && i % 23 == 11) {
+        canvas.drawCircle(p + const Offset(2, 3), 3.4, Paint()..color = th.ball!);
         canvas.drawCircle(p + const Offset(1, 2), 1, Paint()..color = Colors.white.withValues(alpha: .6));
+      }
+    }
+    if (th.bow) {
+      for (final c in [Offset(s.width / 2, m), Offset(s.width / 2, m + h + 10)]) {
+        final red = Paint()..color = const Color(0xFFC8102E);
+        canvas.save();
+        canvas.translate(c.dx, c.dy);
+        canvas.drawOval(Rect.fromCenter(center: const Offset(-9, 0), width: 18, height: 10), red);
+        canvas.drawOval(Rect.fromCenter(center: const Offset(9, 0), width: 18, height: 10), red);
+        canvas.drawPath(Path()..moveTo(-2, 0)..lineTo(-8, 16)..lineTo(-3, 14)..close()..moveTo(2, 0)..lineTo(8, 16)..lineTo(3, 14)..close(), red);
+        canvas.drawCircle(Offset.zero, 3.5, Paint()..color = const Color(0xFFE8B84A));
+        canvas.restore();
       }
     }
   }
 
   @override
-  bool shouldRepaint(_GarlandPainter o) => o.t != t;
+  bool shouldRepaint(_GarlandPainter o) => true;
+}
+
+/// Neige qui tombe (derrière le contenu)
+class Snow extends StatefulWidget {
+  const Snow({super.key});
+  @override
+  State<Snow> createState() => _SnowState();
+}
+
+class _SnowState extends State<Snow> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(seconds: 12))..repeat();
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(child: AnimatedBuilder(animation: c, builder: (_, __) => CustomPaint(size: Size.infinite, painter: _SnowPainter(c.value, curTheme.ice))));
+}
+
+class _SnowPainter extends CustomPainter {
+  _SnowPainter(this.t, this.ice);
+  final double t;
+  final bool ice;
+  @override
+  void paint(Canvas canvas, Size s) {
+    final r = math.Random(3);
+    final fill = Paint()..color = ice ? const Color(0xB39DBEDC) : Colors.white;
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .6
+      ..color = const Color(0x22000000);
+    for (var i = 0; i < 45; i++) {
+      final x0 = r.nextDouble() * s.width, sp = .5 + r.nextDouble(), ph = r.nextDouble(), rad = 1.2 + r.nextDouble() * 2.2;
+      final y = ((t * sp + ph) % 1) * (s.height + 20) - 10;
+      final x = x0 + math.sin((t * 6.28 * 2) + i) * 8;
+      canvas.drawCircle(Offset(x, y), rad, fill);
+      if (!ice) canvas.drawCircle(Offset(x, y), rad, edge);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SnowPainter o) => true;
 }

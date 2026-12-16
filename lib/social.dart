@@ -12,7 +12,7 @@ import 'data.dart';
 import 'push.dart';
 import 'main.dart';
 
-const kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
+kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
 class Profile {
   Profile({required this.id, required this.prenom, required this.nom, required this.age, required this.niveau, this.color = kYellow, this.admin = false, this.telephone, this.ville, this.club, this.bio, this.photo, this.genre, this.seen});
@@ -395,7 +395,7 @@ class _MessagesPageState extends State<MessagesPage> {
       avatar = Container(
         width: 54,
         height: 54,
-        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [kYellow, Color(0xFFF59E0B)])),
+        decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [kYellow, Color(0xFFF59E0B)])),
         child: const Icon(Icons.directions_run, color: kAsphalt, size: 28),
       );
     }
@@ -616,7 +616,7 @@ class Composer extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          if (onPhoto != null) IconButton(tooltip: 'Envoyer une photo', onPressed: onPhoto, icon: const Icon(Icons.photo_camera_rounded, color: kYellow)),
+          if (onPhoto != null) IconButton(tooltip: 'Envoyer une photo', onPressed: onPhoto, icon: Icon(Icons.photo_camera_rounded, color: kYellow)),
           Expanded(
             child: TextField(
               controller: ctrl,
@@ -807,7 +807,7 @@ void showLockPreview(BuildContext context, double km, int sec, double pace, doub
 }
 
 Widget _lockStat(String v, String l) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(v, style: const TextStyle(color: kYellow, fontSize: 20, fontWeight: FontWeight.w800)),
+      Text(v, style: TextStyle(color: kYellow, fontSize: 20, fontWeight: FontWeight.w800)),
       Text(l, style: const TextStyle(color: Colors.white60, fontSize: 11)),
     ]);
 
@@ -980,15 +980,21 @@ class _ProfilePageState extends State<ProfilePage> {
       const SizedBox(height: 10),
       Glass(
         padding: EdgeInsets.zero,
-        child: ValueListenableBuilder<bool>(
-          valueListenable: noelTheme,
-          builder: (_, on, __) => SwitchListTile(
-            secondary: const Text('🎄', style: TextStyle(fontSize: 22)),
-            title: const Text('Thème Noël', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(on ? 'Guirlande lumineuse sur l\u2019accueil' : 'Thème original'),
-            value: on,
-            onChanged: setNoel,
-          ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('🎄 Thème de l\u2019appli', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (var i = 0; i < kThemes.length; i++)
+                ChoiceChip(
+                  label: Text(kThemes[i].name),
+                  selected: themeIdx.value == i,
+                  avatar: CircleAvatar(backgroundColor: kThemes[i].accent, radius: 7),
+                  onSelected: (_) => setTheme(i),
+                ),
+            ]),
+          ]),
         ),
       ),
       const SizedBox(height: 10),
@@ -996,7 +1002,7 @@ class _ProfilePageState extends State<ProfilePage> {
         padding: EdgeInsets.zero,
         child: ListTile(
           tileColor: Colors.transparent,
-          leading: const Icon(Icons.lightbulb_outline, color: kYellow),
+          leading: Icon(Icons.lightbulb_outline, color: kYellow),
           title: const Text('Idées et suggestions', style: TextStyle(fontWeight: FontWeight.w700)),
           subtitle: const Text('Une idée, un bug ? Écris directement au créateur de l\u2019appli'),
           trailing: const Icon(Icons.chevron_right),
@@ -1175,9 +1181,9 @@ class _StatsCardState extends State<StatsCard> {
         boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 20, offset: Offset(0, 10))],
       ),
       child: loading
-          ? const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(color: kYellow)))
+          ? Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(color: kYellow)))
           : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('MES STATISTIQUES', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+              Text('MES STATISTIQUES', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
               const SizedBox(height: 10),
               if (!has)
                 const Text('Fais ta première sortie avec « Courir seul » ou une course du village : tes statistiques se calculeront automatiquement.', style: TextStyle(color: Colors.white70))
