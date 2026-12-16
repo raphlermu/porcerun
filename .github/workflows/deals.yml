@@ -1,0 +1,23 @@
+name: Bons plans running
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5,11,17 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  deals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chercher les bons plans
+        run: python3 tools/deals.py && head -c 600 deals.json
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Porce'run" --notes "Dernière version"
+          gh release upload android-latest deals.json --clobber
