@@ -61,7 +61,7 @@ class Footsteps extends StatefulWidget {
 }
 
 class _FootstepsState extends State<Footsteps> with SingleTickerProviderStateMixin {
-  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
 
   @override
   void didUpdateWidget(Footsteps old) {
@@ -104,11 +104,9 @@ class _StepsPainter extends CustomPainter {
     final normal = Offset(-dir.dy, dir.dx) / dir.distance;
     final scale = s.shortestSide / 360;
     for (var i = 0; i < n; i++) {
-      // un pas après l'autre, au rythme d'une marche, puis chaque empreinte s'efface doucement
-      final start = i / n * .5;
-      final local = ((t - start) / .5).clamp(0.0, 1.0);
-      if (local <= 0) continue;
-      final op = local < .1 ? local / .1 : (local < .5 ? 1.0 : 1 - (local - .5) / .5);
+      // toutes les empreintes apparaissent d'un coup, restent immobiles puis s'effacent
+      final op = t < .08 ? t / .08 : (t < .45 ? 1.0 : 1 - (t - .45) / .55);
+      if (op <= 0) continue;
       if (op <= 0) continue;
       final left = i.isEven;
       final p = a + dir * (i / (n - 1)) + normal * (left ? -16 : 16) * scale;
