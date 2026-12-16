@@ -215,13 +215,37 @@ class _HomeShellState extends State<HomeShell> {
       if (mounted) checkUpdate(context);
     });
     registerPush();
+    pushOpen.addListener(openFromPush);
     tick();
     watch = Timer.periodic(const Duration(seconds: 2), (_) => tick());
+  }
+
+  Future<void> openFromPush() async {
+    final d = pushOpen.value;
+    if (d == null || !mounted) return;
+    pushOpen.value = null;
+    await loadAll();
+    if (!mounted) return;
+    final type = '${d['type']}';
+    if (type == 'dm') {
+      final p = people['${d['from']}'];
+      setState(() => tab = 3);
+      if (p != null) Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p)));
+    } else {
+      Run? r;
+      for (final x in runs) {
+        if (x.id == '${d['run']}') r = x;
+      }
+      if (r == null) return;
+      final run = r;
+      Navigator.push(context, MaterialPageRoute(builder: (_) => type == 'run' ? RunChatScreen(run: run) : RunDetail(run: run)));
+    }
   }
 
   @override
   void dispose() {
     watch?.cancel();
+    pushOpen.removeListener(openFromPush);
     super.dispose();
   }
 

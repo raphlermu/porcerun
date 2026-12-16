@@ -23,6 +23,9 @@ FirebaseOptions get _options => defaultTargetPlatform == TargetPlatform.iOS
 
 bool _ready = false;
 
+// Notification touchée : l'accueil ouvre la course ou la discussion correspondante
+final ValueNotifier<Map<String, dynamic>?> pushOpen = ValueNotifier(null);
+
 Future<void> initPush() async {
   try {
     await Firebase.initializeApp(options: _options);
@@ -48,6 +51,9 @@ Future<void> registerPush() async {
     final t = await m.getToken();
     if (t != null) await _save(t);
     m.onTokenRefresh.listen(_save);
+    FirebaseMessaging.onMessageOpenedApp.listen((msg) => pushOpen.value = Map<String, dynamic>.from(msg.data));
+    final first = await m.getInitialMessage();
+    if (first != null) pushOpen.value = Map<String, dynamic>.from(first.data);
   } catch (_) {}
 }
 
