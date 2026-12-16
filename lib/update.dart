@@ -63,7 +63,6 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Appui long sur un message pour le copier',
   'Le téléphone vibre quand tu reçois un message',
   'Tes courses Santé / Garmin arrivent plus vite (synchro toutes les 30 min)',
 ];
