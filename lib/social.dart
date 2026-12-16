@@ -341,8 +341,9 @@ class _MessagesPageState extends State<MessagesPage> {
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: () => openConv(c),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      child: Container(
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE2E2DE)))),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
         child: Row(children: [
           avatar,
           const SizedBox(width: 12),

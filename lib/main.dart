@@ -386,6 +386,15 @@ class _RunsListState extends State<RunsList> {
             icon: const Icon(Icons.play_arrow),
             label: const Text('Courir seul maintenant', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
+          if (people.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                const Icon(Icons.groups_rounded, size: 18, color: kYellow),
+                const SizedBox(width: 6),
+                Text('${people.length} coureur${people.length > 1 ? 's' : ''} inscrit${people.length > 1 ? 's' : ''} sur Porce\u2019run', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF55524C))),
+              ]),
+            ),
         ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),
