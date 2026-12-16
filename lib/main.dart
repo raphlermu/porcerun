@@ -1451,7 +1451,49 @@ class _SchedulePageState extends State<SchedulePage> {
     }
   }
 
+  bool fromLib = false;
+  Future<void> pickParcours() async {
+    final l = await loadParcours();
+    if (!mounted) return;
+    if (l.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Aucun parcours enregistré pour l\u2019instant.')));
+      return;
+    }
+    final p = await showModalBottomSheet<Parcours>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * .7),
+          child: ListView(shrinkWrap: true, children: [
+            const Padding(padding: EdgeInsets.all(16), child: Text('Parcours du village', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+            for (final x in l)
+              ListTile(
+                leading: const Icon(Icons.route),
+                title: Text(x.name),
+                subtitle: Text('${km1(x.km)} km'),
+                onTap: () => Navigator.pop(c, x),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (p == null || p.pts.length < 2) return;
+    final b = StringBuffer('<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Porcerun"><trk><name>${p.name}</name><trkseg>');
+    for (final q in p.pts) {
+      b.write('<trkpt lat="${q.lat}" lon="${q.lon}"></trkpt>');
+    }
+    b.write('</trkseg></trk></gpx>');
+    setState(() {
+      pts = p.pts;
+      gpxText = b.toString();
+      gpxName = p.name;
+      fromLib = true;
+    });
+  }
+
   Future<void> pickGpx() async {
+    fromLib = false;
     try {
       final res = await FilePicker.platform.pickFiles(type: FileType.any, withData: true);
       if (res == null || res.files.isEmpty) return;
@@ -1561,6 +1603,13 @@ class _SchedulePageState extends State<SchedulePage> {
             icon: const Icon(Icons.upload_file),
             label: const Text('Importer un fichier GPX (facultatif)'),
           ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+            onPressed: pickParcours,
+            icon: const Icon(Icons.route),
+            label: const Text('Choisir un parcours déjà enregistré'),
+          ),
         ]),
       const SizedBox(height: 14),
       const Text('Niveau', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
@@ -1615,9 +1664,9 @@ class _SchedulePageState extends State<SchedulePage> {
             }
             await sb.from('registrations').insert({'run_id': row['id']});
             // le tracé GPX rejoint aussi la bibliothèque « Parcours du village »
-            if (gpxText != null && pts.length > 1) {
+            if (gpxText != null && pts.length > 1 && !fromLib) {
               try {
-                final n = (gpxName ?? 'Parcours').replaceAll(RegExp(r'\.gpx$', caseSensitive: false), '');
+                final n = (gpxName.isEmpty ? 'Parcours' : gpxName).replaceAll(RegExp(r'\.gpx$', caseSensitive: false), '');
                 await saveParcours(n, lengthKm(pts), pts);
               } catch (_) {}
             }
