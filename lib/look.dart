@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _yellow = Color(0xFFFF5A1F);
 
@@ -142,7 +143,19 @@ class _StepsPainter extends CustomPainter {
   bool shouldRepaint(_StepsPainter o) => o.t != t || o.forward != forward;
 }
 
-/// Guirlande de Noël sous la bannière météo (affichée seulement en décembre)
+/// Thème Noël (choix enregistré, activé par défaut en décembre)
+final noelTheme = ValueNotifier<bool>(DateTime.now().month == 12);
+Future<void> loadTheme() async {
+  final p = await SharedPreferences.getInstance();
+  noelTheme.value = p.getBool('noel') ?? DateTime.now().month == 12;
+}
+
+Future<void> setNoel(bool v) async {
+  noelTheme.value = v;
+  (await SharedPreferences.getInstance()).setBool('noel', v);
+}
+
+/// Guirlande de sapin lumineuse autour de la bannière
 class Garland extends StatefulWidget {
   const Garland({super.key});
   @override
@@ -150,7 +163,7 @@ class Garland extends StatefulWidget {
 }
 
 class _GarlandState extends State<Garland> with SingleTickerProviderStateMixin {
-  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat();
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
   @override
   void dispose() {
     c.dispose();
@@ -158,37 +171,47 @@ class _GarlandState extends State<Garland> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(child: AnimatedBuilder(animation: c, builder: (_, __) => CustomPaint(size: Size.infinite, painter: _GarlandPainter(c.value))));
-  }
+  Widget build(BuildContext context) =>
+      IgnorePointer(child: AnimatedBuilder(animation: c, builder: (_, __) => CustomPaint(size: Size.infinite, painter: _GarlandPainter(c.value))));
 }
 
 class _GarlandPainter extends CustomPainter {
   _GarlandPainter(this.t);
   final double t;
-  static const colors = [Color(0xFFE24B4A), Color(0xFFFAC775), Color(0xFF378ADD), Color(0xFF639922)];
 
   @override
   void paint(Canvas canvas, Size s) {
-    final wire = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = const Color(0xFF27500A);
-    const n = 9;
-    final path = Path()..moveTo(4, 4);
-    final seg = (s.width - 8) / n;
-    for (var i = 0; i < n; i++) {
-      final x0 = 4 + seg * i;
-      path.quadraticBezierTo(x0 + seg / 2, s.height * .75, x0 + seg, 4);
+    const m = 6.0;
+    final w = s.width - 2 * m, h = s.height - 2 * m - 8;
+    final pts = <Offset>[];
+    for (double x = 0; x <= w; x += 2) pts.add(Offset(m + x, m + math.sin(math.pi * x / w) * 5));
+    for (double y = 0; y <= h; y += 2) pts.add(Offset(m + w, m + y));
+    for (double x = w; x >= 0; x -= 2) pts.add(Offset(m + x, m + h + math.sin(math.pi * x / w) * 10));
+    for (double y = h; y >= 0; y -= 2) pts.add(Offset(m, m + y));
+    final r = math.Random(7);
+    final greens = [const Color(0xFF1F3D14), const Color(0xFF2E5A1C), const Color(0xFF3E7026)];
+    final needle = Paint()
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    for (final p in pts) {
+      for (var k = 0; k < 3; k++) {
+        final a = r.nextDouble() * 6.28, l = 4 + r.nextDouble() * 4;
+        canvas.drawLine(p, p + Offset(math.cos(a) * l, math.sin(a) * l), needle..color = greens[k]);
+      }
     }
-    canvas.drawPath(path, wire);
-    for (var i = 0; i < n; i++) {
-      final x = 4 + seg * i + seg / 2;
-      final y = s.height * .45 + 4;
-      final on = ((t * 4 + i) % 4) < 2.6;
-      final col = colors[i % colors.length];
-      if (on) canvas.drawCircle(Offset(x, y), 9, Paint()..color = col.withValues(alpha: .25));
-      canvas.drawCircle(Offset(x, y), 5, Paint()..color = on ? col : col.withValues(alpha: .45));
+    final step = (t * 3).floor();
+    for (var i = 0; i < pts.length; i++) {
+      final p = pts[i];
+      if (i % 5 == 0) {
+        final o = p + Offset((r.nextDouble() - .5) * 6, (r.nextDouble() - .5) * 6);
+        final on = (i ~/ 5 + step) % 3 != 0;
+        canvas.drawCircle(o, on ? 5 : 3, Paint()..color = const Color(0xFFFFD678).withValues(alpha: on ? .35 : .1));
+        canvas.drawCircle(o, 1.8, Paint()..color = on ? const Color(0xFFFFE8A3) : const Color(0xFFB89A5A));
+      }
+      if (i % 23 == 11) {
+        canvas.drawCircle(p + const Offset(2, 3), 3.2, Paint()..color = const Color(0xFFD42F2F));
+        canvas.drawCircle(p + const Offset(1, 2), 1, Paint()..color = Colors.white.withValues(alpha: .6));
+      }
     }
   }
 

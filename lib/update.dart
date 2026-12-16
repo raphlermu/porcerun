@@ -53,7 +53,7 @@ const kWhatsNew = <String>[
   'Bouton « Y aller à pied » vers le lieu de départ',
   'Onglet Membres, compteur d\u2019inscrits et lieu de départ sur la prochaine course',
   'Messages : on voit quand l\u2019autre est en train d\u2019écrire',
-  'Une guirlande de Noël sur l\u2019accueil 🎄',
+  'Choisis ton thème : Original ou Noël 🎄 (dans le Profil)',
   'Notifications corrigées',
 ];
 

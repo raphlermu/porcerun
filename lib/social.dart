@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'look.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
@@ -973,6 +974,20 @@ class _ProfilePageState extends State<ProfilePage> {
       const Center(child: Text('Touche ta pastille pour ajouter une photo', style: TextStyle(fontSize: 12, color: kMuted))),
       const SizedBox(height: 16),
       const StatsCard(),
+      const SizedBox(height: 10),
+      Glass(
+        padding: EdgeInsets.zero,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: noelTheme,
+          builder: (_, on, __) => SwitchListTile(
+            secondary: const Text('🎄', style: TextStyle(fontSize: 22)),
+            title: const Text('Thème Noël', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(on ? 'Guirlande lumineuse sur l\u2019accueil' : 'Thème original'),
+            value: on,
+            onChanged: setNoel,
+          ),
+        ),
+      ),
       const SizedBox(height: 10),
       Glass(
         padding: EdgeInsets.zero,

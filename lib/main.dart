@@ -74,6 +74,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initBackend();
   await initPush();
+  await loadTheme();
   runApp(const PorceRunApp());
 }
 
@@ -394,9 +395,9 @@ class _RunsListState extends State<RunsList> {
             ),
           Stack(clipBehavior: Clip.none, children: [
             GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
-            if (DateTime.now().month == 12) const Positioned(left: 6, right: 6, bottom: -14, height: 30, child: Garland()),
+            Positioned(left: -6, right: -6, top: -6, bottom: -12, child: ValueListenableBuilder<bool>(valueListenable: noelTheme, builder: (_, on, __) => on ? const Garland() : const SizedBox())),
           ]),
-          if (DateTime.now().month == 12) const SizedBox(height: 10),
+          const SizedBox(height: 10),
           const SizedBox(height: 10),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
