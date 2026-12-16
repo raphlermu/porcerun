@@ -46,20 +46,11 @@ Future<void> checkUpdate(BuildContext context) async {
 
 
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
+// Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Parcours du village : enregistre et partage tes parcours',
-  'Cours un parcours en partant de chez toi : l\u2019appli calcule l\u2019aller et le retour',
-  'GPS plus fluide et carte de secours si le satellite ne charge pas',
-  'Bouton « Y aller à pied » vers le lieu de départ',
-  'Onglet Membres, compteur d\u2019inscrits et lieu de départ sur la prochaine course',
-  'Messages : on voit quand l\u2019autre est en train d\u2019écrire',
-  'Importe tes courses depuis Apple Santé / Health Connect (montre comprise) – dans le Profil',
-  'Appli Apple Watch : carte, chemins de champ et forêt, flèche « dans 50 m », cœur',
-  'Virages annoncés sur toutes les montres (Garmin…) par notification',
-  'Stats par semaine, mois, année',
-  'Bouton « Inviter des amis » dans le Profil',
-  'Choisis ton thème : Original ou 5 thèmes de Noël 🎄 (dans le Profil)',
-  'Notifications corrigées',
+  'Stats par semaine, mois, année ou depuis le début',
+  'Bouton « Inviter des amis » dans le Profil, avec le bon lien iPhone ou Android',
+  'Ici, seulement les nouveautés de la dernière version',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {
