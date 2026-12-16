@@ -127,7 +127,7 @@ Deno.serve(async (req) => {
       // Webhook sans clé secrète : on ne fait confiance qu'à la vraie ligne, relue dans la base et toute récente
       if (p.type !== "INSERT" || !["messages", "run_messages", "runs"].includes(p.table) || !r.id) return new Response("interdit", { status: 401 });
       const { data: row } = await db.from(p.table).select("*").eq("id", r.id).maybeSingle();
-      const age = row?.created_at ? Date.now() - new Date(row.created_at).getTime() : 1e9;
+      const age = row?.created_at ? Date.now() - new Date(row.created_at).getTime() : 0;
       if (!row || age > 180000) return new Response("interdit", { status: 401 });
       r = row;
     }
