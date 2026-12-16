@@ -55,6 +55,21 @@ jobs:
           print(open(p).read())
           PY
 
+      - name: Apple Watch (cible montre + lien avec l'iPhone)
+        run: |
+          python3 - <<'PY'
+          p = "ios/Runner/AppDelegate.swift"
+          s = open(p).read()
+          s = "import WatchConnectivity\nimport HealthKit\n" + s
+          s = s.replace("GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)", "GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)\n    if let r = engineBridge.pluginRegistry.registrar(forPlugin: \"PorcerunWatch\") { WatchBridge.shared.setup(r.messenger()) }", 1)
+          s += open("ios_watch/Bridge.swift.txt").read()
+          open(p, "w").write(s)
+          print(s)
+          PY
+          cp -R ios_watch ios/PorcerunWatch && rm -f ios/PorcerunWatch/Bridge.swift.txt
+          gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
+          BUILD_NUM=${{ github.run_number }} APP_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') ruby tools/add_watch.rb
+
       - name: Réglages iOS (nom, chiffrement)
         run: |
           PLIST=ios/Runner/Info.plist
@@ -105,8 +120,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGN_ENTITLEMENTS=Runner/Runner.entitlements
+            CODE_SIGN_IDENTITY=""
           APP="$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"
           if [ ! -f "$APP/archived-expanded-entitlements.xcent" ]; then
             cat > "$APP/archived-expanded-entitlements.xcent" <<XC
@@ -122,6 +136,20 @@ jobs:
           XC
           fi
           cat "$APP/archived-expanded-entitlements.xcent"
+          W="$APP/Watch/PorcerunWatch.app"
+          if [ -d "$W" ]; then
+            cat > "$W/archived-expanded-entitlements.xcent" <<XC
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>application-identifier</key><string>${TEAM_ID}.fr.raphael.runapp.watchkitapp</string>
+          <key>com.apple.developer.team-identifier</key><string>${TEAM_ID}</string>
+          <key>com.apple.developer.healthkit</key><true/><key>com.apple.developer.healthkit.access</key><array/>
+          <key>get-task-allow</key><false/>
+          </dict></plist>
+          XC
+            echo "Montre intégrée ✅"; ls "$W"
+          else echo "Montre ABSENTE"; ls "$APP"; fi
 
       - name: Export et envoi à TestFlight
         run: |

@@ -1,0 +1,133 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'data.dart';
+import 'gpx.dart';
+import 'nav.dart';
+import 'parcours.dart';
+
+/// Lien avec l'Apple Watch + notifications de virage (toutes les montres)
+const _ch = MethodChannel('porcerun/watch');
+final _notif = FlutterLocalNotificationsPlugin();
+bool _notifReady = false;
+String wTurnText = '';
+bool wTurnLeft = true;
+double wTurnDist = 0;
+int wBpm = 0;
+
+Future<void> initWatch() async {
+  try {
+    await _notif.initialize(const InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      iOS: DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
+    ));
+    _notifReady = true;
+  } catch (_) {}
+  if (!Platform.isIOS) return;
+  _ch.setMethodCallHandler((c) async {
+    if (c.method != 'fromWatch') return;
+    final m = Map<String, dynamic>.from(c.arguments as Map);
+    if (m['type'] == 'hr') wBpm = (m['bpm'] as num).toInt();
+    if (m['type'] == 'done') {
+      try {
+        await saveActivity((m['km'] as num).toDouble(), (m['sec'] as num).toInt(), '');
+      } catch (_) {}
+    }
+  });
+  syncWatch();
+}
+
+List<List<double>> _pts(List<Pt> p, [int max = 400]) {
+  final step = (p.length / max).ceil().clamp(1, 1000);
+  return [for (var i = 0; i < p.length; i += step) [double.parse(p[i].lat.toStringAsFixed(5)), double.parse(p[i].lon.toStringAsFixed(5))]];
+}
+
+List<List<double>> _turns(List<Pt> p) => [for (final t in findTurns(p)) [p[t.index].lat, p[t.index].lon, t.left ? 1.0 : 0.0]];
+
+/// Envoie les parcours du village et les chemins (champs, forêt) à la montre
+Future<void> syncWatch() async {
+  if (!Platform.isIOS) return;
+  try {
+    final list = await loadParcours();
+    final ctx = <String, dynamic>{
+      'parcours': [for (final p in list.take(20)) {'id': '${p.id}', 'name': p.name, 'km': p.km, 'pts': _pts(p.pts, 300), 'turns': _turns(p.pts)}],
+    };
+    final ch = await _chemins(list);
+    if (ch.isNotEmpty) ctx['chemins'] = ch;
+    await _ch.invokeMethod('context', ctx);
+  } catch (_) {}
+}
+
+Future<List<Map<String, dynamic>>> _chemins(List<Parcours> list) async {
+  final sp = await SharedPreferences.getInstance();
+  final cached = sp.getString('chemins');
+  final at = DateTime.tryParse(sp.getString('cheminsAt') ?? '');
+  if (cached != null && at != null && DateTime.now().difference(at).inDays < 7) {
+    return (jsonDecode(cached) as List).cast<Map<String, dynamic>>();
+  }
+  final all = [for (final p in list) ...p.pts];
+  if (all.isEmpty) return [];
+  var s = all.first.lat, n = s, w = all.first.lon, e = w;
+  for (final p in all) {
+    if (p.lat < s) s = p.lat;
+    if (p.lat > n) n = p.lat;
+    if (p.lon < w) w = p.lon;
+    if (p.lon > e) e = p.lon;
+  }
+  const m = 0.01;
+  final q = '[out:json][timeout:25];way["highway"~"^(track|path|footway|bridleway)\$"](${s - m},${w - m},${n + m},${e + m});out geom;';
+  final r = await http.post(Uri.parse('https://overpass-api.de/api/interpreter'), body: {'data': q}).timeout(const Duration(seconds: 30));
+  if (r.statusCode != 200) return [];
+  final els = (jsonDecode(r.body)['elements'] as List?) ?? [];
+  final out = <Map<String, dynamic>>[];
+  for (final el in els.take(500)) {
+    final g = (el['geometry'] as List?) ?? [];
+    if (g.length < 2) continue;
+    final pts = [for (final p in g) Pt((p['lat'] as num).toDouble(), (p['lon'] as num).toDouble())];
+    out.add({'k': el['tags']?['highway'] == 'track' ? 'track' : 'path', 'p': _pts(pts, 40)});
+  }
+  sp.setString('chemins', jsonEncode(out));
+  sp.setString('cheminsAt', DateTime.now().toIso8601String());
+  return out;
+}
+
+Future<void> watchStart(List<Pt> route, String title) async {
+  wBpm = 0;
+  if (!Platform.isIOS) return;
+  try {
+    await _ch.invokeMethod('launch');
+    await _ch.invokeMethod('context', {'route': _pts(route), 'turns': _turns(route), 'title': title, 'at': DateTime.now().millisecondsSinceEpoch});
+  } catch (_) {}
+}
+
+int _lastLive = 0;
+void watchLive(double km, int sec) {
+  if (!Platform.isIOS || sec == _lastLive || sec % 2 != 0) return;
+  _lastLive = sec;
+  String pace = '';
+  if (km > 0.05) {
+    final p = sec / km;
+    pace = "${p ~/ 60}'${(p % 60).round().toString().padLeft(2, '0')}\"";
+  }
+  _ch.invokeMethod('message', {'type': 'live', 'km': km, 'sec': sec, 'pace': pace, 'turn': wTurnText, 'left': wTurnLeft, 'dist': wTurnDist}).catchError((_) {});
+}
+
+/// Virage : notification (relayée par toutes les montres) + vibration Apple Watch
+void notifyTurn(String text, {bool now = false}) {
+  if (_notifReady) {
+    _notif.show(77, 'Porce’run', text, const NotificationDetails(
+      android: AndroidNotificationDetails('guidage', 'Guidage', importance: Importance.high, priority: Priority.high, timeoutAfter: 15000),
+      iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true, interruptionLevel: InterruptionLevel.timeSensitive),
+    )).catchError((_) {});
+  }
+  if (now && Platform.isIOS) _ch.invokeMethod('message', {'type': 'turnNow'}).catchError((_) {});
+}
+
+void watchStop() {
+  wTurnText = '';
+  if (_notifReady) _notif.cancel(77).catchError((_) {});
+  if (Platform.isIOS) _ch.invokeMethod('message', {'type': 'stop'}).catchError((_) {});
+}

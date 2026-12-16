@@ -61,6 +61,13 @@ jobs:
           python3 - "$F" <<'PY'
           import sys,re
           p=sys.argv[1]; s=open(p).read()
+          if 'Desugaring' not in s:
+              if p.endswith('kts'):
+                  s=re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', s, count=1)
+                  s+='\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              else:
+                  s=re.sub(r'compileOptions\s*\{', 'compileOptions {\n        coreLibraryDesugaringEnabled true', s, count=1)
+                  s+="\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
           if 'checkReleaseBuilds' not in s:
               s=re.sub(r'android\s*\{', 'android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }', s, count=1)
           open(p,'w').write(s)

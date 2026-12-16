@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDisplayName</key><string>Porce’run</string>
+<key>WKApplication</key><true/>
+<key>WKCompanionAppBundleIdentifier</key><string>fr.raphael.runapp</string>
+<key>WKBackgroundModes</key><array><string>workout-processing</string></array>
+<key>NSHealthShareUsageDescription</key><string>Porce’run lit ta fréquence cardiaque pendant la course.</string>
+<key>NSHealthUpdateUsageDescription</key><string>Porce’run enregistre ta course dans Santé.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Porce’run suit ta position pour la carte et le guidage.</string>
+</dict></plist>

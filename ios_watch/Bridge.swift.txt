@@ -1,0 +1,31 @@
+
+class WatchBridge: NSObject, WCSessionDelegate {
+  static let shared = WatchBridge()
+  var ch: FlutterMethodChannel?
+  let hk = HKHealthStore()
+  func setup(_ m: FlutterBinaryMessenger) {
+    ch = FlutterMethodChannel(name: "porcerun/watch", binaryMessenger: m)
+    ch?.setMethodCallHandler { call, result in
+      let a = call.arguments as? [String: Any] ?? [:]
+      switch call.method {
+      case "context":
+        if WCSession.default.activationState == .activated { try? WCSession.default.updateApplicationContext(a) }
+        result(nil)
+      case "message":
+        if WCSession.default.isReachable { WCSession.default.sendMessage(a, replyHandler: nil, errorHandler: nil) }
+        result(nil)
+      case "launch":
+        let c = HKWorkoutConfiguration(); c.activityType = .running; c.locationType = .outdoor
+        self.hk.startWatchApp(with: c) { _, _ in }
+        result(nil)
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+    if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
+  }
+  func session(_ s: WCSession, activationDidCompleteWith st: WCSessionActivationState, error: Error?) {}
+  func sessionDidBecomeInactive(_ s: WCSession) {}
+  func sessionDidDeactivate(_ s: WCSession) { s.activate() }
+  func session(_ s: WCSession, didReceiveMessage m: [String: Any]) { DispatchQueue.main.async { self.ch?.invokeMethod("fromWatch", arguments: m) } }
+  func session(_ s: WCSession, didReceiveUserInfo u: [String: Any]) { DispatchQueue.main.async { self.ch?.invokeMethod("fromWatch", arguments: u) } }
+}

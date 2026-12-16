@@ -14,6 +14,7 @@ import 'map.dart';
 import 'extras.dart';
 import 'look.dart';
 import 'sante.dart';
+import 'watch.dart';
 import 'places.dart';
 import 'nav.dart';
 import 'parcours.dart';
@@ -76,6 +77,7 @@ Future<void> main() async {
   await initPush();
   await loadTheme();
   autoSante();
+  initWatch();
   runApp(const PorceRunApp());
 }
 
@@ -1105,8 +1107,10 @@ class _LiveScreenState extends State<LiveScreen> {
         started = true;
         voice.say('C\u2019est parti ! Bonne course.');
         startTracking();
+        watchStart(guide?.route ?? const [], widget.title ?? '');
       }
       setState(() => sec = sw.elapsed.inSeconds);
+      watchLive(meters / 1000, sec);
     });
   }
 
@@ -1159,12 +1163,17 @@ class _LiveScreenState extends State<LiveScreen> {
       if (t != null) {
         final dist = t.alongM - alongM;
         final dir = t.left ? 'à gauche' : 'à droite';
+        wTurnLeft = t.left;
+        wTurnDist = dist;
+        wTurnText = dist < 30 ? 'Tourne $dir' : 'Dans ${(dist / 10).round() * 10} m';
         if (dist <= 110 && dist > 40 && turnSaid100 != t.index) {
           turnSaid100 = t.index;
           voice.say('Dans ${(dist / 10).round() * 10} mètres, tournez $dir.');
+          notifyTurn('Dans ${(dist / 10).round() * 10} m, tourne $dir');
         } else if (dist <= 30 && turnSaid25 != t.index) {
           turnSaid25 = t.index;
           voice.say('Tournez $dir.');
+          notifyTurn('Tourne $dir maintenant', now: true);
         }
       }
     }
@@ -1190,6 +1199,7 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   void finish() {
+    watchStop();
     timer?.cancel();
     sub?.cancel();
     voice.stop();
