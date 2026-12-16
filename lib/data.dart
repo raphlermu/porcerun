@@ -130,9 +130,23 @@ class Stats {
 Future<Stats?> myStats() async {
   final uid = sb.auth.currentUser?.id;
   if (uid == null) return null;
-  final rows = await sb.from('activities').select('km,seconds,created_at').eq('user_id', uid).order('created_at', ascending: false);
+  List all;
+  try {
+    all = await sb.from('activities').select('km,seconds,created_at,source,sport').eq('user_id', uid).order('created_at', ascending: false);
+  } catch (_) {
+    all = await sb.from('activities').select('km,seconds,created_at').eq('user_id', uid).order('created_at', ascending: false);
+  }
+  // pas de marche, et pas de doublon (course Porce'run aussi enregistrée par la montre)
+  final own = [for (final r in all) if (r['source'] == null) DateTime.tryParse('${r['created_at']}')];
+  final rows = [
+    for (final r in all)
+      if (r['sport'] != 'marche' &&
+          !(r['source'] != null && own.any((d) => d != null && (DateTime.tryParse('${r['created_at']}') ?? DateTime(2000)).difference(d).inMinutes.abs() < 45)))
+        r
+  ];
   var tk = 0.0, ts = 0, longest = 0.0, best = 0.0, wk = 0.0;
-  final weekAgo = DateTime.now().subtract(const Duration(days: 7));
+  final now = DateTime.now();
+  final weekAgo = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
   final recent = <double>[];
   for (final r in rows) {
     final k = (r['km'] as num).toDouble();

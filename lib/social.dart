@@ -976,8 +976,7 @@ class _ProfilePageState extends State<ProfilePage> {
       const SizedBox(height: 16),
       const StatsCard(),
       const SizedBox(height: 10),
-      const Glass(padding: EdgeInsets.zero, child: SanteTile()),
-      const SizedBox(height: 10),
+      const SanteTile(),
       Glass(
         padding: EdgeInsets.zero,
         child: Padding(

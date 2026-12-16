@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:health/health.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
+import 'main.dart' show Glass;
 import 'package:url_launcher/url_launcher.dart';
 
 /// Import des séances de course depuis Apple Santé / Health Connect (60 jours)
@@ -38,7 +39,7 @@ Future<String> importSante({int days = 60}) async {
     final v = w.value;
     if (v is! WorkoutHealthValue) continue;
     final t = v.workoutActivityType.name.toUpperCase();
-    if (!t.contains('RUNNING') && !t.contains('WALKING') && !t.contains('HIKING')) continue;
+    if (!t.contains('RUNNING')) continue;
     final m = (v.totalDistance ?? 0).toDouble();
     final sec = w.dateTo.difference(w.dateFrom).inSeconds;
     if (m < 500 || sec < 60) continue;
@@ -54,7 +55,7 @@ Future<String> importSante({int days = 60}) async {
     });
   }
   if (rows.isNotEmpty) await sb.from('activities').upsert(rows, onConflict: 'ext_id', ignoreDuplicates: true);
-  (await SharedPreferences.getInstance()).setString('santeSync', end.toIso8601String());
+  if (rows.isNotEmpty) (await SharedPreferences.getInstance()).setString('santeSync', end.toIso8601String());
   return rows.isEmpty ? 'Aucune séance de course trouvée sur $days jours' : '${rows.length} séances importées ✅';
 }
 
@@ -77,8 +78,21 @@ class SanteTile extends StatefulWidget {
 class _SanteTileState extends State<SanteTile> {
   String? msg;
   bool busy = false;
+  bool done = true;
   @override
-  Widget build(BuildContext context) => ListTile(
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => done = p.getString('santeSync') != null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => done
+      ? const SizedBox.shrink()
+      : Padding(padding: const EdgeInsets.only(bottom: 10), child: Glass(padding: EdgeInsets.zero, child: tile()));
+
+  Widget tile() => ListTile(
         tileColor: Colors.transparent,
         leading: const Icon(Icons.favorite, color: Color(0xFFE24B4A)),
         title: Text(Platform.isIOS ? 'Importer depuis Apple Santé' : 'Importer depuis Health Connect', style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -94,10 +108,15 @@ class _SanteTileState extends State<SanteTile> {
                 } catch (e) {
                   r = 'Erreur : $e';
                 }
-                if (mounted) setState(() {
+                if (!mounted) return;
+                setState(() {
                   busy = false;
                   msg = r;
                 });
+                if (r.contains('✅')) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
+                  setState(() => done = true);
+                }
               },
       );
 }
