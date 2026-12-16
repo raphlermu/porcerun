@@ -78,7 +78,8 @@ except Exception:
     old = []
 limit = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=7)).isoformat()
 for d in old:
-    if d.get("url") not in seen and (d.get("date") or "") >= limit:
+    t = d.get("title") or ""
+    if d.get("url") not in seen and (d.get("date") or "") >= limit and KEYS.search(t) and not BAD.search(t):
         deals.append(d)
         seen.add(d.get("url"))
 deals.sort(key=lambda d: d["date"] or "", reverse=True)
