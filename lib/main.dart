@@ -429,7 +429,7 @@ class FeaturedCard extends StatelessWidget {
         const SizedBox(height: 8),
         Text(run.long, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
-        Text('${km1(run.km)} km · ${run.level} · ${run.count} inscrits', style: const TextStyle(color: Colors.white70)),
+        Text('${km1(run.km)} km · ${run.level} · ${run.count} inscrit${run.count > 1 ? 's' : ''}', style: const TextStyle(color: Colors.white70)),
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -477,7 +477,7 @@ class RunTile extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${km1(run.km)} km · ${run.level}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                 const SizedBox(height: 2),
-                Text('${run.slot} · ${run.count} inscrits', style: const TextStyle(color: kMuted)),
+                Text('${run.slot} · ${run.count} inscrit${run.count > 1 ? 's' : ''}', style: const TextStyle(color: kMuted)),
               ]),
             ),
             if (run.joined) const Icon(Icons.check_circle, color: kOrange) else const Icon(Icons.chevron_right, color: kMuted),
@@ -1689,7 +1689,7 @@ class _RunChatScreenState extends State<RunChatScreen> {
         title: Row(children: [
           Container(width: 38, height: 38, decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [kYellow, Color(0xFFF59E0B)])), child: const Icon(Icons.directions_run, color: kAsphalt, size: 22)),
           const SizedBox(width: 10),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.run.long, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)), Text('${widget.run.count} inscrits', style: const TextStyle(fontSize: 12, color: kMuted))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.run.long, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)), Text('${widget.run.count} inscrit${widget.run.count > 1 ? 's' : ''}', style: const TextStyle(fontSize: 12, color: kMuted))])),
         ]),
       ),
       body: Column(children: [
