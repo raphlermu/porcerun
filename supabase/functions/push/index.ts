@@ -167,7 +167,7 @@ Deno.serve(async (req) => {
     let r = p.record ?? {};
     if (!ok) {
       // Webhook sans clé secrète : on ne fait confiance qu'à la vraie ligne, relue dans la base et toute récente
-      if (p.type !== "INSERT" || !["messages", "run_messages", "runs"].includes(p.table) || !r.id) return new Response("interdit", { status: 401 });
+      if (p.type !== "INSERT" || !["messages", "run_messages", "runs", "profiles"].includes(p.table) || !r.id) return new Response("interdit", { status: 401 });
       const { data: row } = await db.from(p.table).select("*").eq("id", r.id).maybeSingle();
       const age = row?.created_at ? Date.now() - new Date(row.created_at).getTime() : 0;
       if (!row || age > 180000) return new Response("interdit", { status: 401 });
@@ -177,6 +177,9 @@ Deno.serve(async (req) => {
     if (p.type === "cron") {
       sent = await relances();
       sent += await checkUpdates();
+    } else if (p.table === "profiles" && p.type === "INSERT") {
+      const { data: ad } = await db.from("profiles").select("id").eq("admin", true);
+      sent = await sendTo((ad ?? []).map((x) => x.id).filter((id) => id !== r.id), "👋 Nouveau membre", `${r.prenom ?? ""} ${r.nom ?? ""}`.trim() + " vient de rejoindre Porce'run !", { type: "member" });
     } else if (p.table === "messages") {
       sent = await sendTo([r.to_id], await name(r.from_id), txt(r.body), { type: "dm", sender: String(r.from_id) });
     } else if (p.table === "run_messages") {
