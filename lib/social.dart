@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'look.dart';
 import 'sante.dart';
 import 'package:image_picker/image_picker.dart';
@@ -1490,7 +1491,14 @@ Future<void> invite(BuildContext context) async {
   final text = ios
       ? "🏃 Viens courir avec nous sur Porce'run !\n1. Installe « TestFlight » depuis l'App Store\n2. Ouvre ce lien : https://testflight.apple.com/join/SZtgeNuT\n3. Appuie sur « Installer »"
       : "🏃 Viens courir avec nous sur Porce'run !\nOuvre ce lien, télécharge puis ouvre le fichier (autorise « sources inconnues » si demandé) :\nhttps://github.com/raphlermu/porcerun/releases/download/android-latest/porcerun.apk";
-  await Share.share(text);
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lien copié ✅ Colle-le dans un message (SMS, WhatsApp, Messenger…)')));
+  }
+  try {
+    final box = context.findRenderObject() as RenderBox?;
+    await Share.share(text, sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size);
+  } catch (_) {}
 }
 
 
