@@ -11,9 +11,9 @@ import 'social.dart' show me;
 // ---------------------------------------------------------------------------
 
 class Deal {
-  const Deal(this.title, this.url, this.image, this.merchant, this.price, this.date);
+  const Deal(this.title, this.url, this.image, this.merchant, this.price, this.date, [this.old]);
   final String title, url;
-  final String? image, merchant, price;
+  final String? image, merchant, price, old;
   final DateTime? date;
 }
 
@@ -29,7 +29,7 @@ Future<List<Deal>> fetchDeals() async {
     client.close();
     _dealsCache = [
       for (final d in (j['deals'] as List? ?? []))
-        Deal('${d['title']}', '${d['url']}', d['image'] as String?, d['merchant'] as String?, d['price'] as String?, DateTime.tryParse('${d['date']}')?.toLocal()),
+        Deal('${d['title']}', '${d['url']}', d['image'] as String?, d['merchant'] as String?, d['price'] as String?, DateTime.tryParse('${d['date']}')?.toLocal(), d['old'] as String?),
     ];
     return _dealsCache!;
   } catch (_) {
@@ -117,9 +117,15 @@ class DealCard extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(deal.title, maxLines: wide ? 3 : 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.25)),
                   const SizedBox(height: 6),
-                  Row(children: [
+                  Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
+                    if (deal.old != null) Text(deal.old!, style: const TextStyle(color: kMuted, fontSize: 12.5, decoration: TextDecoration.lineThrough)),
                     if (deal.price != null) Text(deal.price!, style: const TextStyle(color: kYellow, fontWeight: FontWeight.w800, fontSize: 15)),
-                    const Spacer(),
+                    if (dealPct(deal) != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(color: const Color(0xFFD94B3B), borderRadius: BorderRadius.circular(8)),
+                        child: Text('-${dealPct(deal)} %', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                      ),
                   ]),
                   Text([if (deal.merchant != null) deal.merchant!, ago(deal.date)].where((e) => e.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: kMuted)),
                 ]),
@@ -428,4 +434,12 @@ class _AddOfficialPageState extends State<AddOfficialPage> {
       ]),
     );
   }
+}
+
+
+int? dealPct(Deal d) {
+  double? n(String? s) => s == null ? null : double.tryParse(s.replaceAll(RegExp(r'[^0-9,.]'), '').replaceAll(',', '.'));
+  final a = n(d.old), b = n(d.price);
+  if (a == null || b == null || a <= b || a == 0) return null;
+  return ((1 - b / a) * 100).round();
 }

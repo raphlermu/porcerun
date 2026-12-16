@@ -299,10 +299,12 @@ class _HomeShellState extends State<HomeShell> {
       bottomNavigationBar: ClipRect(
         child: BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: NavigationBar(
+          child: DecoratedBox(
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: isDark(context) ? const Color(0x33FFFFFF) : const Color(0x22000000)))),
+            child: NavigationBar(
         labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-        backgroundColor: isDark(context) ? const Color(0xB3121417) : const Color(0x99FFFFFF),
-        indicatorColor: isDark(context) ? const Color(0x55F5C518) : kLight,
+        backgroundColor: isDark(context) ? const Color(0xF2393C43) : const Color(0xF5FFFFFF),
+        indicatorColor: kYellow,
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() {
           stepsFwd = i >= tab;
@@ -315,6 +317,7 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Badge(isLabelVisible: unreadCount > 0, label: Text('$unreadCount'), child: const Icon(Icons.chat_bubble_outline)), label: 'Messages'),
           const NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profil'),
         ],
+            ),
           ),
         ),
       ),
@@ -369,7 +372,7 @@ class _RunsListState extends State<RunsList> {
         const SizedBox(height: 18),
         if (!widget.onlyMine) const SectionTitle('À venir', Icons.event),
         if (!widget.onlyMine && list.length <= 1)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Text(list.isEmpty ? 'Aucune course du village prévue pour l\u2019instant. Lance-toi : onglet ⊕ pour en programmer une !' : 'Pas d\u2019autre course prévue pour l\u2019instant. Propose la tienne avec l\u2019onglet ⊕ !', style: TextStyle(color: kMuted)),
           ),
