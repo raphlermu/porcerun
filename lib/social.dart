@@ -372,7 +372,7 @@ class _MessagesPageState extends State<MessagesPage> {
       ),
       for (final p in all)
         InkWell(
-          onTap: p.id == me?.id ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh()),
+          onTap: p.id == me?.id ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => MemberPage(p: p))).then((_) => refresh()),
           onLongPress: (me?.admin ?? false) && p.id != me?.id ? () => removeMember(p) : null,
           child: Container(
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE2E2DE)))),
@@ -386,7 +386,7 @@ class _MessagesPageState extends State<MessagesPage> {
               ])),
               if ((me?.admin ?? false) && p.platform != null)
                 Padding(padding: const EdgeInsets.only(right: 10), child: Icon(p.platform == 'ios' ? Icons.apple : Icons.android, size: 20, color: p.platform == 'ios' ? Colors.black87 : const Color(0xFF3DDC84))),
-              if (p.id != me?.id) const Icon(Icons.chat_bubble_outline, size: 20, color: kMuted),
+              if (p.id != me?.id) IconButton(icon: const Icon(Icons.chat_bubble_outline, size: 20, color: kMuted), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh())),
             ]),
           ),
         ),
@@ -1526,4 +1526,77 @@ Future<void> askInviteOnce(BuildContext context) async {
     ),
   );
   if (yes == true && context.mounted) await invite(context);
+}
+
+
+/// Fiche d'un membre
+class MemberPage extends StatefulWidget {
+  const MemberPage({super.key, required this.p});
+  final Profile p;
+  @override
+  State<MemberPage> createState() => _MemberPageState();
+}
+
+class _MemberPageState extends State<MemberPage> {
+  int? sorties;
+  double? km;
+
+  @override
+  void initState() {
+    super.initState();
+    sb.from('activities').select('km').eq('user_id', widget.p.id).then((rows) {
+      if (!mounted) return;
+      setState(() {
+        sorties = rows.length;
+        km = rows.fold<double>(0, (a, r) => a + ((r['km'] as num?)?.toDouble() ?? 0));
+      });
+    }).catchError((_) {});
+  }
+
+  Widget line(IconData i, String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(children: [Icon(i, size: 20, color: kYellow), const SizedBox(width: 12), Expanded(child: Text(t, style: const TextStyle(fontSize: 16)))]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.p;
+    final admin = me?.admin ?? false;
+    return Scaffold(
+      appBar: AppBar(),
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 30), children: [
+        Center(child: Avatar(p, size: 110)),
+        const SizedBox(height: 12),
+        Center(child: PName(p, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
+        const SizedBox(height: 4),
+        Center(child: Text(p.seenText, style: TextStyle(color: p.online ? const Color(0xFF1E9E5A) : kMuted, fontWeight: FontWeight.w600))),
+        const SizedBox(height: 18),
+        if (sorties != null && sorties! > 0)
+          Glass(
+            child: Row(children: [
+              Expanded(child: Column(children: [Text('$sorties', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)), const Text('sorties', style: TextStyle(color: kMuted))])),
+              Expanded(child: Column(children: [Text(km1(km ?? 0), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)), const Text('km au total', style: TextStyle(color: kMuted))])),
+            ]),
+          ),
+        const SizedBox(height: 14),
+        Glass(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            line(Icons.speed, 'Niveau : ${p.niveau}'),
+            if (p.age > 0) line(Icons.cake_outlined, '${p.age} ans'),
+            if ((p.ville ?? '').isNotEmpty) line(Icons.place_outlined, p.ville!),
+            if ((p.club ?? '').isNotEmpty) line(Icons.groups_outlined, p.club!),
+            if ((p.bio ?? '').isNotEmpty) line(Icons.format_quote, p.bio!),
+            if (admin && p.platform != null) line(p.platform == 'ios' ? Icons.apple : Icons.android, p.platform == 'ios' ? 'iPhone' : 'Android'),
+          ]),
+        ),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: kYellow, padding: const EdgeInsets.symmetric(vertical: 14)),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))),
+          icon: const Icon(Icons.chat_bubble_outline),
+          label: Text('Envoyer un message à ${p.prenom}', style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+      ]),
+    );
+  }
 }

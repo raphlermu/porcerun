@@ -58,6 +58,7 @@ const kWhatsNew = <String>[
   'En créant une course, choisis un parcours déjà enregistré',
   'Messages : « Vu à 19:20 » quand ton message a été lu',
   'Une notification te prévient quand une mise à jour sort',
+  'Touche un membre pour voir sa fiche (niveau, ville, sorties)',
   'Ici, seulement les nouveautés de la dernière version',
 ];
 
