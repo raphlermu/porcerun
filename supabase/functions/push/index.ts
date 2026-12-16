@@ -1,4 +1,4 @@
-// Porce'run : envoie une notification push (iPhone + Android via Firebase) à chaque nouveau message ou nouvelle course
+// Porce'run : notifications push (iPhone + Android via Firebase) + relances automatiques
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const sa = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT") ?? "{}");
@@ -28,6 +28,8 @@ async function accessToken() {
   return cached.token;
 }
 
+const txt = (b: unknown) => (String(b).startsWith("[img]") ? "📷 Photo" : String(b).slice(0, 180));
+
 async function sendTo(userIds: string[], title: string, body: string, data: Record<string, string>) {
   if (userIds.length === 0) return 0;
   const { data: rows } = await db.from("push_tokens").select("token,user_id").in("user_id", userIds);
@@ -38,15 +40,13 @@ async function sendTo(userIds: string[], title: string, body: string, data: Reco
     const r = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
       method: "POST",
       headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: {
-          token: row.token,
-          notification: { title, body },
-          data,
-          android: { priority: "high", notification: { sound: "default", channel_id: "porcerun" } },
-          apns: { payload: { aps: { sound: "default", badge: 1 } } },
-        },
-      }),
+      body: JSON.stringify({ message: {
+        token: row.token,
+        notification: { title, body },
+        data,
+        android: { priority: "high", notification: { sound: "default", channel_id: "porcerun" } },
+        apns: { payload: { aps: { sound: "default", badge: 1 } } },
+      } }),
     });
     if (r.ok) n++;
     else if (r.status === 404 || r.status === 400) await db.from("push_tokens").delete().eq("token", row.token);
@@ -59,23 +59,69 @@ async function name(id: string) {
   return data ? `${data.prenom} ${data.nom}`.trim() : "Un coureur";
 }
 
+// Heure de Paris : date "AAAA-MM-JJ" et minutes depuis minuit
+function parisNow() {
+  const f = new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+  const p = Object.fromEntries(f.formatToParts(new Date()).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, min: (+p.hour % 24) * 60 + +p.minute };
+}
+function addDays(d: string, n: number) {
+  const t = new Date(d + "T12:00:00Z");
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+}
+function slotMin(slot: string | null) {
+  const m = /(\d{1,2})\s*h\s*(\d{2})?/.exec(slot ?? "");
+  return m ? +m[1] * 60 + (m[2] ? +m[2] : 0) : null;
+}
+function jour(d: string) {
+  return new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+}
+
+async function relances() {
+  const now = parisNow();
+  const { data: runs } = await db.from("runs").select("id,run_date,slot,km,level,lieu,organizer,invited_at,reminded_at").gte("run_date", now.date).lte("run_date", addDays(now.date, 2));
+  const { data: all } = await db.from("profiles").select("id");
+  let sent = 0;
+  for (const r of runs ?? []) {
+    const start = slotMin(r.slot);
+    const { data: regs } = await db.from("registrations").select("user_id").eq("run_id", r.id);
+    const inscrits = new Set((regs ?? []).map((x) => x.user_id));
+    const lieu = r.lieu ? ` au départ de ${String(r.lieu).split(",")[0]}` : "";
+    // Invitation des non-inscrits (dans les 2 jours avant la course, une seule fois)
+    if (!r.invited_at && !(r.run_date === now.date && start !== null && start <= now.min)) {
+      const ids = (all ?? []).map((x) => x.id).filter((id) => !inscrits.has(id) && id !== r.organizer);
+      sent += await sendTo(ids, "🏃 Il reste de la place !", `Course ${jour(r.run_date)} (${r.slot ?? ""})${lieu} · ${r.km} km ${r.level ?? ""}. Tu viens ?`, { type: "newrun", run: r.id });
+      await db.from("runs").update({ invited_at: new Date().toISOString() }).eq("id", r.id);
+    }
+    // Rappel 1 h avant aux inscrits
+    if (!r.reminded_at && r.run_date === now.date && start !== null && start - now.min <= 70 && start - now.min > 0) {
+      sent += await sendTo([...inscrits], "⏰ Départ dans 1 h", `Course ${r.slot ?? ""}${lieu}. N'oublie pas tes baskets !`, { type: "newrun", run: r.id });
+      await db.from("runs").update({ reminded_at: new Date().toISOString() }).eq("id", r.id);
+    }
+  }
+  return sent;
+}
+
 Deno.serve(async (req) => {
   try {
     const p = await req.json();
     const r = p.record ?? {};
     let sent = 0;
-    if (p.table === "messages") {
-      sent = await sendTo([r.to_id], await name(r.from_id), String(r.body).slice(0, 180), { type: "dm", from: r.from_id });
+    if (p.type === "cron") {
+      sent = await relances();
+    } else if (p.table === "messages") {
+      sent = await sendTo([r.to_id], await name(r.from_id), txt(r.body), { type: "dm", from: r.from_id });
     } else if (p.table === "run_messages") {
       const { data: regs } = await db.from("registrations").select("user_id").eq("run_id", r.run_id);
       const ids = (regs ?? []).map((x) => x.user_id).filter((id) => id !== r.user_id);
-      sent = await sendTo(ids, `${await name(r.user_id)} · discussion de la course`, String(r.body).slice(0, 180), { type: "run", run: r.run_id });
+      sent = await sendTo(ids, `${await name(r.user_id)} · discussion de la course`, txt(r.body), { type: "run", run: r.run_id });
     } else if (p.table === "runs" && p.type === "INSERT") {
       const { data: all } = await db.from("profiles").select("id");
       const ids = (all ?? []).map((x) => x.id).filter((id) => id !== r.organizer);
-      const d = new Date(r.run_date + "T12:00:00");
-      const jour = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-      sent = await sendTo(ids, "Nouvelle course à Porcelette 🏃", `${await name(r.organizer)} propose ${r.km} km le ${jour} (${r.slot ?? ""})`, { type: "newrun", run: r.id });
+      const lieu = r.lieu ? ` au départ de ${String(r.lieu).split(",")[0]}` : "";
+      sent = await sendTo(ids, "Nouvelle course à Porcelette 🏃", `${await name(r.organizer)} propose ${r.km} km ${jour(r.run_date)} (${r.slot ?? ""})${lieu}`, { type: "newrun", run: r.id });
+      await db.from("runs").update({ invited_at: new Date().toISOString() }).eq("id", r.id);
     }
     return new Response(JSON.stringify({ sent }), { headers: { "Content-Type": "application/json" } });
   } catch (e) {
