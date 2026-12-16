@@ -320,6 +320,32 @@ class _MessagesPageState extends State<MessagesPage> {
     );
   }
 
+  Future<void> removeMember(Profile p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Retirer ${p.full} ?'),
+        content: const Text('Son compte, son profil, ses messages et ses inscriptions seront supprimés définitivement.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red), onPressed: () => Navigator.pop(c, true), child: const Text('Retirer')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await sb.rpc('delete_member', params: {'uid': p.id});
+      people.remove(p.id);
+      crew.removeWhere((x) => x.id == p.id);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${p.prenom} a été retiré.')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Suppression impossible.')));
+    }
+  }
+
   List<Widget> memberList() {
     final all = people.values.where((p) => okG(p) && (q.isEmpty || p.full.toLowerCase().contains(q))).toList()
       ..sort((a, b) {
@@ -333,12 +359,14 @@ class _MessagesPageState extends State<MessagesPage> {
         child: Row(children: [
           const Icon(Icons.circle, size: 10, color: Color(0xFF38E08C)),
           const SizedBox(width: 6),
-          Text('${people.length} membre${people.length > 1 ? 's' : ''} · $on en ligne', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Expanded(child: Text('${people.length} membre${people.length > 1 ? 's' : ''} · $on en ligne', style: const TextStyle(fontWeight: FontWeight.w700))),
+          if (me?.admin ?? false) const Text('appui long = retirer', style: TextStyle(fontSize: 12, color: kMuted)),
         ]),
       ),
       for (final p in all)
         InkWell(
           onTap: p.id == me?.id ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh()),
+          onLongPress: (me?.admin ?? false) && p.id != me?.id ? () => removeMember(p) : null,
           child: Container(
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE2E2DE)))),
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
