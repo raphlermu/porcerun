@@ -324,11 +324,11 @@ class _MessagesPageState extends State<MessagesPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Retirer ${p.full} ?'),
+        title: Text('Es-tu sûr de vouloir supprimer ${p.full} ?'),
         content: const Text('Son compte, son profil, ses messages et ses inscriptions seront supprimés définitivement.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red), onPressed: () => Navigator.pop(c, true), child: const Text('Retirer')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red), onPressed: () => Navigator.pop(c, true), child: const Text('Oui, supprimer')),
         ],
       ),
     );
