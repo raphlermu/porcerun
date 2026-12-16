@@ -7,6 +7,15 @@ FEEDS = [
     "https://www.dealabs.com/rss/groupe/chaussures-running",
     "https://www.dealabs.com/rss/groupe/trail",
     "https://www.dealabs.com/rss/groupe/montres-connectees",
+    "https://www.dealabs.com/rss/search?q=running",
+    "https://www.dealabs.com/rss/search?q=trail",
+    "https://www.dealabs.com/rss/search?q=chaussures+running",
+    "https://www.dealabs.com/rss/search?q=kiprun",
+    "https://www.dealabs.com/rss/search?q=montre+gps",
+    "https://www.dealabs.com/search/rss?q=running",
+    "https://www.dealabs.com/rss/groupe/sport",
+    "https://www.dealabs.com/rss/groupe/chaussures",
+    "https://www.dealabs.com/rss/groupe/decathlon",
     "https://www.dealabs.com/rss/nouveaux",
     "https://www.dealabs.com/rss/hot",
 ]
@@ -56,6 +65,17 @@ for f in FEEDS:
             date = None
         deals.append({"title": title[:140], "url": link, "image": img, "merchant": merchant, "price": price, "date": date})
 
+# garder les bons plans des 7 derniers jours déjà trouvés
+import datetime
+try:
+    old = json.loads(get("https://github.com/raphlermu/porcerun/releases/download/android-latest/deals.json")).get("deals", [])
+except Exception:
+    old = []
+limit = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=7)).isoformat()
+for d in old:
+    if d.get("url") not in seen and (d.get("date") or "") >= limit:
+        deals.append(d)
+        seen.add(d.get("url"))
 deals.sort(key=lambda d: d["date"] or "", reverse=True)
 json.dump({"deals": deals[:30]}, open("deals.json", "w"), ensure_ascii=False)
 print(len(deals), "bons plans trouvés")
