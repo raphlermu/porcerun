@@ -103,6 +103,7 @@ jobs:
           cp -R ios_watch ios/PorcerunWatch && rm -f ios/PorcerunWatch/Bridge.swift.txt
           gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
           BUILD_NUM=${{ github.run_number }} APP_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') ruby tools/add_watch.rb
+          xcodebuild -project ios/Runner.xcodeproj -target PorcerunWatch -configuration Release -showBuildSettings 2>/dev/null | grep -E ' (SDKROOT|SUPPORTED_PLATFORMS|PLATFORM_NAME) ' || true
 
       - name: Clé App Store Connect
         env:

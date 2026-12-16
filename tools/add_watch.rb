@@ -17,6 +17,9 @@ w.build_configurations.each do |c|
   s['DEVELOPMENT_TEAM'] = ENV['TEAM_ID']
   s['SWIFT_VERSION'] = '5.0'
   s['SDKROOT'] = 'watchos'
+  s['SUPPORTED_PLATFORMS'] = 'watchos watchsimulator'
+  s['SUPPORTS_MACCATALYST'] = 'NO'
+  s.delete('IPHONEOS_DEPLOYMENT_TARGET')
   s['TARGETED_DEVICE_FAMILY'] = '4'
   s['WATCHOS_DEPLOYMENT_TARGET'] = '10.0'
   s['ASSETCATALOG_COMPILER_APPICON_NAME'] = 'AppIcon'
