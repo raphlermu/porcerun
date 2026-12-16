@@ -258,6 +258,7 @@ class _HomeShellState extends State<HomeShell> {
     try {
       await loadAll(light: n % 5 != 0);
       touchSeen();
+      retryPush();
       if (n % 2 == 0) {
         final before = {for (final c in convs) c.key: c.at};
         await loadConvs();

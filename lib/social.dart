@@ -859,6 +859,16 @@ class _ProfilePageState extends State<ProfilePage> {
       const Center(child: Text('Touche ta pastille pour ajouter une photo', style: TextStyle(fontSize: 12, color: kMuted))),
       const SizedBox(height: 16),
       const StatsCard(),
+      const SizedBox(height: 10),
+      ValueListenableBuilder<String>(
+        valueListenable: pushStatus,
+        builder: (_, v, __) => Row(children: [
+          Icon(v.contains('✅') ? Icons.notifications_active : Icons.notifications_off_outlined, size: 18, color: v.contains('✅') ? const Color(0xFF38E08C) : kMuted),
+          const SizedBox(width: 8),
+          Expanded(child: Text(v, style: const TextStyle(fontSize: 13, color: kMuted))),
+          if (!v.contains('✅')) TextButton(onPressed: registerPush, child: const Text('Réessayer')),
+        ]),
+      ),
       const SizedBox(height: 18),
       Row(children: [
         Expanded(child: TextField(controller: prenom, textCapitalization: TextCapitalization.words, decoration: deco('Prénom'), onChanged: (_) => setState(() {}))),
