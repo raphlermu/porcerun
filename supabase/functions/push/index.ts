@@ -119,10 +119,18 @@ function allowed(req: Request) {
 }
 
 Deno.serve(async (req) => {
-  if (!allowed(req)) return new Response("interdit", { status: 401 });
+  const ok = allowed(req);
   try {
     const p = await req.json();
-    const r = p.record ?? {};
+    let r = p.record ?? {};
+    if (!ok) {
+      // Webhook sans clé secrète : on ne fait confiance qu'à la vraie ligne, relue dans la base et toute récente
+      if (p.type !== "INSERT" || !["messages", "run_messages", "runs"].includes(p.table) || !r.id) return new Response("interdit", { status: 401 });
+      const { data: row } = await db.from(p.table).select("*").eq("id", r.id).maybeSingle();
+      const age = row?.created_at ? Date.now() - new Date(row.created_at).getTime() : 1e9;
+      if (!row || age > 180000) return new Response("interdit", { status: 401 });
+      r = row;
+    }
     let sent = 0;
     if (p.type === "cron") {
       sent = await relances();
