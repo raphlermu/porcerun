@@ -57,9 +57,10 @@ async function sendTo(userIds: string[], title: string, body: string, data: Reco
         apns: { payload: { aps: { sound: "default", badge: 1 } } },
       } }),
     });
-    console.log("FCM", row.user_id, r.status, r.ok ? "" : await r.clone().text());
+    const err = r.ok ? "" : await r.text();
+    console.log("FCM", row.user_id, r.status, err);
     if (r.ok) n++;
-    else if (r.status === 404 || r.status === 400) await db.from("push_tokens").delete().eq("token", row.token);
+    else if (r.status === 404 || err.includes("UNREGISTERED")) await db.from("push_tokens").delete().eq("token", row.token);
   }
   return n;
 }
