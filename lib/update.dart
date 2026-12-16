@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'look.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -72,36 +73,45 @@ Future<void> showWhatsNew(BuildContext context) async {
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (c) => SafeArea(
-        child: Padding(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * .8),
+          child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: const Color(0x558E9197), borderRadius: BorderRadius.circular(3)))),
             const SizedBox(height: 14),
             Row(children: [
-              const Icon(Icons.auto_awesome, color: Color(0xFFF5C518), size: 26),
+              Icon(Icons.auto_awesome, color: kYellow, size: 26),
               const SizedBox(width: 10),
               const Text('Nouveau', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             ]),
             const SizedBox(height: 14),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final n in kWhatsNew)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.check_circle, color: Color(0xFFF5C518), size: 20)),
+                  Padding(padding: const EdgeInsets.only(top: 2), child: Icon(Icons.check_circle, color: kYellow, size: 20)),
                   const SizedBox(width: 10),
                   Expanded(child: Text(n, style: const TextStyle(fontSize: 15.5, height: 1.3))),
                 ]),
               ),
+                ]),
+              ),
+            ),
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF5C518), foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 14)),
+                style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
                 onPressed: () => Navigator.pop(c),
                 child: const Text('C\u2019est parti !', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
               ),
             ),
           ]),
+        ),
         ),
       ),
     );
