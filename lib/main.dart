@@ -910,15 +910,36 @@ class _RunDetailState extends State<RunDetail> {
     final r = widget.run;
     return Scaffold(
       appBar: AppBar(title: Text(r.long, style: const TextStyle(fontWeight: FontWeight.w700))),
-      body: ListView(padding: const EdgeInsets.all(20), children: [
-        if (r.photo != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ClipRRect(borderRadius: BorderRadius.circular(18), child: AspectRatio(aspectRatio: 3, child: Image.network(r.photo!, fit: BoxFit.cover)))),
-        if (r.organizer == me?.id || me?.admin == true)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              icon: const Icon(Icons.image_outlined),
-              label: Text(r.photo == null ? 'Ajouter une photo de fond' : 'Changer la photo de fond'),
-              onPressed: () async {
+      body: ListView(padding: EdgeInsets.zero, children: [
+        Stack(children: [
+          Container(
+            height: 190,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: kYellow,
+              image: r.photo == null ? null : DecorationImage(image: NetworkImage(r.photo!), fit: BoxFit.cover, colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: .35), BlendMode.darken)),
+            ),
+          ),
+          Positioned(
+            left: 20,
+            right: 20,
+            bottom: 14,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(r.event != null ? '🎉 ÉVÉNEMENT' : 'SORTIE DE GROUPE', style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+              Text(r.event ?? (r.description?.split('\n').first.trim().isNotEmpty == true ? r.description!.split('\n').first.trim() : '${km1(r.km)} km à Porcelette'), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+            ]),
+          ),
+          if (r.organizer == me?.id || me?.admin == true)
+            Positioned(
+              right: 12,
+              top: 12,
+              child: Material(
+                color: Colors.black45,
+                shape: const CircleBorder(),
+                child: IconButton(
+                  tooltip: r.photo == null ? 'Ajouter une photo de fond' : 'Changer la photo de fond',
+                  icon: const Icon(Icons.add_photo_alternate_outlined, color: Colors.white),
+                  onPressed: () async {
                 final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2000, maxHeight: 2000, imageQuality: 90);
                 if (x == null) return;
                 final raw = await x.readAsBytes();
@@ -934,48 +955,63 @@ class _RunDetailState extends State<RunDetail> {
                 } catch (_) {
                   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo non enregistrée.')));
                 }
-              },
+},
+                ),
+              ),
             ),
-          ),
-        if (r.event != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(18)),
-              child: Row(children: [
-                const Text('🎉', style: TextStyle(fontSize: 30)),
-                const SizedBox(width: 10),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('ÉVÉNEMENT', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-                  Text(r.event!, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-                ])),
-              ]),
-            ),
-          ),
-        RouteMap(key: ValueKey(startPt), points: route, start: startPt),
-        const SizedBox(height: 14),
-        Row(children: [
-          Stat('${km1(r.km)} km', 'Distance'),
-          const SizedBox(width: 10),
-          Stat(r.slot, 'Créneau'),
-          const SizedBox(width: 10),
-          Stat('${r.count}', 'Inscrits'),
         ]),
-        const SizedBox(height: 10),
-        Row(children: [Stat(r.level, 'Niveau')]),
-        if (r.description != null && r.description!.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Glass(padding: const EdgeInsets.all(14), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.notes, color: kOrange), const SizedBox(width: 10), Expanded(child: Text(r.description!))])),
-        ],
-        if (r.organizer.isNotEmpty && people[r.organizer] != null) ...[
-          const SizedBox(height: 10),
-          Row(children: [Avatar(people[r.organizer]!, size: 32), const SizedBox(width: 10), Expanded(child: Text('Proposée par ${people[r.organizer]!.full}', style: const TextStyle(color: kMuted, fontWeight: FontWeight.w600)))]),
-        ],
-        if (r.lieu != null && r.lieu!.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Glass(padding: const EdgeInsets.all(14), child: Row(children: [const Icon(Icons.place, color: kOrange), const SizedBox(width: 10), Expanded(child: Text(r.lieu!, style: const TextStyle(fontWeight: FontWeight.w700)))])),
-        ],
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(color: kYellow.withValues(alpha: .15), borderRadius: BorderRadius.circular(14)),
+                child: Column(children: [
+                  Text('${r.date.day}', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: kYellow)),
+                  Text(r.month.toUpperCase(), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: kYellow)),
+                ]),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(r.slot.replaceAll(' – ', ' → '), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  Text('${r.long} · ${(() { final d = DateTime(r.date.year, r.date.month, r.date.day).difference(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day)).inDays; return d == 0 ? "aujourd\u2019hui" : d == 1 ? "demain" : d > 1 ? "dans $d jours" : "passée"; })()}', style: const TextStyle(color: kMuted)),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              Chip(label: Text('📏 ${km1(r.km)} km')),
+              Chip(label: Text('💪 ${r.level}')),
+              Chip(label: Text('👥 ${r.count} inscrit${r.count > 1 ? 's' : ''}')),
+            ]),
+            if (r.organizer.isNotEmpty && people[r.organizer] != null) ...[
+              const SizedBox(height: 12),
+              Row(children: [
+                Avatar(people[r.organizer]!, size: 38),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Proposée par ${people[r.organizer]!.full}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    if (r.lieu != null && r.lieu!.isNotEmpty)
+                      GestureDetector(
+                        onTap: () => launchUrl(Uri.parse('https://maps.apple.com/?q=${Uri.encodeComponent(r.lieu!)}'), mode: LaunchMode.externalApplication),
+                        child: Text('📍 ${r.lieu!} · Itinéraire', style: TextStyle(color: kYellow, fontWeight: FontWeight.w600)),
+                      ),
+                  ]),
+                ),
+              ]),
+            ],
+            if (r.description != null && r.description!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(r.description!, style: const TextStyle(fontSize: 15, height: 1.35)),
+            ],
+            const SizedBox(height: 14),
+            ClipRRect(borderRadius: BorderRadius.circular(16), child: RouteMap(key: ValueKey(startPt), points: route, start: startPt)),
+          ]),
+        ),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SizedBox(height: 14),
         WeatherCard(date: r.date, slot: r.slot),
         const SizedBox(height: 16),
@@ -1152,6 +1188,8 @@ class _RunDetailState extends State<RunDetail> {
             child: const Text('Me désinscrire', style: TextStyle(color: kOrange)),
           ),
         ],
+        const SizedBox(height: 30),
+        ])),
       ]),
     );
   }
