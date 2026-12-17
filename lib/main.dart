@@ -313,13 +313,50 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  bool onlyMine = false;
+
+  Future<void> plusMenu() async {
+    final c = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: Icon(Icons.ios_share, color: kYellow), title: const Text('Partager une sortie', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Tracé, temps, un petit texte et une photo'), onTap: () => Navigator.pop(c, 0)),
+          ListTile(leading: Icon(Icons.event_available, color: kYellow), title: const Text('Programmer une course', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Propose une sortie de groupe'), onTap: () => Navigator.pop(c, 1)),
+          ListTile(leading: Icon(Icons.directions_run, color: kYellow), title: const Text('Courir seul', style: TextStyle(fontWeight: FontWeight.w700)), onTap: () => Navigator.pop(c, 2)),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (!mounted || c == null) return;
+    if (c == 0) {
+      await sharePost(context);
+      if (mounted) setState(() => tab = 1);
+    } else if (c == 1) {
+      await Navigator.push(context, MaterialPageRoute(builder: (ctx) => Scaffold(appBar: AppBar(title: const Text('Programmer une course')), body: SchedulePage(onPublished: () => Navigator.pop(ctx)))));
+      if (mounted) setState(() => tab = 0);
+    } else {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5)))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    const admin = true;
     final pages = [
-      RunsList(onChanged: () => setState(() {}), onlyMine: false),
-      RunsList(onChanged: () => setState(() {}), onlyMine: true),
-      if (admin) SchedulePage(onPublished: () => setState(() => tab = 0)),
+      Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: SegmentedButton<bool>(
+            segments: const [ButtonSegment(value: false, label: Text('Toutes les courses')), ButtonSegment(value: true, label: Text('Mes courses'))],
+            selected: {onlyMine},
+            showSelectedIcon: false,
+            onSelectionChanged: (v) => setState(() => onlyMine = v.first),
+          ),
+        ),
+        Expanded(child: RunsList(key: ValueKey(onlyMine), onChanged: () => setState(() {}), onlyMine: onlyMine)),
+      ]),
+      const FeedPage(inTab: true),
+      const SizedBox(),
       MessagesPage(onReset: widget.onReset),
       ProfilePage(onReset: widget.onReset),
     ];
@@ -351,14 +388,26 @@ class _HomeShellState extends State<HomeShell> {
         backgroundColor: isDark(context) ? const Color(0xF21A1D22) : Colors.white,
         indicatorColor: kYellow,
         selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() {
-          stepsFwd = i >= tab;
-          tab = i;
-        }),
+        onDestinationSelected: (i) {
+          if (i == 2) {
+            plusMenu();
+            return;
+          }
+          setState(() {
+            stepsFwd = i >= tab;
+            tab = i;
+          });
+        },
         destinations: [
           const NavigationDestination(icon: Icon(Icons.directions_run), label: 'Courses'),
-          const NavigationDestination(icon: Icon(Icons.check_circle_outline), label: 'Mes courses'),
-          if (admin) const NavigationDestination(icon: Icon(Icons.add_circle_outline), label: 'Programmer'),
+          const NavigationDestination(icon: Icon(Icons.dynamic_feed_outlined), selectedIcon: Icon(Icons.dynamic_feed), label: 'Fil'),
+          NavigationDestination(
+            icon: Transform.translate(
+              offset: const Offset(0, -4),
+              child: Container(width: 52, height: 52, decoration: BoxDecoration(color: kYellow, shape: BoxShape.circle), child: const Icon(Icons.add, color: Colors.white, size: 30)),
+            ),
+            label: 'Partager',
+          ),
           NavigationDestination(icon: Badge(isLabelVisible: unreadCount > 0, label: Text('$unreadCount'), child: const Icon(Icons.chat_bubble_outline)), label: 'Messages'),
           const NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profil'),
         ],

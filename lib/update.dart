@@ -63,8 +63,10 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Tes sorties comme sur Strava : carte, distance, allure et temps dans le Fil',
-  'Touche une sortie : tracé animé, kilomètre par kilomètre, cardio, dénivelé',
+  'Nouveau : le Fil d\u2019actu en bas de l\u2019écran, avec les sorties de tout le monde',
+  'Bouton + au milieu : partage ta sortie avec un texte et une photo, programme une course ou cours seul',
+  'Commente les sorties des autres et partage-les',
+  'Tracé animé, kilomètre par kilomètre, cardio et dénivelé sur chaque sortie',
   'Touche un coureur du classement pour voir toutes ses sorties',
   'Glycémie : option d\u2019alerte en cas de chute rapide (0,20 g/L d\u2019un coup)',
 ];

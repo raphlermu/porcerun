@@ -5,10 +5,13 @@ import 'look.dart';
 import 'main.dart';
 import 'social.dart';
 import 'gpx.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 
 /// Fil du village : qui court maintenant, classement du mois, dernières sorties avec « Bravo »
 class FeedPage extends StatefulWidget {
-  const FeedPage({super.key});
+  const FeedPage({super.key, this.inTab = false});
+  final bool inTab;
   @override
   State<FeedPage> createState() => _FeedPageState();
 }
@@ -17,6 +20,7 @@ class _FeedPageState extends State<FeedPage> {
   List<Map<String, dynamic>> acts = [], month = [], live = [];
   List<String> news = [];
   Map<String, Set<String>> kudos = {};
+  Map<String, List<Map<String, dynamic>>> coms = {};
   bool loading = true;
 
   @override
@@ -30,7 +34,7 @@ class _FeedPageState extends State<FeedPage> {
       final now = DateTime.now();
       final since = now.subtract(const Duration(days: 14)).toUtc().toIso8601String();
       final m0 = DateTime(now.year, now.month).toUtc().toIso8601String();
-      final a0 = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport,source,trace').gte('created_at', since).order('created_at', ascending: false).limit(120);
+      final a0 = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport,source,trace,note,photo').gte('created_at', since).order('created_at', ascending: false).limit(120);
       final a = dedupeActs(a0).take(40).toList();
       final b = dedupeActs(await sb.from('activities').select('user_id,km,created_at,sport,source').gte('created_at', m0));
       final l = await sb.from('live_positions').select('user_id,updated_at');
@@ -41,6 +45,13 @@ class _FeedPageState extends State<FeedPage> {
           k.putIfAbsent('${r['activity_id']}', () => {}).add('${r['user_id']}');
         }
       } catch (_) {}
+      final cm = <String, List<Map<String, dynamic>>>{};
+      try {
+        for (final r in await sb.from('comments').select('activity_id,user_id,body,created_at').order('created_at')) {
+          cm.putIfAbsent('${r['activity_id']}', () => []).add(r);
+        }
+      } catch (_) {}
+      coms = cm;
       final tot = <String, double>{};
       for (final r in b) {
         if (r['sport'] == 'marche') continue;
@@ -110,7 +121,12 @@ class _FeedPageState extends State<FeedPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Fil du village', style: TextStyle(fontWeight: FontWeight.w700))),
+      backgroundColor: widget.inTab ? Colors.transparent : null,
+      appBar: AppBar(
+        backgroundColor: widget.inTab ? Colors.transparent : null,
+        title: Text(widget.inTab ? 'Fil d\u2019actu' : 'Fil du village', style: const TextStyle(fontWeight: FontWeight.w800)),
+        actions: [IconButton(tooltip: 'Partager une sortie', icon: const Icon(Icons.add_circle_outline), onPressed: () => sharePost(context).then((_) => load()))],
+      ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -157,7 +173,7 @@ class _FeedPageState extends State<FeedPage> {
                   if (people['${a['user_id']}'] != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: ActivityCard(a: a, kudos: kudos['${a['id']}']?.length ?? 0, liked: kudos['${a['id']}']?.contains(me?.id) ?? false, onBravo: () => bravo('${a['id']}')),
+                      child: ActivityCard(a: a, comments: coms['${a['id']}'] ?? const [], onBack: load, kudos: kudos['${a['id']}']?.length ?? 0, liked: kudos['${a['id']}']?.contains(me?.id) ?? false, onBravo: () => bravo('${a['id']}')),
                     ),
               ]),
             ),
@@ -264,18 +280,42 @@ class _BadgesRowState extends State<BadgesRow> {
 
 /// Détail d'une sortie : tracé, allure, km par km, cardio, dénivelé
 class ActivityPage extends StatefulWidget {
-  const ActivityPage({super.key, required this.id});
+  const ActivityPage({super.key, required this.id, this.focusComment = false});
   final String id;
+  final bool focusComment;
   @override
   State<ActivityPage> createState() => _ActivityPageState();
 }
 
 class _ActivityPageState extends State<ActivityPage> {
   Map<String, dynamic>? a;
+  List<Map<String, dynamic>> coms = [];
+  final ctl = TextEditingController();
+
+  Future<void> loadComs() async {
+    try {
+      final r = await sb.from('comments').select().eq('activity_id', widget.id).order('created_at');
+      if (mounted) setState(() => coms = [for (final x in r) Map<String, dynamic>.from(x)]);
+    } catch (_) {}
+  }
+
+  Future<void> send() async {
+    final t = ctl.text.trim();
+    if (t.isEmpty) return;
+    ctl.clear();
+    FocusScope.of(context).unfocus();
+    try {
+      await sb.from('comments').insert({'activity_id': widget.id, 'body': t});
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Commentaire non envoyé.')));
+    }
+    loadComs();
+  }
 
   @override
   void initState() {
     super.initState();
+    loadComs();
     sb.from('activities').select().eq('id', widget.id).maybeSingle().then((r) {
       if (mounted) setState(() => a = r == null ? {} : Map<String, dynamic>.from(r));
     }).catchError((_) {
@@ -303,7 +343,27 @@ class _ActivityPageState extends State<ActivityPage> {
     final src = x['source'] == null ? 'Porce\u2019run' : (x['source'] == 'sante' ? 'Apple Santé' : 'Health Connect');
     final maxS = splits.isEmpty ? 1 : splits.reduce((a, b) => a > b ? a : b);
     return Scaffold(
-      appBar: AppBar(title: Text(p == null ? 'Sortie' : 'Sortie de ${p.prenom}', style: const TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: Text(p == null ? 'Sortie' : 'Sortie de ${p.prenom}', style: const TextStyle(fontWeight: FontWeight.w700)), actions: [
+        if (x['user_id'] == me?.id)
+          IconButton(
+            tooltip: 'Modifier la publication',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => PostEditor(a: x)));
+              final r = await sb.from('activities').select().eq('id', widget.id).maybeSingle();
+              if (mounted && r != null) setState(() => a = Map<String, dynamic>.from(r));
+            },
+          ),
+      ]),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(12, 6, 6, 6 + MediaQuery.of(context).viewInsets.bottom),
+          child: Row(children: [
+            Expanded(child: TextField(controller: ctl, autofocus: widget.focusComment, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(hintText: 'Écris un commentaire', isDense: true, border: OutlineInputBorder()), onSubmitted: (_) => send())),
+            IconButton(icon: Icon(Icons.send, color: kYellow), onPressed: send),
+          ]),
+        ),
+      ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 30), children: [
         Row(children: [
           if (p != null) Avatar(p, size: 44),
@@ -311,9 +371,11 @@ class _ActivityPageState extends State<ActivityPage> {
           Expanded(child: Text('${p?.full ?? ''}\n${d == null ? '' : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} à ${d.hour}h${d.minute.toString().padLeft(2, '0')}'} · $src', style: const TextStyle(fontWeight: FontWeight.w600))),
         ]),
         const SizedBox(height: 12),
+        if ('${x['note'] ?? ''}'.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text('${x['note']}', style: const TextStyle(fontSize: 16, height: 1.35))),
         if (trace.length > 1) ClipRRect(borderRadius: BorderRadius.circular(18), child: AnimTrace(trace: trace, height: 260)),
         if (trace.length <= 1)
           const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Pas de tracé GPS pour cette sortie.', style: TextStyle(color: kMuted))),
+        if (x['photo'] != null) Padding(padding: const EdgeInsets.only(top: 12), child: ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.network('${x['photo']}', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))),
         const SizedBox(height: 14),
         Glass(
           child: Column(children: [
@@ -345,6 +407,146 @@ class _ActivityPageState extends State<ActivityPage> {
               ]),
             ),
         ],
+        const SizedBox(height: 16),
+        Text(coms.isEmpty ? 'Commentaires' : 'Commentaires (${coms.length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        if (coms.isEmpty) const Padding(padding: EdgeInsets.only(top: 6), child: Text('Sois le premier à commenter 💬', style: TextStyle(color: kMuted))),
+        for (final c in coms)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: GestureDetector(
+              onLongPress: c['user_id'] == me?.id || me?.admin == true
+                  ? () async {
+                      await sb.from('comments').delete().eq('id', c['id']);
+                      loadComs();
+                    }
+                  : null,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (people['${c['user_id']}'] != null) Avatar(people['${c['user_id']}']!, size: 30),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(text: '${people['${c['user_id']}']?.prenom ?? ''}  ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    TextSpan(text: '${c['body']}'),
+                    TextSpan(text: '  ${ago(DateTime.parse('${c['created_at']}').toLocal())}', style: const TextStyle(color: kMuted, fontSize: 12)),
+                  ])),
+                ),
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Bouton « + » : choisir une de ses sorties puis la publier avec un texte et une photo
+Future<void> sharePost(BuildContext context) async {
+  final uid = me?.id;
+  if (uid == null) return;
+  List<Map<String, dynamic>> mine = [];
+  try {
+    final r = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport,source,trace,note,photo').eq('user_id', uid).order('created_at', ascending: false).limit(40);
+    mine = [for (final x in dedupeActs(r)) if (x['sport'] != 'marche') x].take(15).toList();
+  } catch (_) {}
+  if (!context.mounted) return;
+  if (mine.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Aucune sortie à partager pour l\u2019instant : va courir 🏃')));
+    return;
+  }
+  final pick = await showModalBottomSheet<Map<String, dynamic>>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * .7),
+        child: ListView(shrinkWrap: true, children: [
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Quelle sortie veux-tu partager ?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+          for (final x in mine)
+            ListTile(
+              leading: const Icon(Icons.directions_run),
+              title: Text('${km1((x['km'] as num).toDouble())} km · ${fmtTime((x['seconds'] as num?)?.toInt() ?? 0)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(ago(DateTime.parse('${x['created_at']}').toLocal()) + ('${x['note'] ?? ''}'.isNotEmpty ? ' · déjà publiée' : '')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pop(c, x),
+            ),
+        ]),
+      ),
+    ),
+  );
+  if (pick == null || !context.mounted) return;
+  await Navigator.push(context, MaterialPageRoute(builder: (_) => PostEditor(a: pick)));
+}
+
+class PostEditor extends StatefulWidget {
+  const PostEditor({super.key, required this.a});
+  final Map<String, dynamic> a;
+  @override
+  State<PostEditor> createState() => _PostEditorState();
+}
+
+class _PostEditorState extends State<PostEditor> {
+  late final ctl = TextEditingController(text: '${widget.a['note'] ?? ''}');
+  late String? photo = widget.a['photo'] as String?;
+  bool busy = false;
+
+  Future<void> addPhoto(ImageSource src) async {
+    try {
+      final x = await ImagePicker().pickImage(source: src, maxWidth: 1600, maxHeight: 1600, imageQuality: 75);
+      if (x == null) return;
+      setState(() => busy = true);
+      final path = '${me!.id}/post_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await sb.storage.from('chat').uploadBinary(path, await x.readAsBytes(), fileOptions: const FileOptions(contentType: 'image/jpeg'));
+      setState(() => photo = sb.storage.from('chat').getPublicUrl(path));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo non envoyée.')));
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> publish() async {
+    setState(() => busy = true);
+    try {
+      await sb.from('activities').update({'note': ctl.text.trim(), 'photo': photo}).eq('id', widget.a['id']);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publié dans le Fil 🎉')));
+        Navigator.pop(context);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publication impossible pour le moment.')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.a;
+    final km = (a['km'] as num?)?.toDouble() ?? 0, sec = (a['seconds'] as num?)?.toInt() ?? 0;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Partager ma sortie', style: TextStyle(fontWeight: FontWeight.w800))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        ActivityCard(a: {...a, 'note': null, 'photo': null}),
+        const SizedBox(height: 14),
+        TextField(controller: ctl, maxLines: 4, minLines: 2, maxLength: 400, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: 'Raconte ta sortie : ${km1(km)} km en ${fmtTime(sec)}, comment c\u2019était ?', border: const OutlineInputBorder())),
+        if (photo != null)
+          Stack(children: [
+            ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network(photo!, height: 220, width: double.infinity, fit: BoxFit.cover)),
+            Positioned(right: 6, top: 6, child: IconButton.filled(onPressed: () => setState(() => photo = null), icon: const Icon(Icons.close))),
+          ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: OutlinedButton.icon(onPressed: busy ? null : () => addPhoto(ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined), label: const Text('Photo'))),
+          const SizedBox(width: 10),
+          Expanded(child: OutlinedButton.icon(onPressed: busy ? null : () => addPhoto(ImageSource.gallery), icon: const Icon(Icons.photo_library_outlined), label: const Text('Galerie'))),
+        ]),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: kYellow, padding: const EdgeInsets.symmetric(vertical: 14)),
+          onPressed: busy ? null : publish,
+          icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.send),
+          label: const Text('Publier dans le Fil', style: TextStyle(fontWeight: FontWeight.w800)),
+        ),
       ]),
     );
   }
@@ -361,8 +563,10 @@ String runTitle(DateTime start) {
 
 /// Carte d'une sortie façon Strava : coureur, titre, carte, distance / allure / temps, bravo
 class ActivityCard extends StatelessWidget {
-  const ActivityCard({super.key, required this.a, this.kudos = 0, this.liked = false, this.onBravo});
+  const ActivityCard({super.key, required this.a, this.kudos = 0, this.liked = false, this.onBravo, this.comments = const [], this.onBack});
   final Map<String, dynamic> a;
+  final List<Map<String, dynamic>> comments;
+  final VoidCallback? onBack;
   final int kudos;
   final bool liked;
   final VoidCallback? onBravo;
@@ -383,7 +587,7 @@ class ActivityCard extends StatelessWidget {
     final trace = [for (final q in (a['trace'] as List? ?? [])) Pt(((q as List)[0] as num).toDouble(), (q[1] as num).toDouble())];
     final src = a['source'] == null ? 'Porce\u2019run' : (a['source'] == 'sante' ? 'Apple Santé' : 'Health Connect');
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ActivityPage(id: '${a['id']}'))),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ActivityPage(id: '${a['id']}'))).then((_) => onBack?.call()),
       child: Glass(
         padding: EdgeInsets.zero,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -401,13 +605,22 @@ class ActivityCard extends StatelessWidget {
             ]),
           ),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Text(runTitle(start), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+          if ('${a['note'] ?? ''}'.trim().isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 4, 14, 0), child: Text('${a['note']}', style: const TextStyle(fontSize: 15, height: 1.3))),
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(children: [stat('Distance', '${km1(km)} km'), stat('Allure', km > 0 ? '${fmtPace(sec / km)} /km' : '—'), stat('Temps', fmtTime(sec))]),
           ),
           const SizedBox(height: 10),
-          if (trace.length > 1) IgnorePointer(child: RouteMap(points: trace, height: 180)),
+          if (trace.length > 1 || a['photo'] != null)
+            SizedBox(
+              height: 190,
+              child: Row(children: [
+                if (trace.length > 1) Expanded(child: IgnorePointer(child: RouteMap(points: trace, height: 190))),
+                if (trace.length > 1 && a['photo'] != null) const SizedBox(width: 3),
+                if (a['photo'] != null) Expanded(child: Image.network('${a['photo']}', fit: BoxFit.cover, height: 190, errorBuilder: (_, __, ___) => const SizedBox())),
+              ]),
+            ),
           Row(children: [
             const SizedBox(width: 6),
             TextButton.icon(
@@ -415,9 +628,23 @@ class ActivityCard extends StatelessWidget {
               icon: Text('👏', style: TextStyle(fontSize: 20, color: liked ? null : Colors.black.withValues(alpha: .35))),
               label: Text(kudos == 0 ? 'Bravo' : '$kudos', style: TextStyle(color: liked ? kYellow : kMuted, fontWeight: FontWeight.w700)),
             ),
+            TextButton.icon(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ActivityPage(id: '${a['id']}', focusComment: true))).then((_) => onBack?.call()),
+              icon: const Icon(Icons.mode_comment_outlined, color: kMuted, size: 20),
+              label: Text(comments.isEmpty ? 'Commenter' : '${comments.length}', style: const TextStyle(color: kMuted, fontWeight: FontWeight.w700)),
+            ),
+            IconButton(icon: const Icon(Icons.ios_share, color: kMuted, size: 20), onPressed: () => Share.share('${p?.prenom ?? ''} : ${runTitle(start).toLowerCase()} de ${km1(km)} km en ${fmtTime(sec)}${km > 0 ? ' (${fmtPace(sec / km)} /km)' : ''} sur Porce\u2019run 🏃')),
             const Spacer(),
             const Padding(padding: EdgeInsets.only(right: 14), child: Icon(Icons.chevron_right, color: kMuted)),
           ]),
+          if (comments.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              child: Text.rich(TextSpan(children: [
+                TextSpan(text: '${people['${comments.last['user_id']}']?.prenom ?? ''} ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                TextSpan(text: '${comments.last['body']}'),
+              ]), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+            ),
         ]),
       ),
     );
