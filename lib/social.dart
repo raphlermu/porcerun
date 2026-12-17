@@ -1582,21 +1582,7 @@ class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateM
 
 /// Partage du lien d'installation (iPhone ou Android)
 Future<void> invite(BuildContext context) async {
-  final ios = await showModalBottomSheet<bool>(
-    context: context,
-    builder: (c) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.all(16), child: Text('Ton ami a quel téléphone ?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-        ListTile(leading: const Icon(Icons.phone_iphone), title: const Text('iPhone'), onTap: () => Navigator.pop(c, true)),
-        ListTile(leading: const Icon(Icons.android), title: const Text('Android'), onTap: () => Navigator.pop(c, false)),
-        const SizedBox(height: 8),
-      ]),
-    ),
-  );
-  if (ios == null) return;
-  final text = ios
-      ? "🏃 Viens courir avec nous sur Porce'run !\n1. Installe « TestFlight » depuis l'App Store\n2. Ouvre ce lien : https://testflight.apple.com/join/SZtgeNuT\n3. Appuie sur « Installer »"
-      : "🏃 Viens courir avec nous sur Porce'run !\nOuvre ce lien, télécharge puis ouvre le fichier (autorise « sources inconnues » si demandé) :\nhttps://github.com/raphlermu/porcerun/releases/download/android-latest/porcerun.apk";
+  const text = "🏃 Viens courir avec nous sur Porce\u2019run !\n\nL\u2019appli gratuite des coureurs de Porcelette et alentours : sorties de groupe, parcours du village, fil d\u2019actu, classement du mois et événements 🎉\n\n📱 Sur iPhone :\n1. Installe « TestFlight » depuis l\u2019App Store\n2. Ouvre ce lien : https://testflight.apple.com/join/SZtgeNuT\n3. Appuie sur « Installer »\n\n🤖 Sur Android :\nOuvre ce lien, télécharge puis ouvre le fichier (autorise « sources inconnues » si demandé) :\nhttps://github.com/raphlermu/porcerun/releases/download/android-latest/porcerun.apk\n\nÀ très vite sur les chemins 👟";
   await Clipboard.setData(ClipboardData(text: text));
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lien copié ✅ Colle-le dans un message (SMS, WhatsApp, Messenger…)')));
