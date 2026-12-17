@@ -36,7 +36,7 @@ jobs:
           python3 - <<'PY'
           import re,glob
           m='android/app/src/main/AndroidManifest.xml'; s=open(m).read()
-          perms=''.join(f'    <uses-permission android:name="android.permission.health.{p}"/>\n' for p in ['READ_EXERCISE','READ_DISTANCE','READ_HEART_RATE','READ_HEALTH_DATA_HISTORY'])
+          perms=''.join(f'    <uses-permission android:name="android.permission.health.{p}"/>\n' for p in ['READ_EXERCISE','READ_EXERCISE_ROUTES','READ_DISTANCE','READ_HEART_RATE','READ_HEALTH_DATA_HISTORY'])
           s=s.replace('<application',perms+'    <queries><package android:name="com.google.android.apps.healthdata"/></queries>\n    <application',1)
           s=s.replace('</activity>','''    <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/></intent-filter>
             </activity>
@@ -45,8 +45,7 @@ jobs:
             </activity-alias>''',1)
           open(m,'w').write(s)
           for f in glob.glob('android/app/src/main/kotlin/**/MainActivity.kt',recursive=True):
-              k=open(f).read().replace('io.flutter.embedding.android.FlutterActivity','io.flutter.embedding.android.FlutterFragmentActivity').replace(': FlutterActivity()',': FlutterFragmentActivity()')
-              open(f,'w').write(k); print(k)
+              open(f,'w').write(open('tools/MainActivity.kt').read())
           for g in ['android/app/build.gradle.kts','android/app/build.gradle']:
               try:
                   t=open(g).read(); t=re.sub(r'minSdk\s*=?\s*[^\n]+','minSdk = 26' if g.endswith('kts') else 'minSdkVersion 26',t,count=1); open(g,'w').write(t)
@@ -68,7 +67,7 @@ jobs:
           if 'Desugaring' not in s:
               if p.endswith('kts'):
                   s=re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', s, count=1)
-                  s+='\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+                  s+='\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n    implementation("androidx.health.connect:connect-client:1.1.0")\n    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")\n}\n'
               else:
                   s=re.sub(r'compileOptions\s*\{', 'compileOptions {\n        coreLibraryDesugaringEnabled true', s, count=1)
                   s+="\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"

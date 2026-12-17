@@ -37,7 +37,7 @@ class WatchBridge: NSObject, WCSessionDelegate {
           guard let r = rs?.first as? HKWorkoutRoute else { DispatchQueue.main.async { done([]) }; return }
           var pts: [[Double]] = []
           let lq = HKWorkoutRouteQuery(route: r) { _, locs, fin, _ in
-            for l in locs ?? [] { pts.append([l.coordinate.latitude, l.coordinate.longitude, l.altitude]) }
+            for l in locs ?? [] { pts.append([l.coordinate.latitude, l.coordinate.longitude, l.altitude, l.timestamp.timeIntervalSince(st)]) }
             if fin { DispatchQueue.main.async { done(pts) } }
           }
           self.hk.execute(lq)

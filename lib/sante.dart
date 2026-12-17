@@ -20,6 +20,11 @@ Future<String> importSante({int days = 60}) async {
   }
   final types = [HealthDataType.WORKOUT, HealthDataType.HEART_RATE];
   final ok = await h.requestAuthorization(types, permissions: types.map((_) => HealthDataAccess.READ).toList());
+  if (ok && Platform.isAndroid) {
+    try {
+      await const MethodChannel('porcerun/route').invokeMethod('ask');
+    } catch (_) {}
+  }
   if (!ok) {
     openSanteSettings();
     return Platform.isIOS ? 'Autorise Porce\u2019run dans Santé : Partage › Apps › Porce\u2019run' : 'Autorise Porce\u2019run dans Health Connect';
@@ -205,9 +210,8 @@ const _wch = MethodChannel('porcerun/watch');
 
 /// Tracé GPS + dénivelé d'un entraînement Santé (iPhone)
 Future<(List<List<double>>, int)> workoutTrace(DateTime from, DateTime to) async {
-  if (!Platform.isIOS) return (<List<double>>[], 0);
   try {
-    final l = await _wch.invokeMethod<List>('route', {'start': from.millisecondsSinceEpoch.toDouble(), 'end': to.millisecondsSinceEpoch.toDouble()});
+    final l = await (Platform.isIOS ? _wch : const MethodChannel('porcerun/route')).invokeMethod<List>('route', {'start': from.millisecondsSinceEpoch.toDouble(), 'end': to.millisecondsSinceEpoch.toDouble()});
     final pts = [for (final p in l ?? []) [for (final v in p as List) (v as num).toDouble()]];
     if (pts.length < 2) return (<List<double>>[], 0);
     var gain = 0.0, alt = pts.first[2];
@@ -218,7 +222,7 @@ Future<(List<List<double>>, int)> workoutTrace(DateTime from, DateTime to) async
       }
     }
     final step = (pts.length / 600).ceil().clamp(1, 1000);
-    return ([for (var i = 0; i < pts.length; i += step) [double.parse(pts[i][0].toStringAsFixed(5)), double.parse(pts[i][1].toStringAsFixed(5))]], gain.round());
+    return ([for (var i = 0; i < pts.length; i += step) [double.parse(pts[i][0].toStringAsFixed(5)), double.parse(pts[i][1].toStringAsFixed(5)), if (pts[i].length > 2) pts[i][2].roundToDouble(), if (pts[i].length > 3) pts[i][3].roundToDouble()]], gain.round());
   } catch (_) {
     return (<List<double>>[], 0);
   }
@@ -226,7 +230,6 @@ Future<(List<List<double>>, int)> workoutTrace(DateTime from, DateTime to) async
 
 /// Ajoute le tracé aux sorties déjà importées qui n'en ont pas (sans rien supprimer)
 Future<void> backfillRoutes() async {
-  if (!Platform.isIOS) return;
   try {
     final rows = await sb.from('activities').select('id,created_at,seconds').eq('user_id', sb.auth.currentUser!.id).not('source', 'is', null).isFilter('trace', null).limit(60);
     for (final r in rows) {
