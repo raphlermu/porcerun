@@ -60,15 +60,32 @@ Future<String> importSante({int days = 60}) async {
   }
   // ne pas réimporter une sortie déjà présente (Porce'run, autre source)
   try {
-    final have = await sb.from('activities').select('created_at').eq('user_id', sb.auth.currentUser!.id).gte('created_at', start.toUtc().toIso8601String());
+    final have = await sb.from('activities').select('id,created_at,trace,bpm,elev').eq('user_id', sb.auth.currentUser!.id).gte('created_at', start.toUtc().toIso8601String());
     final ends = [for (final h in have) DateTime.tryParse('${h['created_at']}')].whereType<DateTime>().toList();
     final seen = <DateTime>[];
+    final merges = <(dynamic, Map<String, dynamic>)>[];
     rows.removeWhere((r) {
       final d = DateTime.parse(r['created_at'] as String);
+      // sortie déjà enregistrée (ex. « Courir seul ») : on la complète avec le tracé et le cardio de la montre
+      for (final h in have) {
+        final e = DateTime.tryParse('${h['created_at']}');
+        if (e == null || e.difference(d).inMinutes.abs() >= 45) continue;
+        final up = <String, dynamic>{
+          if (h['trace'] == null && r['trace'] != null) 'trace': r['trace'],
+          if (h['bpm'] == null && r['bpm'] != null) 'bpm': r['bpm'],
+          if (h['elev'] == null && r['elev'] != null) 'elev': r['elev'],
+        };
+        if (up.isNotEmpty) merges.add((h['id'], up));
+      }
       final dup = ends.any((e) => e.difference(d).inMinutes.abs() < 45) || seen.any((e) => e.difference(d).inMinutes.abs() < 45);
       if (!dup) seen.add(d);
       return dup;
     });
+    for (final m in merges) {
+      try {
+        await sb.from('activities').update(m.$2).eq('id', m.$1);
+      } catch (_) {}
+    }
   } catch (_) {}
   if (rows.isNotEmpty) {
     try {
