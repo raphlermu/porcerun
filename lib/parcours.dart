@@ -159,7 +159,8 @@ class _ParcoursPageState extends State<ParcoursPage> {
   List<Parcours>? list;
   double lat = wLat, lon = wLon;
   String q = '';
-  int dist = 0; // 0 tous, 1 <5, 2 5-10, 3 >10
+  int dist = 0; // 0 tous, 1 <5, 2 5-7, 3 7-10, 4 >10
+  int diff = 0; // 0 tous, 1 facile, 2 moyen, 3 difficile
   int sort = 0; // 0 plus près, 1 plus court, 2 plus long
   bool carte = false;
   static const _cols = [Color(0xFFFF5A1F), Color(0xFF2F7FD4), Color(0xFF3B9B4A), Color(0xFF9B4AD4), Color(0xFFD42F6B), Color(0xFF14A3A3)];
@@ -169,8 +170,10 @@ class _ParcoursPageState extends State<ParcoursPage> {
     final r = l.where((p) {
       if (t.isNotEmpty && !p.name.toLowerCase().contains(t) && !(people[p.by]?.full.toLowerCase().contains(t) ?? false)) return false;
       if (dist == 1 && p.km >= 5) return false;
-      if (dist == 2 && (p.km < 5 || p.km > 10)) return false;
-      if (dist == 3 && p.km <= 10) return false;
+      if (dist == 2 && (p.km < 5 || p.km > 7)) return false;
+      if (dist == 3 && (p.km < 7 || p.km > 10)) return false;
+      if (dist == 4 && p.km <= 10) return false;
+      if (diff > 0 && ((parcoursVotes[p.id]?.$2.round() ?? 0) != diff)) return false;
       return true;
     }).toList();
     if (sort == 1) r.sort((a, b) => a.km.compareTo(b.km));
@@ -210,8 +213,15 @@ class _ParcoursPageState extends State<ParcoursPage> {
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
           chip('Tous', dist == 0, () => dist = 0),
           chip('< 5 km', dist == 1, () => dist = 1),
-          chip('5 à 10 km', dist == 2, () => dist = 2),
-          chip('> 10 km', dist == 3, () => dist = 3),
+          chip('5 à 7 km', dist == 2, () => dist = 2),
+          chip('7 à 10 km', dist == 3, () => dist = 3),
+          chip('> 10 km', dist == 4, () => dist = 4),
+        ])),
+        SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+          chip('Toute difficulté', diff == 0, () => diff = 0),
+          chip('🟢 Facile', diff == 1, () => diff = 1),
+          chip('🟠 Moyen', diff == 2, () => diff = 2),
+          chip('🔴 Difficile', diff == 3, () => diff = 3),
           const SizedBox(width: 10),
           chip('Plus près', sort == 0, () => sort = 0),
           chip('Plus court', sort == 1, () => sort = 1),
