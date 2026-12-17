@@ -18,7 +18,7 @@ import java.time.Instant
 
 // Tracé GPS des séances Health Connect (Garmin, Samsung, Pixel Watch…)
 class MainActivity : FlutterFragmentActivity() {
-    private val routePerm = setOf(HealthPermission.PERMISSION_READ_EXERCISE_ROUTES, HealthPermission.getReadPermission(ExerciseSessionRecord::class))
+    private val routePerm = setOf("android.permission.health.READ_EXERCISE_ROUTES", HealthPermission.getReadPermission(ExerciseSessionRecord::class))
     private var askDone: ((Boolean) -> Unit)? = null
     private lateinit var ask: ActivityResultLauncher<Set<String>>
 

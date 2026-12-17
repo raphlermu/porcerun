@@ -349,7 +349,7 @@ class _HomeShellState extends State<HomeShell> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: SegmentedButton<bool>(
-            segments: const [ButtonSegment(value: false, label: Text('Toutes les courses')), ButtonSegment(value: true, label: Text('Mes courses'))],
+            segments: const [ButtonSegment(value: false, label: Text('Toutes les courses')), ButtonSegment(value: true, label: Text('Mes sorties'))],
             selected: {onlyMine},
             showSelectedIcon: false,
             onSelectionChanged: (v) => setState(() => onlyMine = v.first),
@@ -485,7 +485,7 @@ class _RunsListState extends State<RunsList> {
         ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),
-          const Text('Mes courses', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+          const Text('Mes sorties', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           const Text('Les courses où tu es inscrit', style: TextStyle(color: kMuted)),
         ],
@@ -937,7 +937,7 @@ class _RunDetailState extends State<RunDetail> {
         ],
         if (r.organizer.isNotEmpty && people[r.organizer] != null) ...[
           const SizedBox(height: 10),
-          Text('Proposée par ${people[r.organizer]!.full}', style: const TextStyle(color: kMuted)),
+          Row(children: [Avatar(people[r.organizer]!, size: 32), const SizedBox(width: 10), Expanded(child: Text('Proposée par ${people[r.organizer]!.full}', style: const TextStyle(color: kMuted, fontWeight: FontWeight.w600)))]),
         ],
         if (r.lieu != null && r.lieu!.isNotEmpty) ...[
           const SizedBox(height: 10),
