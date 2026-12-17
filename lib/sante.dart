@@ -54,6 +54,18 @@ Future<String> importSante({int days = 60}) async {
       if (b.isNotEmpty) 'bpm': (b.reduce((a, c) => a + c) / b.length).round(),
     });
   }
+  // ne pas réimporter une sortie déjà présente (Porce'run, autre source)
+  try {
+    final have = await sb.from('activities').select('created_at').eq('user_id', sb.auth.currentUser!.id).gte('created_at', start.toUtc().toIso8601String());
+    final ends = [for (final h in have) DateTime.tryParse('${h['created_at']}')].whereType<DateTime>().toList();
+    final seen = <DateTime>[];
+    rows.removeWhere((r) {
+      final d = DateTime.parse(r['created_at'] as String);
+      final dup = ends.any((e) => e.difference(d).inMinutes.abs() < 45) || seen.any((e) => e.difference(d).inMinutes.abs() < 45);
+      if (!dup) seen.add(d);
+      return dup;
+    });
+  } catch (_) {}
   if (rows.isNotEmpty) await sb.from('activities').upsert(rows, onConflict: 'ext_id', ignoreDuplicates: true);
   if (rows.isNotEmpty) (await SharedPreferences.getInstance()).setString('santeSync', end.toIso8601String());
   return rows.isEmpty ? 'Aucune séance de course trouvée sur $days jours' : '${rows.length} séances importées ✅';

@@ -323,3 +323,22 @@ Future<void> touchSeen() async {
     } catch (_) {}
   }
 }
+
+
+/// Une même sortie peut arriver par Porce'run, la montre, Strava… : on n'en garde qu'une (fins à moins de 45 min, même coureur)
+List<Map<String, dynamic>> dedupeActs(List rows) {
+  final sorted = [for (final r in rows) Map<String, dynamic>.from(r as Map)]
+    ..sort((a, b) => (a['source'] == null ? 0 : 1).compareTo(b['source'] == null ? 0 : 1));
+  final ends = <String, List<DateTime>>{};
+  final kept = <Map<String, dynamic>>[];
+  for (final r in sorted) {
+    final d = DateTime.tryParse('${r['created_at']}');
+    if (d == null) continue;
+    final l = ends.putIfAbsent('${r['user_id']}', () => []);
+    if (l.any((e) => e.difference(d).inMinutes.abs() < 45)) continue;
+    l.add(d);
+    kept.add(r);
+  }
+  kept.sort((a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'));
+  return kept;
+}

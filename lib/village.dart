@@ -29,8 +29,9 @@ class _FeedPageState extends State<FeedPage> {
       final now = DateTime.now();
       final since = now.subtract(const Duration(days: 14)).toUtc().toIso8601String();
       final m0 = DateTime(now.year, now.month).toUtc().toIso8601String();
-      final a = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport').gte('created_at', since).order('created_at', ascending: false).limit(40);
-      final b = await sb.from('activities').select('user_id,km,created_at,sport').gte('created_at', m0);
+      final a0 = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport,source').gte('created_at', since).order('created_at', ascending: false).limit(120);
+      final a = dedupeActs(a0).take(40).toList();
+      final b = dedupeActs(await sb.from('activities').select('user_id,km,created_at,sport,source').gte('created_at', m0));
       final l = await sb.from('live_positions').select('user_id,updated_at');
       Map<String, Set<String>> k = {};
       try {
@@ -45,7 +46,7 @@ class _FeedPageState extends State<FeedPage> {
         tot['${r['user_id']}'] = (tot['${r['user_id']}'] ?? 0) + ((r['km'] as num?)?.toDouble() ?? 0);
       }
       // Résumé : exploits des 7 derniers jours
-      final hist = await sb.from('activities').select('user_id,km,created_at,sport').order('created_at').limit(3000);
+      final hist = dedupeActs(await sb.from('activities').select('user_id,km,created_at,sport,source').limit(3000)).reversed.toList();
       final recent = now.subtract(const Duration(days: 7));
       final cnt = <String, int>{}, sum = <String, double>{}, best = <String, double>{};
       final nw = <String>[];
