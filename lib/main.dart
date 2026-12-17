@@ -1066,6 +1066,10 @@ class _LiveScreenState extends State<LiveScreen> {
   StreamSubscription<Position>? sub;
   final sw = Stopwatch();
   int lastShare = 0;
+  final List<int> splits = [];
+  final List<int> hrs = [];
+  double elevGain = 0;
+  double? lastAlt;
   int lastBg = -1;
   List<LivePos> liveOthers = [];
   DateTime cheerSince = DateTime.now().toUtc();
@@ -1149,6 +1153,7 @@ class _LiveScreenState extends State<LiveScreen> {
       }
       setState(() => sec = sw.elapsed.inSeconds);
       watchLive(meters / 1000, sec);
+      if (wBpm > 0 && sec % 5 == 0) hrs.add(wBpm);
       if (sec % 60 == 1 && sec != lastBg) {
         lastBg = sec;
         readGlucose().then((g) {
@@ -1197,6 +1202,18 @@ class _LiveScreenState extends State<LiveScreen> {
     last = p;
     final here = Pt(p.latitude, p.longitude);
     trail.add(here);
+    while (meters >= (splits.length + 1) * 1000) {
+      splits.add(sw.elapsed.inSeconds - splits.fold<int>(0, (a, b) => a + b));
+    }
+    if (p.altitude != 0) {
+      final la = lastAlt;
+      if (la == null) {
+        lastAlt = p.altitude;
+      } else if ((p.altitude - la).abs() >= 2) {
+        if (p.altitude > la) elevGain += p.altitude - la;
+        lastAlt = p.altitude;
+      }
+    }
     final k = (meters / 1000).floor();
     if (k > lastKmSaid && sw.elapsed.inSeconds > 0) {
       lastKmSaid = k;
@@ -1253,7 +1270,7 @@ class _LiveScreenState extends State<LiveScreen> {
     sub?.cancel();
     voice.stop();
     sw.stop();
-    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultScreen(km: km, seconds: sw.elapsed.inSeconds, runId: widget.run.id, trail: List<Pt>.from(trail))));
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultScreen(km: km, seconds: sw.elapsed.inSeconds, runId: widget.run.id, trail: List<Pt>.from(trail), splits: List<int>.from(splits), hrs: List<int>.from(hrs), elev: elevGain)));
   }
 
   @override
@@ -1404,8 +1421,11 @@ class _LiveScreenState extends State<LiveScreen> {
 }
 
 class ResultScreen extends StatelessWidget {
-  const ResultScreen({super.key, required this.km, required this.seconds, this.runId = '', this.trail = const []});
+  const ResultScreen({super.key, required this.km, required this.seconds, this.runId = '', this.trail = const [], this.splits = const [], this.hrs = const [], this.elev = 0});
   final List<Pt> trail;
+  final List<int> splits;
+  final List<int> hrs;
+  final double elev;
   final double km;
   final int seconds;
   final String runId;
@@ -1437,7 +1457,7 @@ class ResultScreen extends StatelessWidget {
           onPressed: () async {
             if (km >= 0.2) {
               try {
-                await saveActivity(km, seconds, runId);
+                await saveActivity(km, seconds, runId, trail: trail, splits: splits, hrs: hrs, elev: elev);
               } catch (_) {}
             }
             if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);

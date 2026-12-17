@@ -111,10 +111,25 @@ Future<DateTime> startForAll(Run r) async {
 }
 
 
-Future<void> saveActivity(double km, int seconds, String runId) async {
+Future<void> saveActivity(double km, int seconds, String runId, {List<Pt> trail = const [], List<int> splits = const [], List<int> hrs = const [], double elev = 0}) async {
   final row = <String, dynamic>{'km': double.parse(km.toStringAsFixed(2)), 'seconds': seconds};
   if (runId.isNotEmpty) row['run_id'] = runId;
-  await sb.from('activities').insert(row);
+  final extra = <String, dynamic>{};
+  if (trail.length > 1) {
+    final step = (trail.length / 600).ceil().clamp(1, 1000);
+    extra['trace'] = [for (var i = 0; i < trail.length; i += step) [double.parse(trail[i].lat.toStringAsFixed(5)), double.parse(trail[i].lon.toStringAsFixed(5))]];
+  }
+  if (splits.isNotEmpty) extra['splits'] = splits;
+  if (hrs.isNotEmpty) {
+    extra['bpm'] = (hrs.reduce((a, b) => a + b) / hrs.length).round();
+    extra['bpm_max'] = hrs.reduce((a, b) => a > b ? a : b);
+  }
+  if (elev > 0) extra['elev'] = elev.round();
+  try {
+    await sb.from('activities').insert({...row, ...extra});
+  } catch (_) {
+    await sb.from('activities').insert(row); // colonnes pas encore créées
+  }
 }
 
 class Stats {

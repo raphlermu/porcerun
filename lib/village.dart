@@ -4,6 +4,7 @@ import 'data.dart';
 import 'look.dart';
 import 'main.dart';
 import 'social.dart';
+import 'gpx.dart';
 
 /// Fil du village : qui court maintenant, classement du mois, dernières sorties avec « Bravo »
 class FeedPage extends StatefulWidget {
@@ -156,7 +157,9 @@ class _FeedPageState extends State<FeedPage> {
                   if (people['${a['user_id']}'] != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: Glass(
+                      child: GestureDetector(
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ActivityPage(id: '${a['id']}'))),
+                        child: Glass(
                         child: Row(children: [
                           Avatar(people['${a['user_id']}']!, size: 40),
                           const SizedBox(width: 10),
@@ -174,6 +177,7 @@ class _FeedPageState extends State<FeedPage> {
                             Text('${kudos['${a['id']}']?.length ?? 0}', style: const TextStyle(fontSize: 12, color: kMuted)),
                           ]),
                         ]),
+                      ),
                       ),
                     ),
               ]),
@@ -276,4 +280,93 @@ class _BadgesRowState extends State<BadgesRow> {
             ]),
           ),
         );
+}
+
+
+/// Détail d'une sortie : tracé, allure, km par km, cardio, dénivelé
+class ActivityPage extends StatefulWidget {
+  const ActivityPage({super.key, required this.id});
+  final String id;
+  @override
+  State<ActivityPage> createState() => _ActivityPageState();
+}
+
+class _ActivityPageState extends State<ActivityPage> {
+  Map<String, dynamic>? a;
+
+  @override
+  void initState() {
+    super.initState();
+    sb.from('activities').select().eq('id', widget.id).maybeSingle().then((r) {
+      if (mounted) setState(() => a = r == null ? {} : Map<String, dynamic>.from(r));
+    }).catchError((_) {
+      if (mounted) setState(() => a = {});
+    });
+  }
+
+  Widget stat(String v, String l) => Expanded(
+        child: Column(children: [
+          Text(v, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          Text(l, style: const TextStyle(color: kMuted, fontSize: 12)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final x = a;
+    if (x == null) return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator()));
+    if (x.isEmpty) return Scaffold(appBar: AppBar(), body: const Center(child: Text('Sortie introuvable')));
+    final p = people['${x['user_id']}'];
+    final km = (x['km'] as num?)?.toDouble() ?? 0, sec = (x['seconds'] as num?)?.toInt() ?? 0;
+    final trace = [for (final q in (x['trace'] as List? ?? [])) Pt(((q as List)[0] as num).toDouble(), (q[1] as num).toDouble())];
+    final splits = [for (final v in (x['splits'] as List? ?? [])) (v as num).toInt()];
+    final d = DateTime.tryParse('${x['created_at']}')?.toLocal();
+    final src = x['source'] == null ? 'Porce\u2019run' : (x['source'] == 'sante' ? 'Apple Santé' : 'Health Connect');
+    final maxS = splits.isEmpty ? 1 : splits.reduce((a, b) => a > b ? a : b);
+    return Scaffold(
+      appBar: AppBar(title: Text(p == null ? 'Sortie' : 'Sortie de ${p.prenom}', style: const TextStyle(fontWeight: FontWeight.w700))),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 30), children: [
+        Row(children: [
+          if (p != null) Avatar(p, size: 44),
+          const SizedBox(width: 10),
+          Expanded(child: Text('${p?.full ?? ''}\n${d == null ? '' : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} à ${d.hour}h${d.minute.toString().padLeft(2, '0')}'} · $src', style: const TextStyle(fontWeight: FontWeight.w600))),
+        ]),
+        const SizedBox(height: 12),
+        if (trace.length > 1) ClipRRect(borderRadius: BorderRadius.circular(18), child: RouteMap(points: trace, height: 260)),
+        if (trace.length <= 1)
+          const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Pas de tracé GPS pour cette sortie.', style: TextStyle(color: kMuted))),
+        const SizedBox(height: 14),
+        Glass(
+          child: Column(children: [
+            Row(children: [stat(km1(km), 'km'), stat(fmtTime(sec), 'temps'), stat(km > 0 ? fmtPace(sec / km) : '—', 'allure /km')]),
+            const SizedBox(height: 14),
+            Row(children: [
+              stat(x['bpm'] == null ? '—' : '${x['bpm']}', 'cardio moy.'),
+              stat(x['bpm_max'] == null ? '—' : '${x['bpm_max']}', 'cardio max'),
+              stat(x['elev'] == null ? '—' : '${x['elev']} m', 'dénivelé +'),
+            ]),
+          ]),
+        ),
+        if (splits.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const Text('Kilomètre par kilomètre', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          for (var i = 0; i < splits.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(children: [
+                SizedBox(width: 44, child: Text('km ${i + 1}', style: const TextStyle(fontWeight: FontWeight.w600))),
+                Expanded(
+                  child: LayoutBuilder(builder: (_, c) => Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(height: 18, width: c.maxWidth * (splits[i] / maxS).clamp(.15, 1.0), decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(6))),
+                      )),
+                ),
+                SizedBox(width: 60, child: Text(fmtPace(splits[i].toDouble()), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700))),
+              ]),
+            ),
+        ],
+      ]),
+    );
+  }
 }
