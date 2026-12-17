@@ -95,12 +95,12 @@ class _SatMapState extends State<SatMap> {
             children: [
               // plan classique dessous : visible si le satellite ne charge pas
               TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
-              TileLayer(urlTemplate: _sat, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
+              TileLayer(urlTemplate: _sat, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19, retinaMode: RetinaMode.isHighDensity(context)),
               TileLayer(urlTemplate: _labels, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
               if (widget.points.length > 1)
                 PolylineLayer(polylines: [
-                  Polyline(points: widget.points.map(ll).toList(), color: widget.live ? Colors.white : const Color(0xCC000000), strokeWidth: widget.live ? 10 : 8),
-                  Polyline(points: widget.points.map(ll).toList(), color: widget.live ? const Color(0xFF1E88FF) : Colors.white, strokeWidth: widget.live ? 6 : 4.5),
+                  Polyline(points: widget.points.map(ll).toList(), color: Colors.white, strokeWidth: widget.live ? 10 : 8, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                  Polyline(points: widget.points.map(ll).toList(), color: widget.live ? const Color(0xFF1E88FF) : const Color(0xFFFC4C02), strokeWidth: widget.live ? 6 : 5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]),
               if (widget.trail.length > 1)
                 PolylineLayer(polylines: [
