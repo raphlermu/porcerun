@@ -63,12 +63,6 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Fil du village : les dernières sorties, avec des 👏 Bravo',
-  'Classement du mois avec podium 🥇',
-  'Les nouvelles du village : premiers 10 km, records, qui est en tête…',
-  'Badges dans ton Profil 🏅',
-  'Pendant une course : vois les autres coureurs sur la carte',
-  'Encourage quelqu\u2019un qui court : il entend ton message dans ses écouteurs 🎧',
   'Glycémie Dexcom en direct pendant la course, sur l\u2019iPhone et la montre (facultatif, dans le Profil)',
 ];
 
