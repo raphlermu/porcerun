@@ -63,7 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Glycémie Dexcom en direct pendant la course, sur l\u2019iPhone et la montre (facultatif, dans le Profil)',
+  'Touche une sortie dans le Fil pour voir tout le détail : tracé sur la carte, kilomètre par kilomètre, cardio, dénivelé',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {
