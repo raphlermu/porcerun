@@ -69,6 +69,7 @@ const kWhatsNew = <String>[
   'Badges dans ton Profil 🏅',
   'Pendant une course : vois les autres coureurs sur la carte',
   'Encourage quelqu\u2019un qui court : il entend ton message dans ses écouteurs 🎧',
+  'Glycémie Dexcom en direct pendant la course, sur l\u2019iPhone et la montre (facultatif, dans le Profil)',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {

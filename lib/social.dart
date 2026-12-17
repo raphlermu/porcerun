@@ -17,6 +17,7 @@ import 'data.dart';
 import 'push.dart';
 import 'main.dart';
 import 'village.dart';
+import 'glucose.dart';
 import 'update.dart';
 
 final kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
@@ -1078,6 +1079,8 @@ class _ProfilePageState extends State<ProfilePage> {
       const BadgesRow(),
       const SizedBox(height: 10),
       const SanteTile(),
+      const Glass(padding: EdgeInsets.zero, child: GlucoseTile()),
+      const SizedBox(height: 10),
       Glass(
         padding: EdgeInsets.zero,
         child: Padding(

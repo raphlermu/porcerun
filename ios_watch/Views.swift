@@ -59,6 +59,10 @@ struct RunView: View {
         Text(String(format: "%d:%02d", m.sec / 60, m.sec % 60)).font(.title3.monospacedDigit())
         Text(m.pace.isEmpty ? "–'––\" /km" : "\(m.pace) /km").font(.title3)
         HStack { Image(systemName: "heart.fill").foregroundStyle(.red); Text(m.bpm > 0 ? "\(m.bpm)" : "--") }.font(.title3)
+        if !m.bg.isEmpty {
+          HStack { Image(systemName: "drop.fill").foregroundStyle(m.low ? .red : .orange); Text(m.bg).bold() }.font(.title3)
+            .padding(m.low ? 4 : 0).background(m.low ? Color.red.opacity(0.3) : .clear, in: RoundedRectangle(cornerRadius: 8))
+        }
         if !m.fromPhone {
           Button("Terminer") { confirm = true }.tint(.red)
         }

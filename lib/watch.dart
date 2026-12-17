@@ -8,6 +8,7 @@ import 'data.dart';
 import 'gpx.dart';
 import 'nav.dart';
 import 'parcours.dart';
+import 'glucose.dart';
 
 /// Lien avec l'Apple Watch + notifications de virage (toutes les montres)
 const _ch = MethodChannel('porcerun/watch');
@@ -104,6 +105,8 @@ Future<void> watchStart(List<Pt> route, String title) async {
 }
 
 int _lastLive = 0;
+int _low = 80;
+Future<void> initGlucoseLow() async => _low = await glucoseLow();
 void watchLive(double km, int sec) {
   if (!Platform.isIOS || sec == _lastLive || sec % 2 != 0) return;
   _lastLive = sec;
@@ -112,7 +115,8 @@ void watchLive(double km, int sec) {
     final p = sec / km;
     pace = "${p ~/ 60}'${(p % 60).round().toString().padLeft(2, '0')}\"";
   }
-  _ch.invokeMethod('message', {'type': 'live', 'km': km, 'sec': sec, 'pace': pace, 'turn': wTurnText, 'left': wTurnLeft, 'dist': wTurnDist}).catchError((_) {});
+  final g = glucoseNow.value;
+  _ch.invokeMethod('message', {'type': 'live', 'km': km, 'sec': sec, 'pace': pace, 'turn': wTurnText, 'left': wTurnLeft, 'dist': wTurnDist, 'bg': g == null || g.minutes > 15 ? '' : g.label, 'low': g != null && g.minutes <= 15 && g.value < _low}).catchError((_) {});
 }
 
 /// Virage : notification (relayée par toutes les montres) + vibration Apple Watch

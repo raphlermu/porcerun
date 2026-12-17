@@ -24,6 +24,8 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
   @Published var turnText = ""
   @Published var turnLeft = true
   @Published var turnDist = 0.0
+  @Published var bg = ""
+  @Published var low = false
   let store = HKHealthStore()
   let loc = CLLocationManager()
   var session: HKWorkoutSession?
@@ -70,6 +72,10 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
       sec = c["sec"] as? Int ?? sec
       pace = c["pace"] as? String ?? pace
       if let t = c["turn"] as? String { turnText = t; turnLeft = c["left"] as? Bool ?? true; turnDist = c["dist"] as? Double ?? 0 }
+      bg = c["bg"] as? String ?? bg
+      let l = c["low"] as? Bool ?? false
+      if l && !low { WKInterfaceDevice.current().play(.failure) }
+      low = l
     }
     if c["type"] as? String == "turnNow" { WKInterfaceDevice.current().play(turnLeft ? .directionDown : .directionUp) }
     if c["type"] as? String == "stop" { stop(save: false) }

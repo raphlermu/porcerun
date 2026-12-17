@@ -16,6 +16,7 @@ import 'look.dart';
 import 'sante.dart';
 import 'watch.dart';
 import 'village.dart';
+import 'glucose.dart';
 import 'places.dart';
 import 'nav.dart';
 import 'parcours.dart';
@@ -1065,6 +1066,7 @@ class _LiveScreenState extends State<LiveScreen> {
   StreamSubscription<Position>? sub;
   final sw = Stopwatch();
   int lastShare = 0;
+  int lastBg = -1;
   List<LivePos> liveOthers = [];
   DateTime cheerSince = DateTime.now().toUtc();
 
@@ -1143,9 +1145,16 @@ class _LiveScreenState extends State<LiveScreen> {
         voice.say('C\u2019est parti ! Bonne course.');
         startTracking();
         watchStart(guide?.route ?? const [], widget.title ?? '');
+        initGlucoseLow();
       }
       setState(() => sec = sw.elapsed.inSeconds);
       watchLive(meters / 1000, sec);
+      if (sec % 60 == 1 && sec != lastBg) {
+        lastBg = sec;
+        readGlucose().then((g) {
+          if (g != null && mounted) setState(() {});
+        });
+      }
       if (sec > 0 && sec % 10 == 0 && sec != lastShare) {
         lastShare = sec;
         shareAndListen();
@@ -1314,6 +1323,20 @@ class _LiveScreenState extends State<LiveScreen> {
                   Text('Recherche du GPS…', style: TextStyle(color: kMuted, fontWeight: FontWeight.w600)),
                 ]),
               ),
+            ValueListenableBuilder<Glucose?>(
+              valueListenable: glucoseNow,
+              builder: (_, g, __) => g == null || g.minutes > 15
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        const Icon(Icons.water_drop, color: Color(0xFFD42F2F), size: 20),
+                        const SizedBox(width: 6),
+                        Text(g.label, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                        Text('  mg/dL · il y a ${g.minutes} min', style: const TextStyle(color: kMuted)),
+                      ]),
+                    ),
+            ),
             const SizedBox(height: 14),
             Text(km2(km), style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w800, height: 1)),
             const Text('kilomètres', style: TextStyle(color: kMuted)),
