@@ -19,6 +19,7 @@ class FeedPage extends StatefulWidget {
 class _FeedPageState extends State<FeedPage> {
   List<Map<String, dynamic>> acts = [], month = [], live = [];
   List<String> news = [];
+  Map<String, dynamic>? annonce;
   Map<String, Set<String>> kudos = {};
   Map<String, List<Map<String, dynamic>>> coms = {};
   bool loading = true;
@@ -52,6 +53,11 @@ class _FeedPageState extends State<FeedPage> {
         }
       } catch (_) {}
       coms = cm;
+      try {
+        final an = await sb.from('announcements').select().order('created_at', ascending: false).limit(1);
+        annonce = an.isEmpty ? null : Map<String, dynamic>.from(an.first);
+        if (annonce != null && DateTime.now().difference(DateTime.parse('${annonce!['created_at']}')).inDays > 14) annonce = null;
+      } catch (_) {}
       final tot = <String, double>{};
       for (final r in b) {
         if (r['sport'] == 'marche') continue;
@@ -125,13 +131,29 @@ class _FeedPageState extends State<FeedPage> {
       appBar: AppBar(
         backgroundColor: widget.inTab ? Colors.transparent : null,
         title: Text(widget.inTab ? 'Fil d\u2019actu' : 'Fil du village', style: const TextStyle(fontWeight: FontWeight.w800)),
-        actions: [IconButton(tooltip: 'Partager une sortie', icon: const Icon(Icons.add_circle_outline), onPressed: () => sharePost(context).then((_) => load()))],
+        actions: [
+          if (me?.admin == true) IconButton(tooltip: 'Message à tout le monde', icon: const Icon(Icons.campaign_outlined), onPressed: () => broadcast(context).then((_) => load())),
+          IconButton(tooltip: 'Partager une sortie', icon: const Icon(Icons.add_circle_outline), onPressed: () => sharePost(context).then((_) => load()))],
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: load,
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 30), children: [
+                if (annonce != null)
+                  Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(18)),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('📣', style: TextStyle(fontSize: 26)),
+                      const SizedBox(width: 10),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        if ('${annonce!['title'] ?? ''}'.isNotEmpty) Text('${annonce!['title']}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+                        Text('${annonce!['body']}', style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.3)),
+                      ])),
+                    ]),
+                  ),
                 if (news.isNotEmpty) ...[
                   title(Icons.campaign, 'Les nouvelles du village'),
                   Glass(
@@ -689,4 +711,30 @@ class _AnimTraceState extends State<AnimTrace> with SingleTickerProviderStateMix
           ),
         ),
       ]);
+}
+
+
+/// Admin : écrire un message qui part en notification à tous les membres
+Future<void> broadcast(BuildContext context) async {
+  final t = TextEditingController(), b = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('📣 Message à tout le monde'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: t, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Titre (facultatif)', hintText: 'Ex. Course nocturne samedi')),
+        TextField(controller: b, minLines: 3, maxLines: 6, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Message')),
+        const SizedBox(height: 8),
+        const Text('Tous les membres reçoivent une notification, et le message s\u2019affiche en haut du Fil pendant 2 semaines.', style: TextStyle(fontSize: 12, color: kMuted)),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Envoyer à tous'))],
+    ),
+  );
+  if (ok != true || b.text.trim().isEmpty) return;
+  try {
+    await sb.from('announcements').insert({'title': t.text.trim(), 'body': b.text.trim()});
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message envoyé à tout le monde 📣')));
+  } catch (_) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Envoi impossible pour le moment.')));
+  }
 }

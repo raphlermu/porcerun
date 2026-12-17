@@ -602,7 +602,8 @@ class _PeoplePickerState extends State<_PeoplePicker> {
 
 // Bulles façon Messenger : moi à droite (jaune), les autres à gauche avec leur photo
 class Bubble {
-  const Bubble({required this.text, required this.mine, required this.at, this.sender, this.readAt, this.receipt = false});
+  const Bubble({required this.text, required this.mine, required this.at, this.sender, this.readAt, this.receipt = false, this.dbId});
+  final String? dbId;
   final DateTime? readAt;
   final bool receipt;
   final String text;
@@ -655,9 +656,30 @@ class BubbleList extends StatelessWidget {
               )
             else
             GestureDetector(
-              onLongPress: () {
-                Clipboard.setData(ClipboardData(text: m.text));
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message copié ✅'), duration: Duration(seconds: 1)));
+              onLongPress: () async {
+                final canDel = m.mine && m.receipt && m.readAt == null && m.dbId != null;
+                if (!canDel) {
+                  Clipboard.setData(ClipboardData(text: m.text));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message copié ✅'), duration: Duration(seconds: 1)));
+                  return;
+                }
+                final c = await showModalBottomSheet<int>(
+                  context: context,
+                  builder: (c) => SafeArea(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      ListTile(leading: const Icon(Icons.copy), title: const Text('Copier'), onTap: () => Navigator.pop(c, 0)),
+                      ListTile(leading: const Icon(Icons.delete_outline, color: kOrange), title: const Text('Supprimer (pas encore lu)', style: TextStyle(color: kOrange)), onTap: () => Navigator.pop(c, 1)),
+                    ]),
+                  ),
+                );
+                if (c == 0) {
+                  Clipboard.setData(ClipboardData(text: m.text));
+                } else if (c == 1) {
+                  try {
+                    final r = await sb.from('messages').delete().eq('id', m.dbId!).isFilter('read_at', null).select();
+                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r.isEmpty ? 'Trop tard, le message a déjà été lu.' : 'Message supprimé 🗑️')));
+                  } catch (_) {}
+                }
               },
               child: Container(
               constraints: BoxConstraints(maxWidth: maxW),
@@ -787,7 +809,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final rows = await sb.from('messages').select().or('and(from_id.eq.$mine,to_id.eq.$other),and(from_id.eq.$other,to_id.eq.$mine)').order('created_at', ascending: true);
       final list = <Bubble>[
-        for (final r in rows) Bubble(text: '${r['body']}', mine: r['from_id'] == mine, at: DateTime.parse('${r['created_at']}').toLocal(), sender: r['from_id'] == mine ? me : widget.who, readAt: DateTime.tryParse('${r['read_at'] ?? ''}')?.toLocal(), receipt: true),
+        for (final r in rows) Bubble(text: '${r['body']}', mine: r['from_id'] == mine, at: DateTime.parse('${r['created_at']}').toLocal(), sender: r['from_id'] == mine ? me : widget.who, readAt: DateTime.tryParse('${r['read_at'] ?? ''}')?.toLocal(), receipt: true, dbId: '${r['id']}'),
       ];
       if (rows.any((r) => r['to_id'] == mine && r['from_id'] == other && r['read_at'] == null)) {
         sb.from('messages').update({'read_at': DateTime.now().toUtc().toIso8601String()}).eq('to_id', mine).eq('from_id', other).isFilter('read_at', null).then((_) {}).catchError((_) {});

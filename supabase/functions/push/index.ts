@@ -180,7 +180,7 @@ Deno.serve(async (req) => {
     let r = p.record ?? {};
     if (!ok) {
       // Webhook sans clé secrète : on ne fait confiance qu'à la vraie ligne, relue dans la base et toute récente
-      if (p.type !== "INSERT" || !["messages", "run_messages", "runs", "profiles", "kudos"].includes(p.table) || !r.id) return new Response("interdit", { status: 401 });
+      if (p.type !== "INSERT" || !["messages", "run_messages", "runs", "profiles", "kudos", "announcements", "comments"].includes(p.table) || !r.id) return new Response("interdit", { status: 401 });
       const { data: row } = await db.from(p.table).select("*").eq("id", r.id).maybeSingle();
       const age = row?.created_at ? Date.now() - new Date(row.created_at).getTime() : 0;
       if (!row || age > 180000) return new Response("interdit", { status: 401 });
@@ -197,6 +197,15 @@ Deno.serve(async (req) => {
     } else if (p.table === "kudos" && p.type === "INSERT") {
       const { data: act } = await db.from("activities").select("user_id,km").eq("id", r.activity_id).maybeSingle();
       if (act && act.user_id !== r.user_id) sent = await sendTo([act.user_id], "👏 Bravo !", `${await name(r.user_id)} a aimé ta sortie de ${Number(act.km).toFixed(1).replace(".", ",")} km`, { type: "kudos" });
+    } else if (p.table === "announcements" && p.type === "INSERT") {
+      const { data: au } = await db.from("profiles").select("admin").eq("id", r.user_id).maybeSingle();
+      if (au?.admin) {
+        const { data: all } = await db.from("profiles").select("id");
+        sent = await sendTo((all ?? []).map((x) => x.id).filter((id) => id !== r.user_id), r.title ? `📣 ${r.title}` : "📣 Porce'run", txt(r.body), { type: "news" });
+      }
+    } else if (p.table === "comments" && p.type === "INSERT") {
+      const { data: act } = await db.from("activities").select("user_id").eq("id", r.activity_id).maybeSingle();
+      if (act && act.user_id !== r.user_id) sent = await sendTo([act.user_id], `💬 ${await name(r.user_id)} a commenté ta sortie`, txt(r.body), { type: "kudos" });
     } else if (p.table === "messages") {
       sent = await sendTo([r.to_id], await name(r.from_id), txt(r.body), { type: "dm", sender: String(r.from_id) });
     } else if (p.table === "run_messages") {
@@ -207,7 +216,7 @@ Deno.serve(async (req) => {
       const { data: all } = await db.from("profiles").select("id");
       const ids = (all ?? []).map((x) => x.id).filter((id) => id !== r.organizer);
       const lieu = r.lieu ? ` au départ de ${String(r.lieu).split(",")[0]}` : "";
-      sent = await sendTo(ids, "Nouvelle course à Porcelette 🏃", `${await name(r.organizer)} propose ${r.km} km ${jour(r.run_date)} (${r.slot ?? ""})${lieu}`, { type: "newrun", run: r.id });
+      sent = await sendTo(ids, r.event ? `🎉 Événement : ${r.event}` : "Nouvelle course à Porcelette 🏃", `${await name(r.organizer)} propose ${r.km} km ${jour(r.run_date)} (${r.slot ?? ""})${lieu}`, { type: "newrun", run: r.id });
       if (r.run_date <= addDays(parisNow().date, 2)) await db.from("runs").update({ invited_at: new Date().toISOString() }).eq("id", r.id);
     }
     return new Response(JSON.stringify({ sent }), { headers: { "Content-Type": "application/json" } });

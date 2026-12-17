@@ -66,6 +66,7 @@ const kWhatsNew = <String>[
   'Nouveau : le Fil d\u2019actu en bas de l\u2019écran, avec les sorties de tout le monde',
   'Bouton + au milieu : partage ta sortie avec un texte et une photo, programme une course ou cours seul',
   'Événements : crée une sortie spéciale (course nocturne, run de Noël…), mise en avant pour tout le monde',
+  'Messages : appui long sur un message pas encore lu pour le supprimer',
   'Commente les sorties des autres et partage-les',
   'Après une course en solo, partage ton parcours avec le village. Chaque parcours peut être noté (étoiles) et classé facile, moyen ou difficile',
   'Tracé animé, kilomètre par kilomètre, cardio et dénivelé sur chaque sortie',
