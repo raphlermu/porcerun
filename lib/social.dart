@@ -1637,7 +1637,7 @@ class _MemberPageState extends State<MemberPage> {
   @override
   void initState() {
     super.initState();
-    sb.from('activities').select('id,user_id,km,seconds,created_at,sport,source,trace').eq('user_id', widget.p.id).order('created_at', ascending: false).limit(200).then((rows) {
+    sb.from('activities').select().eq('user_id', widget.p.id).order('created_at', ascending: false).limit(200).then((rows) {
       if (!mounted) return;
       final l = [for (final r in dedupeActs(rows)) if (r['sport'] != 'marche') r];
       setState(() {
@@ -1689,7 +1689,7 @@ class _MemberPageState extends State<MemberPage> {
           const SizedBox(height: 18),
           Text('Sorties de ${p.prenom}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
-          for (final a in acts.take(30)) Padding(padding: const EdgeInsets.only(bottom: 12), child: ActivityCard(a: a)),
+          for (final a in acts.where((r) => r['private'] != true || r['user_id'] == me?.id).take(30)) Padding(padding: const EdgeInsets.only(bottom: 12), child: ActivityCard(a: a)),
         ],
         const SizedBox(height: 8),
         if (p.id != me?.id)

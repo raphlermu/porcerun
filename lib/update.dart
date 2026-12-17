@@ -64,6 +64,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
   'Tes sorties comme sur Strava : grande carte, vitesse, altitude, plus grande ascension et dénivelé',
+  'Fin de course : publie ta sortie dans le Fil ou garde-la pour toi (elle compte quand même dans tes stats)',
   'Inviter des amis : un seul message avec les liens iPhone et Android',
 ];
 

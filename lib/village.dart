@@ -36,8 +36,8 @@ class _FeedPageState extends State<FeedPage> {
       final now = DateTime.now();
       final since = now.subtract(const Duration(days: 14)).toUtc().toIso8601String();
       final m0 = DateTime(now.year, now.month).toUtc().toIso8601String();
-      final a0 = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport,source,trace,note,photo').gte('created_at', since).order('created_at', ascending: false).limit(120);
-      final a = dedupeActs(a0).take(40).toList();
+      final a0 = await sb.from('activities').select().gte('created_at', since).order('created_at', ascending: false).limit(120);
+      final a = dedupeActs(a0).where((r) => r['private'] != true || r['user_id'] == me?.id).take(40).toList();
       final b = dedupeActs(await sb.from('activities').select('user_id,km,created_at,sport,source').gte('created_at', m0));
       final l = await sb.from('live_positions').select('user_id,updated_at');
       Map<String, Set<String>> k = {};

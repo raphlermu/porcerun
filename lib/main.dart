@@ -1520,6 +1520,26 @@ class ResultScreen extends StatelessWidget {
   const ResultScreen({super.key, required this.km, required this.seconds, this.runId = '', this.trail = const [], this.at = const [], this.splits = const [], this.hrs = const [], this.elev = 0});
   final List<Pt> trail;
   final List<List<num>> at;
+
+  Future<void> done(BuildContext context, bool priv) async {
+            if (km >= 0.2) {
+              try {
+                await saveActivity(km, seconds, runId, priv: priv, trail: trail, at: at, splits: splits, hrs: hrs, elev: elev);
+              } catch (_) {}
+            }
+            if (context.mounted && runId.isEmpty && trail.length > 10 && km >= 0.5) {
+              final share = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('Partager ce parcours ?'),
+                  content: const Text('Ajoute-le dans les Parcours du village : tout le monde pourra le courir, le noter et dire s\u2019il est facile ou difficile.'),
+                  actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non merci')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Oui, partager'))],
+                ),
+              );
+              if (share == true && context.mounted) await askSaveParcours(context, km, trail);
+            }
+            if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
   final List<int> splits;
   final List<int> hrs;
   final double elev;
@@ -1551,27 +1571,19 @@ class ResultScreen extends StatelessWidget {
         const SizedBox(height: 20),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-          onPressed: () async {
-            if (km >= 0.2) {
-              try {
-                await saveActivity(km, seconds, runId, trail: trail, at: at, splits: splits, hrs: hrs, elev: elev);
-              } catch (_) {}
-            }
-            if (context.mounted && runId.isEmpty && trail.length > 10 && km >= 0.5) {
-              final share = await showDialog<bool>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  title: const Text('Partager ce parcours ?'),
-                  content: const Text('Ajoute-le dans les Parcours du village : tout le monde pourra le courir, le noter et dire s\u2019il est facile ou difficile.'),
-                  actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non merci')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Oui, partager'))],
-                ),
-              );
-              if (share == true && context.mounted) await askSaveParcours(context, km, trail);
-            }
-            if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
-          },
-          child: Text(km >= 0.2 ? 'Enregistrer ma sortie' : 'Terminer', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          onPressed: () => done(context, false),
+          child: Text(km >= 0.2 ? 'Enregistrer et publier dans le Fil' : 'Terminer', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         ),
+        if (km >= 0.2)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              onPressed: () => done(context, true),
+              icon: const Icon(Icons.lock_outline),
+              label: const Text('Enregistrer pour moi seulement', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
         if (trail.length > 10 && km >= 0.5)
           Padding(
             padding: const EdgeInsets.only(top: 10),

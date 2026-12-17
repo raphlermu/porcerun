@@ -111,10 +111,10 @@ Future<DateTime> startForAll(Run r) async {
 }
 
 
-Future<void> saveActivity(double km, int seconds, String runId, {List<Pt> trail = const [], List<List<num>> at = const [], List<int> splits = const [], List<int> hrs = const [], double elev = 0}) async {
+Future<void> saveActivity(double km, int seconds, String runId, {bool priv = false, List<Pt> trail = const [], List<List<num>> at = const [], List<int> splits = const [], List<int> hrs = const [], double elev = 0}) async {
   final row = <String, dynamic>{'km': double.parse(km.toStringAsFixed(2)), 'seconds': seconds};
   if (runId.isNotEmpty) row['run_id'] = runId;
-  final extra = <String, dynamic>{};
+  final extra = <String, dynamic>{if (priv) 'private': true};
   if (trail.length > 1) {
     final step = (trail.length / 600).ceil().clamp(1, 1000);
     extra['trace'] = [for (var i = 0; i < trail.length; i += step) [double.parse(trail[i].lat.toStringAsFixed(5)), double.parse(trail[i].lon.toStringAsFixed(5)), if (at.length == trail.length) ...at[i]]];
