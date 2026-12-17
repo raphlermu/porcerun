@@ -393,20 +393,21 @@ class _ActivityPageState extends State<ActivityPage> {
     }
     final altMax = alt.isEmpty ? null : alt.reduce((a, b) => a > b ? a : b);
     final vMax = spd.isEmpty ? null : spd.reduce((a, b) => a > b ? a : b);
-    const fg = Colors.white, mu = Color(0xFFB3B3B3);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final fg = dark ? Colors.white : const Color(0xFF1B1B1B), mu = kMuted, bg = dark ? const Color(0xFF141414) : const Color(0xFFF6F4F1);
     Widget cell(String l, String v) => Column(children: [
-          Text(l, style: const TextStyle(color: mu, fontSize: 14)),
+          Text(l, style: TextStyle(color: mu, fontSize: 14)),
           const SizedBox(height: 2),
-          Text(v, style: const TextStyle(color: fg, fontSize: 24, fontWeight: FontWeight.w800)),
+          Text(v, style: TextStyle(color: fg, fontSize: 24, fontWeight: FontWeight.w800)),
         ]);
     Widget line(String l, String v) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 9),
-          child: Row(children: [Expanded(child: Text(l, style: const TextStyle(color: fg, fontSize: 16))), Text(v, style: const TextStyle(color: fg, fontSize: 17, fontWeight: FontWeight.w800))]),
+          child: Row(children: [Expanded(child: Text(l, style: TextStyle(color: fg, fontSize: 16))), Text(v, style: TextStyle(color: fg, fontSize: 17, fontWeight: FontWeight.w800))]),
         );
-    Widget section(String t) => Padding(padding: const EdgeInsets.only(top: 26, bottom: 10), child: Text(t, style: const TextStyle(color: fg, fontSize: 24, fontWeight: FontWeight.w800)));
+    Widget section(String t) => Padding(padding: const EdgeInsets.only(top: 26, bottom: 10), child: Text(t, style: TextStyle(color: fg, fontSize: 24, fontWeight: FontWeight.w800)));
     final h = MediaQuery.of(context).size.height;
     return Scaffold(
-      backgroundColor: const Color(0xFF141414),
+      backgroundColor: bg,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -435,7 +436,7 @@ class _ActivityPageState extends State<ActivityPage> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(12, 6, 6, 6 + MediaQuery.of(context).viewInsets.bottom),
           child: Row(children: [
-            Expanded(child: TextField(controller: ctl, autofocus: widget.focusComment, style: const TextStyle(color: fg), textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(hintText: 'Écris un commentaire', hintStyle: TextStyle(color: mu), isDense: true, border: OutlineInputBorder()), onSubmitted: (_) => send())),
+            Expanded(child: TextField(controller: ctl, autofocus: widget.focusComment, style: TextStyle(color: fg), textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(hintText: 'Écris un commentaire', hintStyle: TextStyle(color: kMuted), isDense: true, border: OutlineInputBorder()), onSubmitted: (_) => send())),
             IconButton(icon: Icon(Icons.send, color: kYellow), onPressed: send),
           ]),
         ),
@@ -445,24 +446,24 @@ class _ActivityPageState extends State<ActivityPage> {
         Transform.translate(
           offset: const Offset(0, -18),
           child: Container(
-            decoration: const BoxDecoration(color: Color(0xFF141414), borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+            decoration: BoxDecoration(color: bg, borderRadius: const BorderRadius.vertical(top: Radius.circular(22))),
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(3)))),
+              Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: Colors.grey.withValues(alpha: .4), borderRadius: BorderRadius.circular(3)))),
               const SizedBox(height: 16),
               Row(children: [
                 if (p != null) Avatar(p, size: 48),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(p?.full ?? '', style: const TextStyle(color: fg, fontSize: 17, fontWeight: FontWeight.w800)),
-                    Text('🏃 ${d == null ? '' : '${d.day} ${kMonthsLong[d.month - 1]} ${d.year} à ${start.hour}:${start.minute.toString().padLeft(2, '0')}'} · $src', style: const TextStyle(color: mu, fontSize: 13)),
+                    Text(p?.full ?? '', style: TextStyle(color: fg, fontSize: 17, fontWeight: FontWeight.w800)),
+                    Text('🏃 ${d == null ? '' : '${d.day} ${kMonthsLong[d.month - 1]} ${d.year} à ${start.hour}:${start.minute.toString().padLeft(2, '0')}'} · $src', style: TextStyle(color: mu, fontSize: 13)),
                   ]),
                 ),
               ]),
               const SizedBox(height: 18),
-              Text(runTitle(start), style: const TextStyle(color: fg, fontSize: 28, fontWeight: FontWeight.w800)),
-              if ('${x['note'] ?? ''}'.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${x['note']}', style: const TextStyle(color: fg, fontSize: 16, height: 1.35))),
+              Text(runTitle(start), style: TextStyle(color: fg, fontSize: 28, fontWeight: FontWeight.w800)),
+              if ('${x['note'] ?? ''}'.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${x['note']}', style: TextStyle(color: fg, fontSize: 16, height: 1.35))),
               if (x['photo'] != null) Padding(padding: const EdgeInsets.only(top: 12), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network('${x['photo']}', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))),
               const SizedBox(height: 20),
               GridView.count(
@@ -472,23 +473,23 @@ class _ActivityPageState extends State<ActivityPage> {
                 childAspectRatio: 2.2,
                 children: [
                   cell('Distance', '${km2(km)} km'),
-                  cell('Dénivelé positif', x['elev'] == null ? '—' : '${x['elev']} m'),
+                  if (x['elev'] != null) cell('Dénivelé positif', '${x['elev']} m'),
                   cell('Durée', fmtTime(sec)),
                   cell('Allure moy.', km > 0 ? '${fmtPace(sec / km)} /km' : '—'),
-                  cell('Altitude max', altMax == null ? '—' : '${altMax.round()} m'),
-                  cell('Vitesse max.', vMax == null ? '—' : '${vMax.toStringAsFixed(1).replaceAll('.', ',')} km/h'),
+                  if (altMax != null) cell('Altitude max', '${altMax.round()} m'),
+                  if (vMax != null) cell('Vitesse max.', '${vMax.toStringAsFixed(1).replaceAll('.', ',')} km/h'),
                   if (x['bpm'] != null) cell('Cardio moy.', '${x['bpm']} bpm'),
                   if (x['bpm_max'] != null) cell('Cardio max', '${x['bpm_max']} bpm'),
                 ],
               ),
               if (climb >= 1) ...[
-                const Divider(color: Colors.white12, height: 30),
+                Divider(color: Colors.grey.withValues(alpha: .3), height: 30),
                 Row(children: [
-                  const Icon(Icons.terrain, color: mu, size: 30),
+                  Icon(Icons.terrain, color: mu, size: 30),
                   const SizedBox(width: 14),
                   Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Plus grande ascension', style: TextStyle(color: fg, fontSize: 17)),
-                    Text('${climb.round()} m', style: const TextStyle(color: fg, fontSize: 16)),
+                    Text('Plus grande ascension', style: TextStyle(color: fg, fontSize: 17)),
+                    Text('${climb.round()} m', style: TextStyle(color: fg, fontSize: 16)),
                   ]),
                 ]),
               ],
@@ -512,20 +513,20 @@ class _ActivityPageState extends State<ActivityPage> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Row(children: [
-                      SizedBox(width: 44, child: Text('${i + 1}', style: const TextStyle(color: fg, fontWeight: FontWeight.w600))),
+                      SizedBox(width: 44, child: Text('${i + 1}', style: TextStyle(color: fg, fontWeight: FontWeight.w600))),
                       Expanded(
                         child: LayoutBuilder(builder: (_, c) => Align(
                               alignment: Alignment.centerLeft,
                               child: Container(height: 18, width: c.maxWidth * (splits[i] / maxS).clamp(.15, 1.0), decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(6))),
                             )),
                       ),
-                      SizedBox(width: 60, child: Text(fmtPace(splits[i].toDouble()), textAlign: TextAlign.right, style: const TextStyle(color: fg, fontWeight: FontWeight.w700))),
+                      SizedBox(width: 60, child: Text(fmtPace(splits[i].toDouble()), textAlign: TextAlign.right, style: TextStyle(color: fg, fontWeight: FontWeight.w700))),
                     ]),
                   ),
               ],
-              if (trace.length <= 1) const Padding(padding: EdgeInsets.only(top: 14), child: Text('Pas de tracé GPS pour cette sortie.', style: TextStyle(color: mu))),
+              if (trace.length <= 1) const Padding(padding: EdgeInsets.only(top: 14), child: Text('Pas de tracé GPS pour cette sortie.', style: TextStyle(color: kMuted))),
               section(coms.isEmpty ? 'Commentaires' : 'Commentaires (${coms.length})'),
-              if (coms.isEmpty) const Text('Sois le premier à commenter 💬', style: TextStyle(color: mu)),
+              if (coms.isEmpty) Text('Sois le premier à commenter 💬', style: TextStyle(color: mu)),
               for (final c in coms)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
@@ -540,10 +541,10 @@ class _ActivityPageState extends State<ActivityPage> {
                       if (people['${c['user_id']}'] != null) Avatar(people['${c['user_id']}']!, size: 30),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text.rich(TextSpan(style: const TextStyle(color: fg), children: [
+                        child: Text.rich(TextSpan(style: TextStyle(color: fg), children: [
                           TextSpan(text: '${people['${c['user_id']}']?.prenom ?? ''}  ', style: const TextStyle(fontWeight: FontWeight.w700)),
                           TextSpan(text: '${c['body']}'),
-                          TextSpan(text: '  ${ago(DateTime.parse('${c['created_at']}').toLocal())}', style: const TextStyle(color: mu, fontSize: 12)),
+                          TextSpan(text: '  ${ago(DateTime.parse('${c['created_at']}').toLocal())}', style: TextStyle(color: mu, fontSize: 12)),
                         ])),
                       ),
                     ]),
@@ -598,7 +599,7 @@ class _AreaPainter extends CustomPainter {
     final pad = (hi - lo) * .12;
     lo = unit == 'km/h' ? 0 : lo - pad;
     hi += pad;
-    final grid = Paint()..color = Colors.white12;
+    final grid = Paint()..color = Colors.grey.withValues(alpha: .25);
     for (var i = 0; i <= 4; i++) {
       final y = h * i / 4;
       c.drawLine(Offset(left, y), Offset(s.width, y), grid);
