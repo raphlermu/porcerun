@@ -1177,6 +1177,7 @@ class _LiveScreenState extends State<LiveScreen> {
   String? gpsError;
   Position? last;
   final List<Pt> trail = [];
+  final List<List<num>> trailAT = [];
   List<Pt> route = [];
   Guide? guide;
   final voice = Voice();
@@ -1284,6 +1285,7 @@ class _LiveScreenState extends State<LiveScreen> {
     last = p;
     final here = Pt(p.latitude, p.longitude);
     trail.add(here);
+    trailAT.add([p.altitude.round(), sw.elapsed.inSeconds]);
     while (meters >= (splits.length + 1) * 1000) {
       splits.add(sw.elapsed.inSeconds - splits.fold<int>(0, (a, b) => a + b));
     }
@@ -1352,7 +1354,7 @@ class _LiveScreenState extends State<LiveScreen> {
     sub?.cancel();
     voice.stop();
     sw.stop();
-    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultScreen(km: km, seconds: sw.elapsed.inSeconds, runId: widget.run.id, trail: List<Pt>.from(trail), splits: List<int>.from(splits), hrs: List<int>.from(hrs), elev: elevGain)));
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultScreen(km: km, seconds: sw.elapsed.inSeconds, runId: widget.run.id, trail: List<Pt>.from(trail), at: List<List<num>>.from(trailAT), splits: List<int>.from(splits), hrs: List<int>.from(hrs), elev: elevGain)));
   }
 
   @override
@@ -1515,8 +1517,9 @@ class _LiveScreenState extends State<LiveScreen> {
 }
 
 class ResultScreen extends StatelessWidget {
-  const ResultScreen({super.key, required this.km, required this.seconds, this.runId = '', this.trail = const [], this.splits = const [], this.hrs = const [], this.elev = 0});
+  const ResultScreen({super.key, required this.km, required this.seconds, this.runId = '', this.trail = const [], this.at = const [], this.splits = const [], this.hrs = const [], this.elev = 0});
   final List<Pt> trail;
+  final List<List<num>> at;
   final List<int> splits;
   final List<int> hrs;
   final double elev;
@@ -1551,7 +1554,7 @@ class ResultScreen extends StatelessWidget {
           onPressed: () async {
             if (km >= 0.2) {
               try {
-                await saveActivity(km, seconds, runId, trail: trail, splits: splits, hrs: hrs, elev: elev);
+                await saveActivity(km, seconds, runId, trail: trail, at: at, splits: splits, hrs: hrs, elev: elev);
               } catch (_) {}
             }
             if (context.mounted && runId.isEmpty && trail.length > 10 && km >= 0.5) {

@@ -63,16 +63,8 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Nouveau : le Fil d\u2019actu en bas de l\u2019écran, avec les sorties de tout le monde',
-  'Bouton + au milieu : partage ta sortie avec un texte et une photo, programme une course ou cours seul',
-  'Événements : crée une sortie spéciale (course nocturne, run de Noël…), mise en avant pour tout le monde',
-  'Messages : appui long sur un message pas encore lu pour le supprimer',
-  'Commente les sorties des autres et partage-les',
-  'Après une course en solo, partage ton parcours avec le village. Chaque parcours peut être noté (étoiles) et classé facile, moyen ou difficile',
-  'Tracé animé, kilomètre par kilomètre, cardio et dénivelé sur chaque sortie',
-  'En course : le parcours à suivre s\u2019affiche en bleu, ton tracé en orange, et le type de sol (bitume, chemin de forêt, herbe…) s\u2019affiche en direct',
-  'Touche un coureur du classement pour voir toutes ses sorties',
-  'Glycémie : option d\u2019alerte en cas de chute rapide (0,20 g/L d\u2019un coup)',
+  'Tes sorties comme sur Strava : grande carte, vitesse, altitude, plus grande ascension et dénivelé',
+  'Inviter des amis : un seul message avec les liens iPhone et Android',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {

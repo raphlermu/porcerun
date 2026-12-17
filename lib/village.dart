@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
@@ -359,105 +360,276 @@ class _ActivityPageState extends State<ActivityPage> {
     if (x.isEmpty) return Scaffold(appBar: AppBar(), body: const Center(child: Text('Sortie introuvable')));
     final p = people['${x['user_id']}'];
     final km = (x['km'] as num?)?.toDouble() ?? 0, sec = (x['seconds'] as num?)?.toInt() ?? 0;
-    final trace = [for (final q in (x['trace'] as List? ?? [])) Pt(((q as List)[0] as num).toDouble(), (q[1] as num).toDouble())];
+    final raw = [for (final q in (x['trace'] as List? ?? [])) [for (final v in q as List) (v as num).toDouble()]];
+    final trace = [for (final q in raw) Pt(q[0], q[1])];
     final splits = [for (final v in (x['splits'] as List? ?? [])) (v as num).toInt()];
     final d = DateTime.tryParse('${x['created_at']}')?.toLocal();
+    final start = (d ?? DateTime.now()).subtract(Duration(seconds: sec));
     final src = x['source'] == null ? 'Porce\u2019run' : (x['source'] == 'sante' ? 'Apple Santé' : 'Health Connect');
     final maxS = splits.isEmpty ? 1 : splits.reduce((a, b) => a > b ? a : b);
+    // séries le long du parcours
+    final dist = <double>[0];
+    for (var i = 1; i < raw.length; i++) {
+      dist.add(dist.last + hav(raw[i - 1][0], raw[i - 1][1], raw[i][0], raw[i][1]));
+    }
+    final alt = <double>[], altX = <double>[], spd = <double>[], spdX = <double>[];
+    for (var i = 0; i < raw.length; i++) {
+      if (raw[i].length >= 3 && raw[i][2] != 0) {
+        alt.add(raw[i][2]);
+        altX.add(dist[i]);
+      }
+      if (raw[i].length >= 4 && i >= 3) {
+        final dt = raw[i][3] - raw[i - 3][3];
+        if (dt > 0) {
+          spd.add(((dist[i] - dist[i - 3]) / dt * 3.6).clamp(0, 40).toDouble());
+          spdX.add(dist[i]);
+        }
+      }
+    }
+    double climb = 0, cur = 0;
+    for (var i = 1; i < alt.length; i++) {
+      final dd = alt[i] - alt[i - 1];
+      cur = dd >= 0 ? cur + dd : (dd < -3 ? 0 : cur);
+      if (cur > climb) climb = cur;
+    }
+    final altMax = alt.isEmpty ? null : alt.reduce((a, b) => a > b ? a : b);
+    final vMax = spd.isEmpty ? null : spd.reduce((a, b) => a > b ? a : b);
+    const fg = Colors.white, mu = Color(0xFFB3B3B3);
+    Widget cell(String l, String v) => Column(children: [
+          Text(l, style: const TextStyle(color: mu, fontSize: 14)),
+          const SizedBox(height: 2),
+          Text(v, style: const TextStyle(color: fg, fontSize: 24, fontWeight: FontWeight.w800)),
+        ]);
+    Widget line(String l, String v) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Row(children: [Expanded(child: Text(l, style: const TextStyle(color: fg, fontSize: 16))), Text(v, style: const TextStyle(color: fg, fontSize: 17, fontWeight: FontWeight.w800))]),
+        );
+    Widget section(String t) => Padding(padding: const EdgeInsets.only(top: 26, bottom: 10), child: Text(t, style: const TextStyle(color: fg, fontSize: 24, fontWeight: FontWeight.w800)));
+    final h = MediaQuery.of(context).size.height;
     return Scaffold(
-      appBar: AppBar(title: Text(p == null ? 'Sortie' : 'Sortie de ${p.prenom}', style: const TextStyle(fontWeight: FontWeight.w700)), actions: [
-        if (x['user_id'] == me?.id)
-          IconButton(
-            tooltip: 'Modifier la publication',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: () async {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => PostEditor(a: x)));
-              final r = await sb.from('activities').select().eq('id', widget.id).maybeSingle();
-              if (mounted && r != null) setState(() => a = Map<String, dynamic>.from(r));
-            },
-          ),
-      ]),
+      backgroundColor: const Color(0xFF141414),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        leading: Padding(padding: const EdgeInsets.all(6), child: CircleAvatar(backgroundColor: Colors.black54, child: IconButton(icon: const Icon(Icons.arrow_back, color: Colors.white), onPressed: () => Navigator.pop(context)))),
+        actions: [
+          if (x['user_id'] == me?.id)
+            Padding(
+              padding: const EdgeInsets.all(6),
+              child: CircleAvatar(
+                backgroundColor: Colors.black54,
+                child: IconButton(
+                  tooltip: 'Modifier la publication',
+                  icon: const Icon(Icons.edit_outlined, color: Colors.white),
+                  onPressed: () async {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => PostEditor(a: x)));
+                    final r = await sb.from('activities').select().eq('id', widget.id).maybeSingle();
+                    if (mounted && r != null) setState(() => a = Map<String, dynamic>.from(r));
+                  },
+                ),
+              ),
+            ),
+        ],
+      ),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: EdgeInsets.fromLTRB(12, 6, 6, 6 + MediaQuery.of(context).viewInsets.bottom),
           child: Row(children: [
-            Expanded(child: TextField(controller: ctl, autofocus: widget.focusComment, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(hintText: 'Écris un commentaire', isDense: true, border: OutlineInputBorder()), onSubmitted: (_) => send())),
+            Expanded(child: TextField(controller: ctl, autofocus: widget.focusComment, style: const TextStyle(color: fg), textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(hintText: 'Écris un commentaire', hintStyle: TextStyle(color: mu), isDense: true, border: OutlineInputBorder()), onSubmitted: (_) => send())),
             IconButton(icon: Icon(Icons.send, color: kYellow), onPressed: send),
           ]),
         ),
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 30), children: [
-        Row(children: [
-          if (p != null) Avatar(p, size: 44),
-          const SizedBox(width: 10),
-          Expanded(child: Text('${p?.full ?? ''}\n${d == null ? '' : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} à ${d.hour}h${d.minute.toString().padLeft(2, '0')}'} · $src', style: const TextStyle(fontWeight: FontWeight.w600))),
-        ]),
-        const SizedBox(height: 12),
-        if ('${x['note'] ?? ''}'.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text('${x['note']}', style: const TextStyle(fontSize: 16, height: 1.35))),
-        if (trace.length > 1) ClipRRect(borderRadius: BorderRadius.circular(18), child: AnimTrace(trace: trace, height: 260)),
-        if (trace.length <= 1)
-          const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Pas de tracé GPS pour cette sortie.', style: TextStyle(color: kMuted))),
-        if (x['photo'] != null) Padding(padding: const EdgeInsets.only(top: 12), child: ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.network('${x['photo']}', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))),
-        const SizedBox(height: 14),
-        Glass(
-          child: Column(children: [
-            Row(children: [stat(km1(km), 'km'), stat(fmtTime(sec), 'temps'), stat(km > 0 ? fmtPace(sec / km) : '—', 'allure /km')]),
-            const SizedBox(height: 14),
-            Row(children: [
-              stat(x['bpm'] == null ? '—' : '${x['bpm']}', 'cardio moy.'),
-              stat(x['bpm_max'] == null ? '—' : '${x['bpm_max']}', 'cardio max'),
-              stat(x['elev'] == null ? '—' : '${x['elev']} m', 'dénivelé +'),
+      body: ListView(padding: EdgeInsets.zero, children: [
+        if (trace.length > 1) AnimTrace(trace: trace, height: h * .48) else SizedBox(height: MediaQuery.of(context).padding.top + 60),
+        Transform.translate(
+          offset: const Offset(0, -18),
+          child: Container(
+            decoration: const BoxDecoration(color: Color(0xFF141414), borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(3)))),
+              const SizedBox(height: 16),
+              Row(children: [
+                if (p != null) Avatar(p, size: 48),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(p?.full ?? '', style: const TextStyle(color: fg, fontSize: 17, fontWeight: FontWeight.w800)),
+                    Text('🏃 ${d == null ? '' : '${d.day} ${kMonthsLong[d.month - 1]} ${d.year} à ${start.hour}:${start.minute.toString().padLeft(2, '0')}'} · $src', style: const TextStyle(color: mu, fontSize: 13)),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 18),
+              Text(runTitle(start), style: const TextStyle(color: fg, fontSize: 28, fontWeight: FontWeight.w800)),
+              if ('${x['note'] ?? ''}'.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${x['note']}', style: const TextStyle(color: fg, fontSize: 16, height: 1.35))),
+              if (x['photo'] != null) Padding(padding: const EdgeInsets.only(top: 12), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network('${x['photo']}', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))),
+              const SizedBox(height: 20),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                childAspectRatio: 2.2,
+                children: [
+                  cell('Distance', '${km1(km)} km'),
+                  cell('Dénivelé positif', x['elev'] == null ? '—' : '${x['elev']} m'),
+                  cell('Durée', fmtTime(sec)),
+                  cell('Allure moy.', km > 0 ? '${fmtPace(sec / km)} /km' : '—'),
+                  cell('Altitude max', altMax == null ? '—' : '${altMax.round()} m'),
+                  cell('Vitesse max.', vMax == null ? '—' : '${vMax.toStringAsFixed(1).replaceAll('.', ',')} km/h'),
+                  if (x['bpm'] != null) cell('Cardio moy.', '${x['bpm']} bpm'),
+                  if (x['bpm_max'] != null) cell('Cardio max', '${x['bpm_max']} bpm'),
+                ],
+              ),
+              if (climb >= 1) ...[
+                const Divider(color: Colors.white12, height: 30),
+                Row(children: [
+                  const Icon(Icons.terrain, color: mu, size: 30),
+                  const SizedBox(width: 14),
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Plus grande ascension', style: TextStyle(color: fg, fontSize: 17)),
+                    Text('${climb.round()} m', style: const TextStyle(color: fg, fontSize: 16)),
+                  ]),
+                ]),
+              ],
+              if (spd.length > 3) ...[
+                section('Vitesse'),
+                AreaChart(xs: spdX, ys: spd, color: const Color(0xFF5B9BE6), unit: 'km/h', back: alt.length > 3 ? (altX, alt) : null),
+                line('Vitesse moy.', km > 0 && sec > 0 ? '${(km / sec * 3600).toStringAsFixed(1).replaceAll('.', ',')} km/h' : '—'),
+                line('Vitesse max.', '${vMax!.toStringAsFixed(1).replaceAll('.', ',')} km/h'),
+                line('Allure moy.', km > 0 ? '${fmtPace(sec / km)} /km' : '—'),
+                line('Durée', fmtTime(sec)),
+              ],
+              if (alt.length > 3) ...[
+                section('Altitude'),
+                AreaChart(xs: altX, ys: alt, color: const Color(0xFF6A6A64), unit: 'm'),
+                line('Dénivelé positif', x['elev'] == null ? '—' : '${x['elev']} m'),
+                line('Altitude max', '${altMax!.round()} m'),
+              ],
+              if (splits.isNotEmpty) ...[
+                section('Kilomètre par kilomètre'),
+                for (var i = 0; i < splits.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(children: [
+                      SizedBox(width: 44, child: Text('${i + 1}', style: const TextStyle(color: fg, fontWeight: FontWeight.w600))),
+                      Expanded(
+                        child: LayoutBuilder(builder: (_, c) => Align(
+                              alignment: Alignment.centerLeft,
+                              child: Container(height: 18, width: c.maxWidth * (splits[i] / maxS).clamp(.15, 1.0), decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(6))),
+                            )),
+                      ),
+                      SizedBox(width: 60, child: Text(fmtPace(splits[i].toDouble()), textAlign: TextAlign.right, style: const TextStyle(color: fg, fontWeight: FontWeight.w700))),
+                    ]),
+                  ),
+              ],
+              if (trace.length <= 1) const Padding(padding: EdgeInsets.only(top: 14), child: Text('Pas de tracé GPS pour cette sortie.', style: TextStyle(color: mu))),
+              section(coms.isEmpty ? 'Commentaires' : 'Commentaires (${coms.length})'),
+              if (coms.isEmpty) const Text('Sois le premier à commenter 💬', style: TextStyle(color: mu)),
+              for (final c in coms)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: GestureDetector(
+                    onLongPress: c['user_id'] == me?.id || me?.admin == true
+                        ? () async {
+                            await sb.from('comments').delete().eq('id', c['id']);
+                            loadComs();
+                          }
+                        : null,
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (people['${c['user_id']}'] != null) Avatar(people['${c['user_id']}']!, size: 30),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text.rich(TextSpan(style: const TextStyle(color: fg), children: [
+                          TextSpan(text: '${people['${c['user_id']}']?.prenom ?? ''}  ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          TextSpan(text: '${c['body']}'),
+                          TextSpan(text: '  ${ago(DateTime.parse('${c['created_at']}').toLocal())}', style: const TextStyle(color: mu, fontSize: 12)),
+                        ])),
+                      ),
+                    ]),
+                  ),
+                ),
             ]),
-          ]),
-        ),
-        if (splits.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          const Text('Kilomètre par kilomètre', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          for (var i = 0; i < splits.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(children: [
-                SizedBox(width: 44, child: Text('km ${i + 1}', style: const TextStyle(fontWeight: FontWeight.w600))),
-                Expanded(
-                  child: LayoutBuilder(builder: (_, c) => Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(height: 18, width: c.maxWidth * (splits[i] / maxS).clamp(.15, 1.0), decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(6))),
-                      )),
-                ),
-                SizedBox(width: 60, child: Text(fmtPace(splits[i].toDouble()), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700))),
-              ]),
-            ),
-        ],
-        const SizedBox(height: 16),
-        Text(coms.isEmpty ? 'Commentaires' : 'Commentaires (${coms.length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-        if (coms.isEmpty) const Padding(padding: EdgeInsets.only(top: 6), child: Text('Sois le premier à commenter 💬', style: TextStyle(color: kMuted))),
-        for (final c in coms)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: GestureDetector(
-              onLongPress: c['user_id'] == me?.id || me?.admin == true
-                  ? () async {
-                      await sb.from('comments').delete().eq('id', c['id']);
-                      loadComs();
-                    }
-                  : null,
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (people['${c['user_id']}'] != null) Avatar(people['${c['user_id']}']!, size: 30),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text.rich(TextSpan(children: [
-                    TextSpan(text: '${people['${c['user_id']}']?.prenom ?? ''}  ', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    TextSpan(text: '${c['body']}'),
-                    TextSpan(text: '  ${ago(DateTime.parse('${c['created_at']}').toLocal())}', style: const TextStyle(color: kMuted, fontSize: 12)),
-                  ])),
-                ),
-              ]),
-            ),
           ),
+        ),
       ]),
     );
   }
+}
+
+double hav(double a1, double o1, double a2, double o2) {
+  const r = 6371000.0, k = 0.017453292519943295;
+  final da = (a2 - a1) * k, dob = (o2 - o1) * k;
+  final h = math.sin(da / 2) * math.sin(da / 2) + math.cos(a1 * k) * math.cos(a2 * k) * math.sin(dob / 2) * math.sin(dob / 2);
+  return 2 * r * math.asin(math.sqrt(h));
+}
+
+/// Graphique en aire le long du parcours (axe km), façon Strava
+class AreaChart extends StatelessWidget {
+  const AreaChart({super.key, required this.xs, required this.ys, required this.color, required this.unit, this.back});
+  final List<double> xs, ys;
+  final Color color;
+  final String unit;
+  final (List<double>, List<double>)? back;
+  @override
+  Widget build(BuildContext context) => SizedBox(height: 220, width: double.infinity, child: CustomPaint(painter: _AreaPainter(xs, ys, color, unit, back)));
+}
+
+class _AreaPainter extends CustomPainter {
+  _AreaPainter(this.xs, this.ys, this.color, this.unit, this.back);
+  final List<double> xs, ys;
+  final Color color;
+  final String unit;
+  final (List<double>, List<double>)? back;
+
+  void txt(Canvas c, String t, Offset o, {bool right = false}) {
+    final tp = TextPainter(text: TextSpan(text: t, style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 11)), textDirection: TextDirection.ltr)..layout();
+    tp.paint(c, right ? o - Offset(tp.width, tp.height / 2) : o);
+  }
+
+  @override
+  void paint(Canvas c, Size s) {
+    const left = 38.0, bottom = 20.0;
+    final w = s.width - left, h = s.height - bottom;
+    final xMax = xs.last <= 0 ? 1.0 : xs.last;
+    var lo = ys.reduce(math.min), hi = ys.reduce(math.max);
+    if (unit == 'km/h') lo = 0;
+    if (hi - lo < 1) hi = lo + 1;
+    final pad = (hi - lo) * .12;
+    lo = unit == 'km/h' ? 0 : lo - pad;
+    hi += pad;
+    final grid = Paint()..color = Colors.white12;
+    for (var i = 0; i <= 4; i++) {
+      final y = h * i / 4;
+      c.drawLine(Offset(left, y), Offset(s.width, y), grid);
+      txt(c, (hi - (hi - lo) * i / 4).round().toString(), Offset(left - 4, y), right: true);
+    }
+    txt(c, unit, Offset(0, h + 4));
+    for (var k = 1; k * 1000 < xMax; k++) {
+      final x = left + w * k * 1000 / xMax;
+      c.drawLine(Offset(x, 0), Offset(x, h), grid);
+      txt(c, '$k km', Offset(x - 12, h + 4));
+    }
+    Path area(List<double> X, List<double> Y, double l0, double h0) {
+      final p = Path()..moveTo(left, h);
+      for (var i = 0; i < X.length; i++) {
+        p.lineTo(left + w * X[i] / xMax, h - h * ((Y[i] - l0) / (h0 - l0)).clamp(0.0, 1.0));
+      }
+      return p
+        ..lineTo(left + w * X.last / xMax, h)
+        ..close();
+    }
+    final b = back;
+    if (b != null && b.$2.length > 1) {
+      final bl = b.$2.reduce(math.min), bh = b.$2.reduce(math.max) + 1;
+      c.drawPath(area(b.$1, b.$2, bl - (bh - bl) * .2, bh), Paint()..color = Colors.white.withValues(alpha: .13));
+    }
+    c.drawPath(area(xs, ys, lo, hi), Paint()..color = color.withValues(alpha: .85));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
 /// Bouton « + » : choisir une de ses sorties puis la publier avec un texte et une photo
