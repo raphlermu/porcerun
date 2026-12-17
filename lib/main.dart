@@ -839,7 +839,7 @@ class _RunDetailState extends State<RunDetail> {
     final s = runStart(widget.run);
     if (s == null) return false;
     final now = DateTime.now();
-    return now.isAfter(s.subtract(const Duration(minutes: 15))) && now.isBefore(s.add(const Duration(minutes: 30)));
+    return now.isAfter(s.subtract(const Duration(hours: 2))) && now.isBefore(s.add(const Duration(minutes: 30)));
   }
 
   bool get today {
@@ -856,7 +856,7 @@ class _RunDetailState extends State<RunDetail> {
     geocodePlace(widget.run.lieu ?? '').then((c) {
       if (c != null && mounted) setState(() => startPt = Pt(c.$1, c.$2));
     });
-    posTimer = Timer.periodic(const Duration(seconds: 20), (_) => tickPos());
+    posTimer = Timer.periodic(const Duration(seconds: 10), (_) => tickPos());
     tickPos();
   }
 
@@ -896,13 +896,13 @@ class _RunDetailState extends State<RunDetail> {
   }
 
   String eta(LivePos p) {
-    final target = route.isNotEmpty ? route.first : (positions.where((x) => checkedIn.contains('${widget.run.id}:${x.userId}')).map((x) => x.pt).firstOrNull ?? myPos);
+    final target = startPt ?? (route.isNotEmpty ? route.first : null) ?? (positions.where((x) => checkedIn.contains('${widget.run.id}:${x.userId}')).map((x) => x.pt).firstOrNull ?? myPos);
     if (target == null) return 'en route';
     final d = metersBetween(p.pt, target);
     if (d < 80) return 'est sur place';
-    final v = p.speed > 1.5 ? p.speed : (d > 3000 ? 11.0 : 1.4);
+    final v = p.speed > 1.5 ? p.speed / 1.25 : (d > 3000 ? 11.0 : 1.4);
     final min = (d / v / 60).ceil();
-    return 'à ${d >= 1000 ? '${km1(d / 1000)} km' : '${d.round()} m'} · arrive dans ~$min min';
+    return 'arrive dans ~$min min (vers ${DateTime.now().add(Duration(minutes: min)).hour}h${DateTime.now().add(Duration(minutes: min)).minute.toString().padLeft(2, '0')})';
   }
 
   @override
@@ -1080,14 +1080,13 @@ class _RunDetailState extends State<RunDetail> {
                 value: sharing,
                 activeColor: kYellow,
                 onChanged: toggleShare,
-                title: const Text('Partager ma position avant le départ', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('Les inscrits voient dans combien de temps tu arrives. S\u2019arrête quand tu quittes cet écran.'),
+                title: const Text('🚗 Je pars : prévenir de mon arrivée', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Les inscrits voient dans combien de temps tu arrives (pas ta position), mis à jour toutes les 10 s. Garde cet écran ouvert.'),
               ),
             ),
-            if (positions.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              RouteMap(points: route, height: 200, others: [for (final p in positions) (p.pt, people[p.userId]?.prenom ?? '?')]),
-            ],
+            for (final p in positions)
+              if (p.userId != me?.id && !checkedIn.contains('${widget.run.id}:${p.userId}'))
+                Padding(padding: const EdgeInsets.only(top: 8), child: Text('🚗 ${people[p.userId]?.prenom ?? '?'} ${eta(p)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: kOrange))),
           ],
         ],
         if (r.joined) ...[
