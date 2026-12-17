@@ -472,7 +472,7 @@ class _ActivityPageState extends State<ActivityPage> {
                 physics: const NeverScrollableScrollPhysics(),
                 childAspectRatio: 2.2,
                 children: [
-                  cell('Distance', '${km1(km)} km'),
+                  cell('Distance', '${km2(km)} km'),
                   cell('Dénivelé positif', x['elev'] == null ? '—' : '${x['elev']} m'),
                   cell('Durée', fmtTime(sec)),
                   cell('Allure moy.', km > 0 ? '${fmtPace(sec / km)} /km' : '—'),
@@ -722,7 +722,7 @@ class _PostEditorState extends State<PostEditor> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         ActivityCard(a: {...a, 'note': null, 'photo': null}),
         const SizedBox(height: 14),
-        TextField(controller: ctl, maxLines: 4, minLines: 2, maxLength: 400, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: 'Raconte ta sortie : ${km1(km)} km en ${fmtTime(sec)}, comment c\u2019était ?', border: const OutlineInputBorder())),
+        TextField(controller: ctl, maxLines: 4, minLines: 2, maxLength: 400, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: 'Raconte ta sortie : ${km2(km)} km en ${fmtTime(sec)}, comment c\u2019était ?', border: const OutlineInputBorder())),
         if (photo != null)
           Stack(children: [
             ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network(photo!, height: 220, width: double.infinity, fit: BoxFit.cover)),
@@ -803,7 +803,7 @@ class ActivityCard extends StatelessWidget {
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(children: [stat('Distance', '${km1(km)} km'), stat('Allure', km > 0 ? '${fmtPace(sec / km)} /km' : '—'), stat('Temps', fmtTime(sec))]),
+            child: Row(children: [stat('Distance', '${km2(km)} km'), stat('Allure', km > 0 ? '${fmtPace(sec / km)} /km' : '—'), stat('Temps', fmtTime(sec))]),
           ),
           const SizedBox(height: 10),
           if (trace.length > 1 || a['photo'] != null)
@@ -827,7 +827,7 @@ class ActivityCard extends StatelessWidget {
               icon: const Icon(Icons.mode_comment_outlined, color: kMuted, size: 20),
               label: Text(comments.isEmpty ? 'Commenter' : '${comments.length}', style: const TextStyle(color: kMuted, fontWeight: FontWeight.w700)),
             ),
-            IconButton(icon: const Icon(Icons.ios_share, color: kMuted, size: 20), onPressed: () => Share.share('${p?.prenom ?? ''} : ${runTitle(start).toLowerCase()} de ${km1(km)} km en ${fmtTime(sec)}${km > 0 ? ' (${fmtPace(sec / km)} /km)' : ''} sur Porce\u2019run 🏃')),
+            IconButton(icon: const Icon(Icons.ios_share, color: kMuted, size: 20), onPressed: () => Share.share('${p?.prenom ?? ''} : ${runTitle(start).toLowerCase()} de ${km2(km)} km en ${fmtTime(sec)}${km > 0 ? ' (${fmtPace(sec / km)} /km)' : ''} sur Porce\u2019run 🏃')),
             const Spacer(),
             const Padding(padding: EdgeInsets.only(right: 14), child: Icon(Icons.chevron_right, color: kMuted)),
           ]),
