@@ -421,12 +421,13 @@ class _MessagesPageState extends State<MessagesPage> {
               Avatar(p, size: 48),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(child: PName(p, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-                  if ((me?.admin ?? false) && p.age > 0) Text('  ${p.age} ans', style: const TextStyle(fontSize: 13, color: kMuted)),
-                  if ((me?.admin ?? false) && active != null && !active!.contains(p.id) && p.id != me?.id)
-                    GestureDetector(onTap: () => remindSante(p), child: const Text('  · aucune sortie 📲', style: TextStyle(fontSize: 12, color: Color(0xFFE08A1E), fontWeight: FontWeight.w700))),
-                ]),
+                PName(p, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                if (me?.admin ?? false)
+                  Wrap(children: [
+                    if (p.age > 0) Text('${p.age} ans  ', style: const TextStyle(fontSize: 13, color: kMuted)),
+                    if (active != null && !active!.contains(p.id) && p.id != me?.id)
+                      GestureDetector(onTap: () => remindSante(p), child: const Text('aucune sortie 📲', style: TextStyle(fontSize: 12, color: Color(0xFFE08A1E), fontWeight: FontWeight.w700))),
+                  ]),
                 Text(p.id == me?.id ? 'Toi' : p.seenText, style: TextStyle(fontSize: 13, color: p.online ? const Color(0xFF1E9E5A) : kMuted, fontWeight: p.online ? FontWeight.w700 : FontWeight.w400)),
               ])),
               if ((me?.admin ?? false) && latest.isNotEmpty && p.id != me?.id)
