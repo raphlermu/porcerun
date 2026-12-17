@@ -1,3 +1,5 @@
+import 'package:url_launcher/url_launcher.dart';
+import 'dart:io';
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -285,6 +287,22 @@ class _MessagesPageState extends State<MessagesPage> {
   Map<String, int> latest = {};
   Set<String>? active;
 
+  Future<void> remindSante(Profile p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Relancer ${p.prenom} ?'),
+        content: const Text('Il recevra un message avec un bouton « Importer mes courses » pour relier sa montre (Garmin, Apple Watch…) ou Strava via Santé.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Envoyer'))],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await sb.from('messages').insert({'from_id': me!.id, 'to_id': p.id, 'body': '📲 On ne voit pas encore tes sorties sur Porce\u2019run ! Touche le bouton ci-dessous pour importer tes courses (montre Garmin, Apple Watch, Strava… via ${p.platform == 'android' ? 'Health Connect' : 'Santé'}).'});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Relance envoyée à ${p.prenom}')));
+    } catch (_) {}
+  }
+
   Future<void> remind(Profile p) async {
     try {
       await sb.from('messages').insert({'from_id': me!.id, 'to_id': p.id, 'body': '🔔 Une nouvelle version de Porce\u2019run est dispo ! Pense à la mettre à jour (${p.platform == 'ios' ? 'dans TestFlight' : 'en ouvrant l\u2019appli'}) 🙂'});
@@ -405,7 +423,8 @@ class _MessagesPageState extends State<MessagesPage> {
                 Row(children: [
                   Flexible(child: PName(p, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
                   if ((me?.admin ?? false) && p.age > 0) Text('  ${p.age} ans', style: const TextStyle(fontSize: 13, color: kMuted)),
-                  if ((me?.admin ?? false) && active != null && !active!.contains(p.id)) const Text('  · aucune sortie (14 j)', style: TextStyle(fontSize: 12, color: Color(0xFFE08A1E))),
+                  if ((me?.admin ?? false) && active != null && !active!.contains(p.id) && p.id != me?.id)
+                    GestureDetector(onTap: () => remindSante(p), child: const Text('  · aucune sortie 📲', style: TextStyle(fontSize: 12, color: Color(0xFFE08A1E), fontWeight: FontWeight.w700))),
                 ]),
                 Text(p.id == me?.id ? 'Toi' : p.seenText, style: TextStyle(fontSize: 13, color: p.online ? const Color(0xFF1E9E5A) : kMuted, fontWeight: p.online ? FontWeight.w700 : FontWeight.w400)),
               ])),
@@ -643,7 +662,26 @@ class BubbleList extends StatelessWidget {
               constraints: BoxConstraints(maxWidth: maxW),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               decoration: BoxDecoration(color: m.mine ? kYellow : cardColor(context), borderRadius: radius),
-              child: Text(m.text, style: TextStyle(fontSize: 15.5, color: m.mine ? kAsphalt : null)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(m.text, style: TextStyle(fontSize: 15.5, color: m.mine ? kAsphalt : null)),
+                if (!m.mine && (m.text.startsWith('📲 ') || m.text.startsWith('🔔 Une nouvelle version')))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: kYellow),
+                      onPressed: () async {
+                        if (m.text.startsWith('📲 ')) {
+                          final r = await importSante().catchError((e) => 'Erreur : $e');
+                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
+                        } else {
+                          await launchUrl(Uri.parse(Platform.isIOS ? 'itms-beta://' : kApkUrl), mode: LaunchMode.externalApplication);
+                        }
+                      },
+                      icon: Icon(m.text.startsWith('📲 ') ? Icons.favorite : Icons.system_update),
+                      label: Text(m.text.startsWith('📲 ') ? 'Importer mes courses' : 'Mettre à jour'),
+                    ),
+                  ),
+              ]),
             )),
           ]),
         ]),
