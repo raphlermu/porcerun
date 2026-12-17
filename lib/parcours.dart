@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
@@ -18,7 +21,9 @@ import 'weather.dart' show wLat, wLon;
 // ---------------------------------------------------------------------------
 
 class Parcours {
-  Parcours(this.id, this.name, this.km, this.pts, this.by);
+  Parcours(this.id, this.name, this.km, this.pts, this.by, {this.elev, this.photo});
+  final int? elev;
+  final String? photo;
   final int id;
   final String name;
   final double km;
@@ -63,6 +68,8 @@ Future<List<Parcours>> loadParcours() async {
           ((r['km'] ?? 0) as num).toDouble(),
           [for (final p in (r['points'] as List? ?? [])) Pt(((p as List)[0] as num).toDouble(), (p[1] as num).toDouble())],
           r['created_by'] as String?,
+          elev: (r['elev'] as num?)?.toInt(),
+          photo: r['photo'] as String?,
         ),
     ];
   } catch (_) {
@@ -82,16 +89,28 @@ List<Pt> simplify(List<Pt> pts) {
   return out;
 }
 
-Future<String?> saveParcours(String name, double km, List<Pt> pts) async {
+Future<String?> saveParcours(String name, double km, List<Pt> pts, {int? elev, String? photo}) async {
+  final extra = {if (elev != null) 'elev': elev, if (photo != null) 'photo': photo};
   try {
+    await sb.from('parcours').insert({
+      ...extra,
+      'name': name,
+      'km': double.parse(km.toStringAsFixed(2)),
+      'points': [for (final p in simplify(pts)) [double.parse(p.lat.toStringAsFixed(6)), double.parse(p.lon.toStringAsFixed(6))]],
+    });
+    return null;
+  } catch (_) {
+    if (extra.isEmpty) return 'erreur';
+    try {
     await sb.from('parcours').insert({
       'name': name,
       'km': double.parse(km.toStringAsFixed(2)),
       'points': [for (final p in simplify(pts)) [double.parse(p.lat.toStringAsFixed(6)), double.parse(p.lon.toStringAsFixed(6))]],
     });
     return null;
-  } catch (e) {
-    return '$e';
+    } catch (e) {
+      return '$e';
+    }
   }
 }
 
@@ -186,13 +205,14 @@ class _ParcoursPageState extends State<ParcoursPage> {
       final res = await FilePicker.platform.pickFiles(type: FileType.any, withData: true);
       final b = res?.files.single.bytes;
       if (b == null) return;
-      final pts = parseGpx(utf8.decode(b, allowMalformed: true));
+      final xml = utf8.decode(b, allowMalformed: true);
+      final pts = parseGpx(xml);
       if (pts.length < 2) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ce fichier ne contient pas de tracé GPX.')));
         return;
       }
       if (!mounted) return;
-      await askSaveParcours(context, lengthKm(pts), pts);
+      await askSaveParcours(context, lengthKm(pts), pts, elev: gpxElev(xml));
       load();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import impossible : $e')));
@@ -317,7 +337,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                                 child: Row(children: [
                                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Text(p.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                                    Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km${people[p.by]?.prenom != null ? ' · par ${people[p.by]!.prenom}' : ''}${voteLabel(p.id)}', style: const TextStyle(color: kMuted)),
+                                    Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km${people[p.by]?.prenom != null ? ' · par ${people[p.by]!.prenom}' : ''}${p.elev != null ? ' · ↗ ${p.elev} m' : ''}${voteLabel(p.id)}', style: const TextStyle(color: kMuted)),
                                   ])),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -398,9 +418,10 @@ class _ParcoursDetailState extends State<ParcoursDetail> {
     return Scaffold(
       appBar: AppBar(title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(padding: const EdgeInsets.all(20), children: [
+        if (p.photo != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.network(p.photo!, height: 180, width: double.infinity, fit: BoxFit.cover))),
         SatMap(points: p.pts, height: 300),
         const SizedBox(height: 14),
-        Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
+        Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km${p.elev != null ? '  ·  ↗ ${p.elev} m' : ''}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
         if (people[p.by] != null) Text('Parcours partagé par ${people[p.by]!.full}', style: const TextStyle(color: kMuted)),
         if (parcoursVotes[p.id] != null)
           Padding(
@@ -452,24 +473,87 @@ class _ParcoursDetailState extends State<ParcoursDetail> {
 }
 
 // Fenêtre pour nommer et enregistrer le parcours d'une sortie
-Future<void> askSaveParcours(BuildContext context, double km, List<Pt> trail) async {
-  final ctrl = TextEditingController();
+/// Nom proposé automatiquement : rue ou lieu-dit au point le plus éloigné du départ
+Future<String> suggestName(List<Pt> pts, double km) async {
+  if (pts.length < 2) return '';
+  var far = pts.first, best = 0.0;
+  for (final p in pts) {
+    final d = Geolocator.distanceBetween(pts.first.lat, pts.first.lon, p.lat, p.lon);
+    if (d > best) {
+      best = d;
+      far = p;
+    }
+  }
+  final loop = Geolocator.distanceBetween(pts.first.lat, pts.first.lon, pts.last.lat, pts.last.lon) < 300;
+  try {
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    final r = await c.getUrl(Uri.https('photon.komoot.io', '/reverse', {'lat': '${far.lat}', 'lon': '${far.lon}', 'lang': 'fr', 'limit': '1'}));
+    r.headers.set('User-Agent', 'Porcerun/1.0 (fr.raphael.runapp)');
+    final j = jsonDecode(await (await r.close()).transform(utf8.decoder).join()) as Map<String, dynamic>;
+    c.close();
+    final pr = ((j['features'] as List?)?.firstOrNull as Map?)?['properties'] as Map?;
+    final n = '${pr?['street'] ?? pr?['name'] ?? pr?['city'] ?? ''}'.trim();
+    if (n.isNotEmpty) return '${loop ? 'Boucle' : 'Parcours'} ${RegExp(r'^[AEIOUYHÉ]', caseSensitive: false).hasMatch(n) ? 'de l\u2019' : 'de '}$n · ${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+  } catch (_) {}
+  return '${loop ? 'Boucle' : 'Parcours'} de ${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+}
+
+Future<void> askSaveParcours(BuildContext context, double km, List<Pt> trail, {int? elev}) async {
+  Uint8List? photo;
+  final ctrl = TextEditingController(text: await suggestName(trail, km));
+  if (!context.mounted) return;
   final name = await showDialog<String>(
     context: context,
-    builder: (c) => AlertDialog(
+    builder: (c) => StatefulBuilder(builder: (c, setD) => AlertDialog(
       title: const Text('Enregistrer ce parcours'),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${km.toStringAsFixed(1).replaceAll('.', ',')} km · il sera visible par tous les coureurs du village.', style: const TextStyle(color: kMuted)),
+        Text('${km.toStringAsFixed(1).replaceAll('.', ',')} km${elev != null ? ' · ↗ $elev m de dénivelé' : ''} · visible par tous les coureurs du village.', style: const TextStyle(color: kMuted)),
         const SizedBox(height: 12),
-        TextField(controller: ctrl, autofocus: true, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Nom du parcours (ex. Boucle de l’étang)')),
+        TextField(controller: ctrl, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Nom du parcours')),
+        const SizedBox(height: 10),
+        if (photo != null) ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(photo!, height: 110, width: double.infinity, fit: BoxFit.cover)),
+        TextButton.icon(
+          icon: const Icon(Icons.add_photo_alternate_outlined),
+          label: Text(photo == null ? 'Ajouter une photo (facultatif)' : 'Changer la photo'),
+          onPressed: () async {
+            final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+            if (x != null) {
+              final b = await x.readAsBytes();
+              setD(() => photo = b);
+            }
+          },
+        ),
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
         FilledButton(onPressed: () => Navigator.pop(c, ctrl.text.trim()), child: const Text('Enregistrer')),
       ],
-    ),
+    )),
   );
   if (name == null || name.isEmpty || !context.mounted) return;
-  final err = await saveParcours(name, km, trail);
+  String? url;
+  if (photo != null) {
+    try {
+      final path = '${me!.id}/parcours_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await sb.storage.from('chat').uploadBinary(path, photo!, fileOptions: const FileOptions(contentType: 'image/jpeg'));
+      url = sb.storage.from('chat').getPublicUrl(path);
+    } catch (_) {}
+  }
+  final err = await saveParcours(name, km, trail, elev: elev, photo: url);
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err == null ? 'Parcours « $name » partagé 🎉' : 'Parcours non enregistré.')));
+}
+
+
+/// Dénivelé positif calculé depuis les altitudes <ele> du GPX
+int? gpxElev(String xml) {
+  final e = [for (final m in RegExp(r'<ele>\s*([-0-9.]+)\s*</ele>').allMatches(xml)) double.tryParse(m.group(1)!)].whereType<double>().toList();
+  if (e.length < 2) return null;
+  var gain = 0.0, ref = e.first;
+  for (final v in e) {
+    if ((v - ref).abs() >= 3) {
+      if (v > ref) gain += v - ref;
+      ref = v;
+    }
+  }
+  return gain.round();
 }
