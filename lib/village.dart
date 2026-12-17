@@ -57,7 +57,6 @@ class _FeedPageState extends State<FeedPage> {
       try {
         final an = await sb.from('announcements').select().order('created_at', ascending: false).limit(1);
         annonce = an.isEmpty ? null : Map<String, dynamic>.from(an.first);
-        if (annonce != null && DateTime.now().difference(DateTime.parse('${annonce!['created_at']}')).inDays > 14) annonce = null;
       } catch (_) {}
       final tot = <String, double>{};
       for (final r in b) {
@@ -897,7 +896,7 @@ Future<void> broadcast(BuildContext context) async {
         TextField(controller: t, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Titre (facultatif)', hintText: 'Ex. Course nocturne samedi')),
         TextField(controller: b, minLines: 3, maxLines: 6, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Message')),
         const SizedBox(height: 8),
-        const Text('Tous les membres reçoivent une notification, et le message s\u2019affiche en haut du Fil pendant 2 semaines.', style: TextStyle(fontSize: 12, color: kMuted)),
+        const Text('Tous les membres reçoivent une notification, et le message reste en haut du Fil.', style: TextStyle(fontSize: 12, color: kMuted)),
       ]),
       actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Envoyer à tous'))],
     ),
