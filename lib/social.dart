@@ -1624,15 +1624,18 @@ class MemberPage extends StatefulWidget {
 class _MemberPageState extends State<MemberPage> {
   int? sorties;
   double? km;
+  List<Map<String, dynamic>> acts = [];
 
   @override
   void initState() {
     super.initState();
-    sb.from('activities').select('km').eq('user_id', widget.p.id).then((rows) {
+    sb.from('activities').select('id,user_id,km,seconds,created_at,sport,source,trace').eq('user_id', widget.p.id).order('created_at', ascending: false).limit(200).then((rows) {
       if (!mounted) return;
+      final l = [for (final r in dedupeActs(rows)) if (r['sport'] != 'marche') r];
       setState(() {
-        sorties = rows.length;
-        km = rows.fold<double>(0, (a, r) => a + ((r['km'] as num?)?.toDouble() ?? 0));
+        acts = l;
+        sorties = l.length;
+        km = l.fold<double>(0, (a, r) => a + ((r['km'] as num?)?.toDouble() ?? 0));
       });
     }).catchError((_) {});
   }
@@ -1674,6 +1677,14 @@ class _MemberPageState extends State<MemberPage> {
           ]),
         ),
         const SizedBox(height: 18),
+        if (acts.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Text('Sorties de ${p.prenom}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          for (final a in acts.take(30)) Padding(padding: const EdgeInsets.only(bottom: 12), child: ActivityCard(a: a)),
+        ],
+        const SizedBox(height: 8),
+        if (p.id != me?.id)
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: kYellow, padding: const EdgeInsets.symmetric(vertical: 14)),
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))),

@@ -26,6 +26,9 @@ final glucoseNow = ValueNotifier<Glucose?>(null);
 String? _session;
 
 Future<bool> glucoseEnabled() async => (await _store.read(key: 'dex_on')) == '1';
+/// Option : alerte si la glycémie chute de 0,20 g/L (20 mg/dL) d'un coup
+Future<bool> glucoseDropOn() async => await _store.read(key: 'dex_drop') == '1';
+void Function(int drop)? onGlucoseDrop;
 Future<int> glucoseLow() async => int.tryParse(await _store.read(key: 'dex_low') ?? '') ?? 80;
 
 Future<String?> _login() async {
@@ -57,7 +60,11 @@ Future<Glucose?> readGlucose() async {
     final m = l.first as Map;
     final ms = int.tryParse(RegExp(r'\d+').firstMatch('${m['WT']}')?.group(0) ?? '') ?? 0;
     final g = Glucose((m['Value'] as num).toInt(), '${m['Trend']}', DateTime.fromMillisecondsSinceEpoch(ms));
+    final prev = glucoseNow.value;
     glucoseNow.value = g;
+    if (prev != null && g.at.isAfter(prev.at) && g.at.difference(prev.at).inMinutes <= 15 && prev.value - g.value >= 20 && await glucoseDropOn()) {
+      onGlucoseDrop?.call(prev.value - g.value);
+    }
     return g;
   } catch (_) {
     return null;
@@ -86,10 +93,11 @@ class _GlucoseTileState extends State<GlucoseTile> {
     final u = TextEditingController(text: await _store.read(key: 'dex_user') ?? '');
     final p = TextEditingController();
     final low = TextEditingController(text: '${await glucoseLow()}');
+    var drop = await glucoseDropOn();
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => StatefulBuilder(builder: (c, setD) => AlertDialog(
         title: const Text('Glycémie Dexcom'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -97,17 +105,25 @@ class _GlucoseTileState extends State<GlucoseTile> {
             TextField(controller: u, decoration: const InputDecoration(labelText: 'Identifiant Dexcom'), autocorrect: false),
             TextField(controller: p, decoration: const InputDecoration(labelText: 'Mot de passe Dexcom'), obscureText: true),
             TextField(controller: low, decoration: const InputDecoration(labelText: 'Alerte basse (mg/dL)'), keyboardType: TextInputType.number),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: drop,
+              onChanged: (v) => setD(() => drop = v ?? false),
+              title: const Text('Alerte chute rapide', style: TextStyle(fontSize: 14)),
+              subtitle: const Text('Baisse de 0,20 g/L (20 mg/dL) ou plus d\u2019un coup', style: TextStyle(fontSize: 12)),
+            ),
             const SizedBox(height: 8),
             const Text('Affichage indicatif pendant la course : pour décider d\u2019une correction, garde ton appli habituelle.', style: TextStyle(fontSize: 12)),
           ]),
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Enregistrer'))],
-      ),
+      )),
     );
     if (ok != true) return;
     await _store.write(key: 'dex_user', value: u.text.trim());
     if (p.text.isNotEmpty) await _store.write(key: 'dex_pass', value: p.text);
     await _store.write(key: 'dex_low', value: low.text.trim());
+    await _store.write(key: 'dex_drop', value: drop ? '1' : '0');
     await _store.write(key: 'dex_on', value: '1');
     _session = null;
     final g = await readGlucose();

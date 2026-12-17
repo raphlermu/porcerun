@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:health/health.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,7 +45,10 @@ Future<String> importSante({int days = 60}) async {
     final sec = w.dateTo.difference(w.dateFrom).inSeconds;
     if (m < 500 || sec < 60) continue;
     final b = hr.where((p) => !p.dateFrom.isBefore(w.dateFrom) && !p.dateFrom.isAfter(w.dateTo)).map((p) => (p.value as NumericHealthValue).numericValue.toDouble()).toList();
+    final tr = await workoutTrace(w.dateFrom, w.dateTo);
     rows.add({
+      if (tr.$1.isNotEmpty) 'trace': tr.$1,
+      if (tr.$2 > 0) 'elev': tr.$2,
       'km': double.parse((m / 1000).toStringAsFixed(2)),
       'seconds': sec,
       'created_at': w.dateTo.toUtc().toIso8601String(),
@@ -66,7 +70,18 @@ Future<String> importSante({int days = 60}) async {
       return dup;
     });
   } catch (_) {}
-  if (rows.isNotEmpty) await sb.from('activities').upsert(rows, onConflict: 'ext_id', ignoreDuplicates: true);
+  if (rows.isNotEmpty) {
+    try {
+      await sb.from('activities').upsert(rows, onConflict: 'ext_id', ignoreDuplicates: true);
+    } catch (_) {
+      for (final r in rows) {
+        r.remove('trace');
+        r.remove('elev');
+      }
+      await sb.from('activities').upsert(rows, onConflict: 'ext_id', ignoreDuplicates: true);
+    }
+  }
+  await backfillRoutes();
   if (rows.isNotEmpty) (await SharedPreferences.getInstance()).setString('santeSync', end.toIso8601String());
   return rows.isEmpty ? 'Aucune séance de course trouvée sur $days jours' : '${rows.length} séances importées ✅';
 }
@@ -166,4 +181,43 @@ Future<void> askSanteOnce(BuildContext context) async {
   if (yes != true) return;
   final r = await importSante().catchError((e) => 'Erreur : $e');
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
+}
+
+
+const _wch = MethodChannel('porcerun/watch');
+
+/// Tracé GPS + dénivelé d'un entraînement Santé (iPhone)
+Future<(List<List<double>>, int)> workoutTrace(DateTime from, DateTime to) async {
+  if (!Platform.isIOS) return (<List<double>>[], 0);
+  try {
+    final l = await _wch.invokeMethod<List>('route', {'start': from.millisecondsSinceEpoch.toDouble(), 'end': to.millisecondsSinceEpoch.toDouble()});
+    final pts = [for (final p in l ?? []) [for (final v in p as List) (v as num).toDouble()]];
+    if (pts.length < 2) return (<List<double>>[], 0);
+    var gain = 0.0, alt = pts.first[2];
+    for (final p in pts) {
+      if ((p[2] - alt).abs() >= 2) {
+        if (p[2] > alt) gain += p[2] - alt;
+        alt = p[2];
+      }
+    }
+    final step = (pts.length / 600).ceil().clamp(1, 1000);
+    return ([for (var i = 0; i < pts.length; i += step) [double.parse(pts[i][0].toStringAsFixed(5)), double.parse(pts[i][1].toStringAsFixed(5))]], gain.round());
+  } catch (_) {
+    return (<List<double>>[], 0);
+  }
+}
+
+/// Ajoute le tracé aux sorties déjà importées qui n'en ont pas (sans rien supprimer)
+Future<void> backfillRoutes() async {
+  if (!Platform.isIOS) return;
+  try {
+    final rows = await sb.from('activities').select('id,created_at,seconds').eq('user_id', sb.auth.currentUser!.id).not('source', 'is', null).isFilter('trace', null).limit(60);
+    for (final r in rows) {
+      final end = DateTime.parse('${r['created_at']}').toLocal();
+      final st = end.subtract(Duration(seconds: (r['seconds'] as num).toInt()));
+      final tr = await workoutTrace(st, end);
+      if (tr.$1.isEmpty) continue;
+      await sb.from('activities').update({'trace': tr.$1, if (tr.$2 > 0) 'elev': tr.$2}).eq('id', r['id']);
+    }
+  } catch (_) {}
 }

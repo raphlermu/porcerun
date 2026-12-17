@@ -106,7 +106,19 @@ Future<void> watchStart(List<Pt> route, String title) async {
 
 int _lastLive = 0;
 int _low = 80;
-Future<void> initGlucoseLow() async => _low = await glucoseLow();
+DateTime _dropAt = DateTime(2000);
+Future<void> initGlucoseLow() async {
+  _low = await glucoseLow();
+  onGlucoseDrop = (d) {
+    _dropAt = DateTime.now();
+    if (_notifReady) {
+      _notif.show(78, 'Glycémie en chute rapide', '−$d mg/dL d\u2019un coup (${glucoseNow.value?.label ?? ''})', const NotificationDetails(
+        android: AndroidNotificationDetails('glycemie', 'Glycémie', importance: Importance.high, priority: Priority.high),
+        iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true, interruptionLevel: InterruptionLevel.timeSensitive),
+      )).catchError((_) {});
+    }
+  };
+}
 void watchLive(double km, int sec) {
   if (!Platform.isIOS || sec == _lastLive || sec % 2 != 0) return;
   _lastLive = sec;
@@ -116,7 +128,7 @@ void watchLive(double km, int sec) {
     pace = "${p ~/ 60}'${(p % 60).round().toString().padLeft(2, '0')}\"";
   }
   final g = glucoseNow.value;
-  _ch.invokeMethod('message', {'type': 'live', 'km': km, 'sec': sec, 'pace': pace, 'turn': wTurnText, 'left': wTurnLeft, 'dist': wTurnDist, 'bg': g == null || g.minutes > 15 ? '' : g.label, 'low': g != null && g.minutes <= 15 && g.value < _low}).catchError((_) {});
+  _ch.invokeMethod('message', {'type': 'live', 'km': km, 'sec': sec, 'pace': pace, 'turn': wTurnText, 'left': wTurnLeft, 'dist': wTurnDist, 'bg': g == null || g.minutes > 15 ? '' : g.label, 'low': g != null && g.minutes <= 15 && (g.value < _low || DateTime.now().difference(_dropAt).inMinutes < 5)}).catchError((_) {});
 }
 
 /// Virage : notification (relayée par toutes les montres) + vibration Apple Watch

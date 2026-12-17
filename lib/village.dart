@@ -30,7 +30,7 @@ class _FeedPageState extends State<FeedPage> {
       final now = DateTime.now();
       final since = now.subtract(const Duration(days: 14)).toUtc().toIso8601String();
       final m0 = DateTime(now.year, now.month).toUtc().toIso8601String();
-      final a0 = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport,source').gte('created_at', since).order('created_at', ascending: false).limit(120);
+      final a0 = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport,source,trace').gte('created_at', since).order('created_at', ascending: false).limit(120);
       final a = dedupeActs(a0).take(40).toList();
       final b = dedupeActs(await sb.from('activities').select('user_id,km,created_at,sport,source').gte('created_at', m0));
       final l = await sb.from('live_positions').select('user_id,updated_at');
@@ -147,7 +147,7 @@ class _FeedPageState extends State<FeedPage> {
                         SizedBox(width: 34, child: Text(i < 3 ? ['🥇', '🥈', '🥉'][i] : '${i + 1}.', style: const TextStyle(fontSize: 20))),
                         Avatar(people[month[i]['id']]!, size: 32),
                         const SizedBox(width: 10),
-                        Expanded(child: Text(people[month[i]['id']]!.full, style: TextStyle(fontWeight: month[i]['id'] == me?.id ? FontWeight.w800 : FontWeight.w500))),
+                        Expanded(child: GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MemberPage(p: people[month[i]['id']]!))), child: Text(people[month[i]['id']]!.full, style: TextStyle(fontWeight: month[i]['id'] == me?.id ? FontWeight.w800 : FontWeight.w500)))),
                         Text('${km1(month[i]['km'] as double)} km', style: const TextStyle(fontWeight: FontWeight.w800)),
                       ]),
                     ),
@@ -156,29 +156,8 @@ class _FeedPageState extends State<FeedPage> {
                 for (final a in acts)
                   if (people['${a['user_id']}'] != null)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: GestureDetector(
-                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ActivityPage(id: '${a['id']}'))),
-                        child: Glass(
-                        child: Row(children: [
-                          Avatar(people['${a['user_id']}']!, size: 40),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text('${people['${a['user_id']}']!.prenom} a couru ${km1((a['km'] as num).toDouble())} km', style: const TextStyle(fontWeight: FontWeight.w700)),
-                              Text('${fmtTime((a['seconds'] as num).toInt())} · ${fmtPace((a['seconds'] as num) / (a['km'] as num))} /km · ${ago(DateTime.parse('${a['created_at']}').toLocal())}', style: const TextStyle(color: kMuted, fontSize: 13)),
-                            ]),
-                          ),
-                          Column(children: [
-                            IconButton(
-                              onPressed: a['user_id'] == me?.id ? null : () => bravo('${a['id']}'),
-                              icon: Text('👏', style: TextStyle(fontSize: 24, color: (kudos['${a['id']}']?.contains(me?.id) ?? false) ? null : Colors.black.withValues(alpha: .35))),
-                            ),
-                            Text('${kudos['${a['id']}']?.length ?? 0}', style: const TextStyle(fontSize: 12, color: kMuted)),
-                          ]),
-                        ]),
-                      ),
-                      ),
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: ActivityCard(a: a, kudos: kudos['${a['id']}']?.length ?? 0, liked: kudos['${a['id']}']?.contains(me?.id) ?? false, onBravo: () => bravo('${a['id']}')),
                     ),
               ]),
             ),
@@ -332,7 +311,7 @@ class _ActivityPageState extends State<ActivityPage> {
           Expanded(child: Text('${p?.full ?? ''}\n${d == null ? '' : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} à ${d.hour}h${d.minute.toString().padLeft(2, '0')}'} · $src', style: const TextStyle(fontWeight: FontWeight.w600))),
         ]),
         const SizedBox(height: 12),
-        if (trace.length > 1) ClipRRect(borderRadius: BorderRadius.circular(18), child: RouteMap(points: trace, height: 260)),
+        if (trace.length > 1) ClipRRect(borderRadius: BorderRadius.circular(18), child: AnimTrace(trace: trace, height: 260)),
         if (trace.length <= 1)
           const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Pas de tracé GPS pour cette sortie.', style: TextStyle(color: kMuted))),
         const SizedBox(height: 14),
@@ -369,4 +348,118 @@ class _ActivityPageState extends State<ActivityPage> {
       ]),
     );
   }
+}
+
+
+String runTitle(DateTime start) {
+  final h = start.hour;
+  if (h < 11) return 'Course à pied le matin';
+  if (h < 14) return 'Course à pied le midi';
+  if (h < 18) return 'Course à pied dans l\u2019après-midi';
+  return 'Course à pied en soirée';
+}
+
+/// Carte d'une sortie façon Strava : coureur, titre, carte, distance / allure / temps, bravo
+class ActivityCard extends StatelessWidget {
+  const ActivityCard({super.key, required this.a, this.kudos = 0, this.liked = false, this.onBravo});
+  final Map<String, dynamic> a;
+  final int kudos;
+  final bool liked;
+  final VoidCallback? onBravo;
+
+  Widget stat(String l, String v) => Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(l, style: const TextStyle(color: kMuted, fontSize: 12)),
+          Text(v, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = people['${a['user_id']}'];
+    final km = (a['km'] as num?)?.toDouble() ?? 0, sec = (a['seconds'] as num?)?.toInt() ?? 0;
+    final end = DateTime.parse('${a['created_at']}').toLocal();
+    final start = end.subtract(Duration(seconds: sec));
+    final trace = [for (final q in (a['trace'] as List? ?? [])) Pt(((q as List)[0] as num).toDouble(), (q[1] as num).toDouble())];
+    final src = a['source'] == null ? 'Porce\u2019run' : (a['source'] == 'sante' ? 'Apple Santé' : 'Health Connect');
+    return GestureDetector(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ActivityPage(id: '${a['id']}'))),
+      child: Glass(
+        padding: EdgeInsets.zero,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+            child: Row(children: [
+              if (p != null) Avatar(p, size: 40),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(p?.full ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text('${ago(end)} · $src', style: const TextStyle(color: kMuted, fontSize: 12)),
+                ]),
+              ),
+            ]),
+          ),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Text(runTitle(start), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(children: [stat('Distance', '${km1(km)} km'), stat('Allure', km > 0 ? '${fmtPace(sec / km)} /km' : '—'), stat('Temps', fmtTime(sec))]),
+          ),
+          const SizedBox(height: 10),
+          if (trace.length > 1) IgnorePointer(child: RouteMap(points: trace, height: 180)),
+          Row(children: [
+            const SizedBox(width: 6),
+            TextButton.icon(
+              onPressed: a['user_id'] == me?.id ? null : onBravo,
+              icon: Text('👏', style: TextStyle(fontSize: 20, color: liked ? null : Colors.black.withValues(alpha: .35))),
+              label: Text(kudos == 0 ? 'Bravo' : '$kudos', style: TextStyle(color: liked ? kYellow : kMuted, fontWeight: FontWeight.w700)),
+            ),
+            const Spacer(),
+            const Padding(padding: EdgeInsets.only(right: 14), child: Icon(Icons.chevron_right, color: kMuted)),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+
+/// Tracé qui se dessine (touche la carte pour rejouer)
+class AnimTrace extends StatefulWidget {
+  const AnimTrace({super.key, required this.trace, this.height = 260});
+  final List<Pt> trace;
+  final double height;
+  @override
+  State<AnimTrace> createState() => _AnimTraceState();
+}
+
+class _AnimTraceState extends State<AnimTrace> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(seconds: 5))..forward();
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        AnimatedBuilder(
+          animation: c,
+          builder: (_, __) {
+            final n = (Curves.easeInOut.transform(c.value) * (widget.trace.length - 1)).round() + 1;
+            final t = widget.trace.sublist(0, n.clamp(1, widget.trace.length));
+            return RouteMap(points: widget.trace, trail: t, me: c.isAnimating ? t.last : null, height: widget.height);
+          },
+        ),
+        Positioned(
+          right: 10,
+          bottom: 10,
+          child: Material(
+            color: Colors.black54,
+            shape: const CircleBorder(),
+            child: IconButton(icon: const Icon(Icons.replay, color: Colors.white), onPressed: () => c.forward(from: 0)),
+          ),
+        ),
+      ]);
 }

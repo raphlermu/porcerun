@@ -14,6 +14,10 @@ class WatchBridge: NSObject, WCSessionDelegate {
       case "message":
         if WCSession.default.isReachable { WCSession.default.sendMessage(a, replyHandler: nil, errorHandler: nil) }
         result(nil)
+      case "route":
+        let st = Date(timeIntervalSince1970: (a["start"] as? Double ?? 0) / 1000)
+        let en = Date(timeIntervalSince1970: (a["end"] as? Double ?? 0) / 1000)
+        self.route(st, en) { pts in result(pts) }
       case "launch":
         let c = HKWorkoutConfiguration(); c.activityType = .running; c.locationType = .outdoor
         self.hk.startWatchApp(with: c) { _, _ in }
@@ -22,6 +26,26 @@ class WatchBridge: NSObject, WCSessionDelegate {
       }
     }
     if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
+  }
+  func route(_ st: Date, _ en: Date, _ done: @escaping ([[Double]]) -> Void) {
+    let rt = HKSeriesType.workoutRoute()
+    hk.requestAuthorization(toShare: nil, read: [rt, HKObjectType.workoutType()]) { _, _ in
+      let pred = HKQuery.predicateForSamples(withStart: st.addingTimeInterval(-300), end: en.addingTimeInterval(300))
+      let q = HKSampleQuery(sampleType: HKObjectType.workoutType(), predicate: pred, limit: 5, sortDescriptors: nil) { _, ws, _ in
+        guard let w = (ws as? [HKWorkout])?.min(by: { abs($0.endDate.timeIntervalSince(en)) < abs($1.endDate.timeIntervalSince(en)) }) else { DispatchQueue.main.async { done([]) }; return }
+        let rq = HKSampleQuery(sampleType: rt, predicate: HKQuery.predicateForObjects(from: w), limit: 1, sortDescriptors: nil) { _, rs, _ in
+          guard let r = rs?.first as? HKWorkoutRoute else { DispatchQueue.main.async { done([]) }; return }
+          var pts: [[Double]] = []
+          let lq = HKWorkoutRouteQuery(route: r) { _, locs, fin, _ in
+            for l in locs ?? [] { pts.append([l.coordinate.latitude, l.coordinate.longitude, l.altitude]) }
+            if fin { DispatchQueue.main.async { done(pts) } }
+          }
+          self.hk.execute(lq)
+        }
+        self.hk.execute(rq)
+      }
+      self.hk.execute(q)
+    }
   }
   func session(_ s: WCSession, activationDidCompleteWith st: WCSessionActivationState, error: Error?) {}
   func sessionDidBecomeInactive(_ s: WCSession) {}
