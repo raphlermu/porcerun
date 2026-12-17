@@ -147,3 +147,29 @@ void watchStop() {
   if (_notifReady) _notif.cancel(77).catchError((_) {});
   if (Platform.isIOS) _ch.invokeMethod('message', {'type': 'stop'}).catchError((_) {});
 }
+
+
+/// Type de sol sous le coureur (OpenStreetMap) : bitume, chemin forestier, terre, herbe…
+Future<String?> surfaceAt(Pt p) async {
+  try {
+    final q = '[out:json][timeout:8];way(around:18,${p.lat},${p.lon})[highway];out tags 3;';
+    final r = await http.post(Uri.parse('https://overpass-api.de/api/interpreter'), body: {'data': q}).timeout(const Duration(seconds: 10));
+    final els = (jsonDecode(r.body)['elements'] as List?) ?? [];
+    if (els.isEmpty) return null;
+    final t = Map<String, dynamic>.from(els.first['tags'] as Map);
+    final hw = '${t['highway']}', sf = '${t['surface'] ?? ''}', tt = '${t['tracktype'] ?? ''}';
+    if (['asphalt', 'concrete', 'paved', 'concrete:plates'].contains(sf)) return '🛣️ Bitume';
+    if (['paving_stones', 'sett', 'cobblestone'].contains(sf)) return '🧱 Pavés';
+    if (['gravel', 'fine_gravel', 'compacted', 'pebblestone'].contains(sf)) return '🪨 Gravier';
+    if (['grass', 'grass_paver'].contains(sf)) return '🌿 Herbe';
+    if (['dirt', 'earth', 'ground', 'mud', 'sand', 'unpaved'].contains(sf)) return hw == 'path' ? '🌲 Sentier en terre' : '🟤 Chemin de terre';
+    if (hw == 'track') return tt == 'grade1' ? '🪨 Chemin stabilisé' : '🌾 Chemin de champ / forêt';
+    if (hw == 'path' || hw == 'bridleway') return '🌲 Sentier';
+    if (hw == 'footway' || hw == 'pedestrian') return '🚶 Trottoir / allée';
+    if (hw == 'cycleway') return '🚲 Piste cyclable';
+    if (hw == 'steps') return '🪜 Escaliers';
+    return '🛣️ Route';
+  } catch (_) {
+    return null;
+  }
+}

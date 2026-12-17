@@ -8,6 +8,7 @@ import 'data.dart';
 import 'gpx.dart';
 import 'main.dart';
 import 'map.dart';
+import 'social.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'weather.dart' show wLat, wLon;
@@ -25,7 +26,33 @@ class Parcours {
   final String? by;
 }
 
+/// Avis des coureurs : note moyenne (1-5), difficulté moyenne (1 facile, 2 moyen, 3 difficile), nombre d'avis
+final parcoursVotes = <int, (double, double, int)>{};
+const kDiff = ['Facile', 'Moyen', 'Difficile'];
+String voteLabel(int id) {
+  final v = parcoursVotes[id];
+  if (v == null) return '';
+  return ' · ★ ${v.$1.toStringAsFixed(1).replaceAll('.', ',')} · ${kDiff[(v.$2.round() - 1).clamp(0, 2)]}';
+}
+
+Future<void> loadVotes() async {
+  try {
+    final rows = await sb.from('parcours_votes').select('parcours_id,stars,difficulty');
+    final acc = <int, List<int>>{};
+    for (final r in rows) {
+      final l = acc.putIfAbsent((r['parcours_id'] as num).toInt(), () => [0, 0, 0]);
+      l[0] += (r['stars'] as num).toInt();
+      l[1] += (r['difficulty'] as num).toInt();
+      l[2]++;
+    }
+    parcoursVotes
+      ..clear()
+      ..addAll({for (final e in acc.entries) e.key: (e.value[0] / e.value[2], e.value[1] / e.value[2], e.value[2])});
+  } catch (_) {}
+}
+
 Future<List<Parcours>> loadParcours() async {
+  loadVotes();
   try {
     final rows = await sb.from('parcours').select().order('created_at', ascending: false);
     return [
@@ -280,7 +307,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                                 child: Row(children: [
                                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Text(p.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                                    Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km${people[p.by]?.prenom != null ? ' · par ${people[p.by]!.prenom}' : ''}', style: const TextStyle(color: kMuted)),
+                                    Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km${people[p.by]?.prenom != null ? ' · par ${people[p.by]!.prenom}' : ''}${voteLabel(p.id)}', style: const TextStyle(color: kMuted)),
                                   ])),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -309,6 +336,31 @@ class ParcoursDetail extends StatefulWidget {
 class _ParcoursDetailState extends State<ParcoursDetail> {
   bool back = true;
   bool busy = false;
+  int stars = 0, diff = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    loadVotes().then((_) => mounted ? setState(() {}) : null);
+    sb.from('parcours_votes').select().eq('parcours_id', widget.p.id).eq('user_id', me?.id ?? '').maybeSingle().then((r) {
+      if (r != null && mounted) setState(() {
+        stars = (r['stars'] as num).toInt();
+        diff = (r['difficulty'] as num).toInt();
+      });
+    }).catchError((_) {});
+  }
+
+  Future<void> vote() async {
+    if (stars == 0 || diff == 0) return;
+    try {
+      await sb.from('parcours_votes').upsert({'parcours_id': widget.p.id, 'user_id': me!.id, 'stars': stars, 'difficulty': diff}, onConflict: 'parcours_id,user_id');
+      await loadVotes();
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Merci pour ton avis 👍')));
+      }
+    } catch (_) {}
+  }
 
   Future<void> go() async {
     setState(() => busy = true);
@@ -340,6 +392,35 @@ class _ParcoursDetailState extends State<ParcoursDetail> {
         const SizedBox(height: 14),
         Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
         if (people[p.by] != null) Text('Parcours partagé par ${people[p.by]!.full}', style: const TextStyle(color: kMuted)),
+        if (parcoursVotes[p.id] != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('★ ${parcoursVotes[p.id]!.$1.toStringAsFixed(1).replaceAll('.', ',')} / 5 · ${kDiff[(parcoursVotes[p.id]!.$2.round() - 1).clamp(0, 2)]} · ${parcoursVotes[p.id]!.$3} avis', style: TextStyle(color: kYellow, fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+        const SizedBox(height: 14),
+        const Text('Ton avis sur ce parcours', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        Row(children: [
+          for (var i = 1; i <= 5; i++)
+            IconButton(
+              padding: EdgeInsets.zero,
+              icon: Icon(i <= stars ? Icons.star_rounded : Icons.star_outline_rounded, color: kYellow, size: 34),
+              onPressed: () {
+                setState(() => stars = i);
+                vote();
+              },
+            ),
+        ]),
+        Wrap(spacing: 8, children: [
+          for (var i = 1; i <= 3; i++)
+            ChoiceChip(
+              label: Text(kDiff[i - 1]),
+              selected: diff == i,
+              onSelected: (_) {
+                setState(() => diff = i);
+                vote();
+              },
+            ),
+        ]),
         const SizedBox(height: 16),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

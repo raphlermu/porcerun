@@ -138,9 +138,9 @@ const kMonthsLong = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'jui
 const kDaysLong = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
 class Run {
-  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt, this.lieu, this.description});
+  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt, this.lieu, this.description, this.event});
   final String id, organizer, slot, level;
-  final String? lieu, description;
+  final String? lieu, description, event;
   final DateTime date;
   final double km;
   final Set<String> ids;
@@ -165,6 +165,7 @@ class Run {
       startAt: st == null ? null : DateTime.parse(st as String).toLocal(),
       lieu: r['lieu'] as String?,
       description: r['description'] as String?,
+      event: (r['event'] as String?)?.trim().isEmpty ?? true ? null : r['event'] as String?,
     );
   }
 }
@@ -323,6 +324,7 @@ class _HomeShellState extends State<HomeShell> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: Icon(Icons.ios_share, color: kYellow), title: const Text('Partager une sortie', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Tracé, temps, un petit texte et une photo'), onTap: () => Navigator.pop(c, 0)),
           ListTile(leading: Icon(Icons.event_available, color: kYellow), title: const Text('Programmer une course', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Propose une sortie de groupe'), onTap: () => Navigator.pop(c, 1)),
+          ListTile(leading: Icon(Icons.celebration, color: kYellow), title: const Text('Créer un événement', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Nocturne, course de Noël… préparé à l\u2019avance'), onTap: () => Navigator.pop(c, 3)),
           ListTile(leading: Icon(Icons.directions_run, color: kYellow), title: const Text('Courir seul', style: TextStyle(fontWeight: FontWeight.w700)), onTap: () => Navigator.pop(c, 2)),
           const SizedBox(height: 8),
         ]),
@@ -332,8 +334,8 @@ class _HomeShellState extends State<HomeShell> {
     if (c == 0) {
       await sharePost(context);
       if (mounted) setState(() => tab = 1);
-    } else if (c == 1) {
-      await Navigator.push(context, MaterialPageRoute(builder: (ctx) => Scaffold(appBar: AppBar(title: const Text('Programmer une course')), body: SchedulePage(onPublished: () => Navigator.pop(ctx)))));
+    } else if (c == 1 || c == 3) {
+      await Navigator.push(context, MaterialPageRoute(builder: (ctx) => Scaffold(appBar: AppBar(), body: SchedulePage(asEvent: c == 3, onPublished: () => Navigator.pop(ctx)))));
       if (mounted) setState(() => tab = 0);
     } else {
       await Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5)))));
@@ -607,6 +609,13 @@ class RunTile extends StatelessWidget {
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (run.event != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(8)),
+                    child: Text('🎉 ${run.event}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+                  ),
                 Text('${km1(run.km)} km · ${run.level}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                 const SizedBox(height: 2),
                 Text('${run.slot} · ${run.count} inscrit${run.count > 1 ? 's' : ''}', style: const TextStyle(color: kMuted)),
@@ -895,6 +904,22 @@ class _RunDetailState extends State<RunDetail> {
     return Scaffold(
       appBar: AppBar(title: Text(r.long, style: const TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(padding: const EdgeInsets.all(20), children: [
+        if (r.event != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(18)),
+              child: Row(children: [
+                const Text('🎉', style: TextStyle(fontSize: 30)),
+                const SizedBox(width: 10),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('ÉVÉNEMENT', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                  Text(r.event!, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                ])),
+              ]),
+            ),
+          ),
         RouteMap(key: ValueKey(startPt), points: route, start: startPt),
         const SizedBox(height: 14),
         Row(children: [
@@ -1120,6 +1145,8 @@ class _LiveScreenState extends State<LiveScreen> {
   double elevGain = 0;
   double? lastAlt;
   int lastBg = -1;
+  String? surface;
+  int lastSurf = -100;
   List<LivePos> liveOthers = [];
   DateTime cheerSince = DateTime.now().toUtc();
 
@@ -1203,6 +1230,12 @@ class _LiveScreenState extends State<LiveScreen> {
       setState(() => sec = sw.elapsed.inSeconds);
       watchLive(meters / 1000, sec);
       if (wBpm > 0 && sec % 5 == 0) hrs.add(wBpm);
+      if (last != null && sec - lastSurf >= 20) {
+        lastSurf = sec;
+        surfaceAt(Pt(last!.latitude, last!.longitude)).then((v) {
+          if (v != null && mounted && v != surface) setState(() => surface = v);
+        });
+      }
       if (sec % 60 == 1 && sec != lastBg) {
         lastBg = sec;
         readGlucose().then((g) {
@@ -1379,7 +1412,19 @@ class _LiveScreenState extends State<LiveScreen> {
           padding: const EdgeInsets.all(20),
           child: Column(children: [
             turnCard(pace),
+            Stack(children: [
             RouteMap(points: route, trail: trail, me: here, height: 190, live: true, speedKmh: speed, others: [for (final p in liveOthers) (p.pt, people[p.userId]?.prenom ?? '?')]),
+            if (surface != null)
+              Positioned(
+                left: 8,
+                top: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: .65), borderRadius: BorderRadius.circular(20)),
+                  child: Text(surface!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                ),
+              ),
+            ]),
             if (last == null && started)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
@@ -1509,6 +1554,17 @@ class ResultScreen extends StatelessWidget {
                 await saveActivity(km, seconds, runId, trail: trail, splits: splits, hrs: hrs, elev: elev);
               } catch (_) {}
             }
+            if (context.mounted && runId.isEmpty && trail.length > 10 && km >= 0.5) {
+              final share = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('Partager ce parcours ?'),
+                  content: const Text('Ajoute-le dans les Parcours du village : tout le monde pourra le courir, le noter et dire s\u2019il est facile ou difficile.'),
+                  actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non merci')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Oui, partager'))],
+                ),
+              );
+              if (share == true && context.mounted) await askSaveParcours(context, km, trail);
+            }
             if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
           },
           child: Text(km >= 0.2 ? 'Enregistrer ma sortie' : 'Terminer', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -1533,7 +1589,8 @@ class ResultScreen extends StatelessWidget {
 }
 
 class SchedulePage extends StatefulWidget {
-  const SchedulePage({super.key, required this.onPublished, this.edit});
+  const SchedulePage({super.key, required this.onPublished, this.edit, this.asEvent = false});
+  final bool asEvent;
   final VoidCallback onPublished;
   final Run? edit;
   @override
@@ -1554,6 +1611,8 @@ class _SchedulePageState extends State<SchedulePage> {
   double kmManual = 10;
   final lieu = TextEditingController();
   final desc = TextEditingController();
+  final eventName = TextEditingController();
+  late bool isEvent = widget.asEvent || widget.edit?.event != null;
   bool publishing = false;
 
   @override
@@ -1561,6 +1620,7 @@ class _SchedulePageState extends State<SchedulePage> {
     super.initState();
     final e = widget.edit;
     if (e != null) {
+      eventName.text = e.event ?? '';
       date = e.date;
       final m = RegExp(r'(\d{1,2})h(\d{2})?').allMatches(e.slot).toList();
       if (m.isNotEmpty) from = TimeOfDay(hour: int.parse(m[0].group(1)!), minute: int.parse(m[0].group(2) ?? '0'));
@@ -1651,7 +1711,20 @@ class _SchedulePageState extends State<SchedulePage> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
       const SizedBox(height: 12),
-      Text(widget.edit == null ? 'Programmer une course' : 'Modifier la course', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+      Text(widget.edit == null ? (isEvent ? 'Créer un événement' : 'Programmer une course') : 'Modifier la course', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: isEvent,
+        onChanged: (v) => setState(() => isEvent = v),
+        title: const Text('🎉 C\u2019est un événement', style: TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: const Text('Course nocturne, run de Noël, sortie spéciale… mise en avant pour tout le monde'),
+      ),
+      if (isEvent)
+        TextField(
+          controller: eventName,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(prefixIcon: Icon(Icons.celebration, color: kYellow), labelText: 'Nom de l\u2019événement', hintText: 'Ex. Course nocturne à la frontale'),
+        ),
       const SizedBox(height: 16),
       ListTile(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -1768,6 +1841,7 @@ class _SchedulePageState extends State<SchedulePage> {
             };
             if (lieu.text.trim().isNotEmpty) data['lieu'] = lieu.text.trim();
             if (desc.text.trim().isNotEmpty) data['description'] = desc.text.trim();
+            data['event'] = isEvent && eventName.text.trim().isNotEmpty ? eventName.text.trim() : null;
             final e = widget.edit;
             if (e != null) {
               if (gpxText == null) data.remove('gpx');
@@ -1787,6 +1861,7 @@ class _SchedulePageState extends State<SchedulePage> {
             } catch (_) {
               data.remove('lieu');
               data.remove('description');
+              data.remove('event');
               row = await sb.from('runs').insert(data).select().single();
             }
             await sb.from('registrations').insert({'run_id': row['id']});

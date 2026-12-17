@@ -99,12 +99,12 @@ class _SatMapState extends State<SatMap> {
               TileLayer(urlTemplate: _labels, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
               if (widget.points.length > 1)
                 PolylineLayer(polylines: [
-                  Polyline(points: widget.points.map(ll).toList(), color: const Color(0xCC000000), strokeWidth: 8),
-                  Polyline(points: widget.points.map(ll).toList(), color: Colors.white, strokeWidth: 4.5),
+                  Polyline(points: widget.points.map(ll).toList(), color: widget.live ? Colors.white : const Color(0xCC000000), strokeWidth: widget.live ? 10 : 8),
+                  Polyline(points: widget.points.map(ll).toList(), color: widget.live ? const Color(0xFF1E88FF) : Colors.white, strokeWidth: widget.live ? 6 : 4.5),
                 ]),
               if (widget.trail.length > 1)
                 PolylineLayer(polylines: [
-                  Polyline(points: widget.trail.map(ll).toList(), color: const Color(0xFFF5C518), strokeWidth: 6),
+                  Polyline(points: widget.trail.map(ll).toList(), color: const Color(0xFFFF5A1F), strokeWidth: 6),
                 ]),
               MarkerLayer(markers: [
                 if (widget.points.isEmpty && widget.start != null) Marker(point: ll(widget.start!), width: 40, height: 40, child: const Icon(Icons.location_on, size: 40, color: Color(0xFFFF5A1F))),
