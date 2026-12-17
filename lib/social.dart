@@ -1384,8 +1384,9 @@ class _StatsCardState extends State<StatsCard> {
 
 // Recadrage de la photo : on zoome / déplace avec les doigts dans le cercle, puis « Valider »
 class CropScreen extends StatefulWidget {
-  const CropScreen({super.key, required this.bytes});
+  const CropScreen({super.key, required this.bytes, this.aspect = 1});
   final Uint8List bytes;
+  final double aspect;
   @override
   State<CropScreen> createState() => _CropScreenState();
 }
@@ -1399,7 +1400,7 @@ class _CropScreenState extends State<CropScreen> {
     try {
       final b = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
       final size = b.size.width;
-      final img = await b.toImage(pixelRatio: 512 / size);
+      final img = await b.toImage(pixelRatio: (widget.aspect == 1 ? 512 : 1200) / size);
       final data = await img.toByteData(format: ui.ImageByteFormat.png);
       if (!mounted) return;
       Navigator.pop(context, data!.buffer.asUint8List());
@@ -1421,7 +1422,7 @@ class _CropScreenState extends State<CropScreen> {
         Center(
           child: SizedBox(
             width: side,
-            height: side,
+            height: side / widget.aspect,
             child: Stack(children: [
               RepaintBoundary(
                 key: key,
@@ -1431,11 +1432,11 @@ class _CropScreenState extends State<CropScreen> {
                     maxScale: 6,
                     boundaryMargin: EdgeInsets.zero,
                     constrained: true,
-                    child: SizedBox(width: side, height: side, child: Image.memory(widget.bytes, fit: BoxFit.cover)),
+                    child: SizedBox(width: side, height: side / widget.aspect, child: Image.memory(widget.bytes, fit: BoxFit.cover)),
                   ),
                 ),
               ),
-              IgnorePointer(child: CustomPaint(size: Size(side, side), painter: _RingPainter())),
+              if (widget.aspect == 1) IgnorePointer(child: CustomPaint(size: Size(side, side), painter: _RingPainter())),
             ]),
           ),
         ),

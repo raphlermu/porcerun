@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 import 'dart:ui' as ui;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
@@ -138,9 +141,10 @@ const kMonthsLong = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'jui
 const kDaysLong = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
 class Run {
-  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt, this.lieu, this.description, this.event});
+  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt, this.lieu, this.description, this.event, this.photo});
   final String id, organizer, slot, level;
   final String? lieu, description, event;
+  String? photo;
   final DateTime date;
   final double km;
   final Set<String> ids;
@@ -166,6 +170,7 @@ class Run {
       lieu: r['lieu'] as String?,
       description: r['description'] as String?,
       event: (r['event'] as String?)?.trim().isEmpty ?? true ? null : r['event'] as String?,
+      photo: r['photo'] as String?,
     );
   }
 }
@@ -594,8 +599,10 @@ class RunTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
-        child: Padding(
+        child: Container(
           padding: const EdgeInsets.all(14),
+          decoration: run.photo == null ? null : BoxDecoration(borderRadius: BorderRadius.circular(18), image: DecorationImage(image: NetworkImage(run.photo!), fit: BoxFit.cover, colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: .45), BlendMode.darken))),
+          constraints: BoxConstraints(minHeight: run.photo == null ? 0 : 110),
           child: Row(children: [
             Container(
               width: 56,
@@ -616,12 +623,12 @@ class RunTile extends StatelessWidget {
                     decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(8)),
                     child: Text('🎉 ${run.event}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
                   ),
-                Text('${km1(run.km)} km · ${run.level}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                Text('${km1(run.km)} km · ${run.level}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: run.photo == null ? null : Colors.white)),
                 const SizedBox(height: 2),
-                Text('${run.slot} · ${run.count} inscrit${run.count > 1 ? 's' : ''}', style: const TextStyle(color: kMuted)),
+                Text('${run.slot} · ${run.count} inscrit${run.count > 1 ? 's' : ''}', style: TextStyle(color: run.photo == null ? kMuted : Colors.white70)),
               ]),
             ),
-            if (run.joined) const Icon(Icons.check_circle, color: kOrange) else const Icon(Icons.chevron_right, color: kMuted),
+            if (run.joined) Icon(Icons.check_circle, color: run.photo == null ? kOrange : Colors.white) else Icon(Icons.chevron_right, color: run.photo == null ? kMuted : Colors.white70),
           ]),
         ),
       ),
@@ -904,6 +911,32 @@ class _RunDetailState extends State<RunDetail> {
     return Scaffold(
       appBar: AppBar(title: Text(r.long, style: const TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(padding: const EdgeInsets.all(20), children: [
+        if (r.photo != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ClipRRect(borderRadius: BorderRadius.circular(18), child: AspectRatio(aspectRatio: 3, child: Image.network(r.photo!, fit: BoxFit.cover)))),
+        if (r.organizer == me?.id || me?.admin == true)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(Icons.image_outlined),
+              label: Text(r.photo == null ? 'Ajouter une photo de fond' : 'Changer la photo de fond'),
+              onPressed: () async {
+                final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2000, maxHeight: 2000, imageQuality: 90);
+                if (x == null) return;
+                final raw = await x.readAsBytes();
+                if (!context.mounted) return;
+                final b = await Navigator.push<Uint8List>(context, MaterialPageRoute(builder: (_) => CropScreen(bytes: raw, aspect: 3)));
+                if (b == null) return;
+                try {
+                  final path = '${me!.id}/run_${DateTime.now().millisecondsSinceEpoch}.png';
+                  await sb.storage.from('chat').uploadBinary(path, b, fileOptions: const FileOptions(contentType: 'image/png'));
+                  final url = sb.storage.from('chat').getPublicUrl(path);
+                  await sb.from('runs').update({'photo': url}).eq('id', r.id);
+                  if (mounted) setState(() => r.photo = url);
+                } catch (_) {
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo non enregistrée.')));
+                }
+              },
+            ),
+          ),
         if (r.event != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
