@@ -950,10 +950,13 @@ class _RunDetailState extends State<RunDetail> {
                   final path = '${me!.id}/run_${DateTime.now().millisecondsSinceEpoch}.png';
                   await sb.storage.from('chat').uploadBinary(path, b, fileOptions: const FileOptions(contentType: 'image/png'));
                   final url = sb.storage.from('chat').getPublicUrl(path);
-                  await sb.from('runs').update({'photo': url}).eq('id', r.id);
+                  final up = await sb.from('runs').update({'photo': url}).eq('id', r.id).select('id');
+                  if (up.isEmpty) throw 'droits';
                   if (mounted) setState(() => r.photo = url);
+                  loadAll().ignore();
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo enregistrée ✅')));
                 } catch (_) {
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo non enregistrée.')));
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo non enregistrée : droits refusés par Supabase.')));
                 }
 },
                 ),
