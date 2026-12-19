@@ -173,3 +173,32 @@ Future<String?> surfaceAt(Pt p) async {
     return null;
   }
 }
+
+
+/// « Sortie en direct » sur l'écran verrouillé et la Dynamic Island (iPhone)
+const _liveCh = MethodChannel('porcerun/live');
+int _lastLiveAct = -1;
+
+String _paceText(double km, int sec) {
+  if (km <= 0.05) return '';
+  final p = sec / km;
+  return "${p ~/ 60}'${(p % 60).round().toString().padLeft(2, '0')}\"";
+}
+
+void liveActStart(String title) {
+  if (!Platform.isIOS) return;
+  _lastLiveAct = -1;
+  _liveCh.invokeMethod('start', {'title': title.isEmpty ? 'Sortie en direct' : title, 'km': 0.0, 'sec': 0, 'pace': '', 'paused': false}).catchError((_) {});
+}
+
+void liveActUpdate(double km, int sec, {bool paused = false, bool force = false}) {
+  if (!Platform.isIOS) return;
+  if (!force && (sec == _lastLiveAct || sec % 3 != 0)) return;
+  _lastLiveAct = sec;
+  _liveCh.invokeMethod('update', {'km': km, 'sec': sec, 'pace': _paceText(km, sec), 'paused': paused}).catchError((_) {});
+}
+
+void liveActEnd() {
+  if (!Platform.isIOS) return;
+  _liveCh.invokeMethod('end').catchError((_) {});
+}

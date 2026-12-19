@@ -67,6 +67,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string Porce’run n’utilise pas le micro." $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoadsForMedia bool true" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :NSSupportsLiveActivities bool true" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string location" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:1 string audio" $PLIST || true
@@ -98,15 +99,18 @@ jobs:
           python3 - <<'PY'
           p = "ios/Runner/AppDelegate.swift"
           s = open(p).read()
-          s = "import WatchConnectivity\nimport HealthKit\n" + s
-          s = s.replace("GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)", "GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)\n    if let r = engineBridge.pluginRegistry.registrar(forPlugin: \"PorcerunWatch\") { WatchBridge.shared.setup(r.messenger()) }", 1)
+          s = "import WatchConnectivity\nimport HealthKit\nimport ActivityKit\n" + s
+          s = s.replace("GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)", "GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)\n    if let r = engineBridge.pluginRegistry.registrar(forPlugin: \"PorcerunWatch\") { WatchBridge.shared.setup(r.messenger()); LiveBridge.shared.setup(r.messenger()) }", 1)
           s += open("ios_watch/Bridge.swift.txt").read()
+          s += open("ios_live/Bridge.swift.txt").read()
           open(p, "w").write(s)
           print(s)
           PY
           cp -R ios_watch ios/PorcerunWatch && rm -f ios/PorcerunWatch/Bridge.swift.txt
           gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
           BUILD_NUM=${{ github.run_number }} APP_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') ruby tools/add_watch.rb
+          cp -R ios_live ios/PorcerunLive && rm -f ios/PorcerunLive/Bridge.swift.txt
+          BUILD_NUM=${{ github.run_number }} APP_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//') ruby tools/add_live.rb
           xcodebuild -project ios/Runner.xcodeproj -target PorcerunWatch -configuration Release -showBuildSettings 2>/dev/null | grep -E ' (SDKROOT|SUPPORTED_PLATFORMS|PLATFORM_NAME) ' || true
 
       - name: Clé App Store Connect

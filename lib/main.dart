@@ -1363,10 +1363,12 @@ class _LiveScreenState extends State<LiveScreen> {
         voice.say('C\u2019est parti ! Bonne sortie.');
         startTracking();
         watchStart(guide?.route ?? const [], widget.title ?? '');
+        liveActStart(widget.title ?? (widget.run.km <= 0 ? 'Sortie libre' : 'Sortie en direct'));
         initGlucoseLow();
       }
       setState(() => sec = sw.elapsed.inSeconds);
       watchLive(meters / 1000, sec);
+      liveActUpdate(meters / 1000, sec, paused: paused);
       if (wBpm > 0 && sec % 5 == 0) hrs.add(wBpm);
       if (last != null && sec - lastSurf >= 20) {
         lastSurf = sec;
@@ -1482,10 +1484,12 @@ class _LiveScreenState extends State<LiveScreen> {
         sw.start();
       }
     });
+    liveActUpdate(meters / 1000, sw.elapsed.inSeconds, paused: paused, force: true);
   }
 
   void finish() {
     watchStop();
+    liveActEnd();
     stopSharing().catchError((_) {});
     timer?.cancel();
     sub?.cancel();
@@ -1500,6 +1504,7 @@ class _LiveScreenState extends State<LiveScreen> {
     sub?.cancel();
     voice.stop();
     RadioPlayer.I.stop();
+    liveActEnd();
     super.dispose();
   }
 

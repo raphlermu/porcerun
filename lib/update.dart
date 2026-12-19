@@ -76,6 +76,7 @@ const kWhatsNew = <String>[
   'Nouvelles préférences : confettis, retour tactile, son, économie de batterie, position en direct, flou du départ',
   'Badges rangés par packs, avec description au toucher',
   'Signalements du village (boue, verglas, arbre tombé, chasse) visibles 48 h',
+  'Sortie en direct sur l\u2019écran verrouillé et dans la Dynamic Island (iPhone)',
   'Âge et téléphone désormais privés',
   'Suppression de ton compte possible dans les Préférences',
 ];

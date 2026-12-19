@@ -1,0 +1,37 @@
+
+/// « Sortie en direct » : carte sur l'écran verrouillé et Dynamic Island (iOS 16.2+)
+class LiveBridge: NSObject {
+  static let shared = LiveBridge()
+  func setup(_ m: FlutterBinaryMessenger) {
+    let ch = FlutterMethodChannel(name: "porcerun/live", binaryMessenger: m)
+    ch.setMethodCallHandler { call, result in
+      let a = call.arguments as? [String: Any] ?? [:]
+      if #available(iOS 16.2, *) { LiveBridge.shared.handle(call.method, a) }
+      result(nil)
+    }
+  }
+  @available(iOS 16.2, *)
+  func state(_ a: [String: Any]) -> RunLiveAttributes.ContentState {
+    let sec = (a["sec"] as? NSNumber)?.intValue ?? 0
+    return RunLiveAttributes.ContentState(km: (a["km"] as? NSNumber)?.doubleValue ?? 0, start: Date().addingTimeInterval(-Double(sec)), seconds: sec, pace: a["pace"] as? String ?? "", paused: (a["paused"] as? NSNumber)?.boolValue ?? false)
+  }
+  @available(iOS 16.2, *)
+  func endAll() {
+    for act in Activity<RunLiveAttributes>.activities { Task { await act.end(nil, dismissalPolicy: .immediate) } }
+  }
+  @available(iOS 16.2, *)
+  func handle(_ method: String, _ a: [String: Any]) {
+    switch method {
+    case "start":
+      guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+      endAll()
+      let attrs = RunLiveAttributes(title: a["title"] as? String ?? "Sortie en direct")
+      _ = try? Activity.request(attributes: attrs, content: .init(state: state(a), staleDate: nil))
+    case "update":
+      for act in Activity<RunLiveAttributes>.activities { Task { await act.update(.init(state: self.state(a), staleDate: nil)) } }
+    case "end":
+      endAll()
+    default: break
+    }
+  }
+}
