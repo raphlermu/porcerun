@@ -38,10 +38,46 @@ Future<List<Pt>> routeFor(String id) async {
   }
 }
 
+// Infos privées (âge, téléphone) : table à part, lisible par moi seul (voir supabase/security.sql)
+Map<String, dynamic>? _myPrivate;
+// vrai quand la table profile_private existe côté Supabase
+bool privateTable = false;
+
+Future<void> _loadPrivate(String uid) async {
+  try {
+    final r = await sb.from('profile_private').select().eq('id', uid).maybeSingle();
+    privateTable = true;
+    _myPrivate = r == null ? null : Map<String, dynamic>.from(r);
+  } catch (_) {
+    privateTable = false;
+  }
+}
+
+/// Enregistre âge et téléphone : dans la table privée si elle existe, sinon (ancienne base) dans profiles
+Future<void> savePrivate(String uid, int? age, String? tel) async {
+  await _loadPrivate(uid);
+  final row = <String, dynamic>{'id': uid, 'age': age, 'telephone': tel};
+  if (privateTable) {
+    await sb.from('profile_private').upsert(row);
+    _myPrivate = row;
+  } else {
+    await sb.from('profiles').update({'age': age, 'telephone': tel}).eq('id', uid);
+  }
+}
+
+void _applyPrivate() {
+  final p = me;
+  final r = _myPrivate;
+  if (p == null || r == null) return;
+  p.age = ((r['age'] ?? 0) as num).toInt();
+  p.telephone = r['telephone'] as String?;
+}
+
 Future<void> loadAll({bool light = false}) async {
   final uid = sb.auth.currentUser?.id;
   if (uid == null) {
     me = null;
+    _myPrivate = null;
     return;
   }
   if (!light || people.isEmpty) {
@@ -55,6 +91,7 @@ Future<void> loadAll({bool light = false}) async {
     crew
       ..clear()
       ..addAll(map.values.where((p) => p.id != uid));
+    await _loadPrivate(uid);
     final rg = await sb.from('registrations').select();
     final regs0 = <String, Set<String>>{};
     final chk = <String>{};
@@ -66,6 +103,7 @@ Future<void> loadAll({bool light = false}) async {
     regsCache = regs0;
   }
   me = people[uid];
+  _applyPrivate();
   final regs = regsCache;
   List<Map<String, dynamic>> rr;
   try {

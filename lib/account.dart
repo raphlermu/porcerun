@@ -1,0 +1,151 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
+import 'data.dart';
+import 'look.dart';
+import 'main.dart';
+import 'prefs.dart';
+import 'push.dart';
+import 'social.dart';
+
+/// Préférences : thème, carte, voix, badges, confidentialité, compte
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key, required this.onReset});
+  final VoidCallback onReset;
+
+  Widget sw(String title, String sub, String key, ValueNotifier<bool> n) => ValueListenableBuilder<bool>(
+        valueListenable: n,
+        builder: (_, v, __) => SwitchListTile(
+          tileColor: Colors.transparent,
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(sub, style: const TextStyle(fontSize: 12)),
+          value: v,
+          onChanged: (x) => Prefs.set(key, n, x),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Préférences', style: TextStyle(fontWeight: FontWeight.w800))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        const SectionTitle('Course', Icons.directions_run),
+        const SizedBox(height: 8),
+        Glass(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            sw('Guidage vocal', 'Annonce les kilomètres et les virages dès le départ', 'pf_voice', Prefs.voice),
+            sw('Carte satellite', 'Sinon, plan clair façon Plans', 'pf_sat', Prefs.satellite),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        const SectionTitle('Après la sortie', Icons.emoji_events_outlined),
+        const SizedBox(height: 8),
+        Glass(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            sw('Pop-up des badges', 'Une animation quand tu débloques un badge', 'pf_badges', Prefs.badgePopup),
+            sw('Photo de groupe', 'Proposée après une course à plusieurs', 'pf_group', Prefs.groupPhoto),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        const SectionTitle('Thème', Icons.palette_outlined),
+        const SizedBox(height: 8),
+        Glass(
+          child: ValueListenableBuilder<int>(
+            valueListenable: themeIdx,
+            builder: (_, cur, __) => Row(children: [
+              const Text('🎄 Thème', style: TextStyle(fontWeight: FontWeight.w700)),
+              const Spacer(),
+              DropdownButton<int>(
+                value: cur,
+                underline: const SizedBox(),
+                borderRadius: BorderRadius.circular(14),
+                items: [
+                  for (var i = 0; i < kThemes.length; i++)
+                    DropdownMenuItem(value: i, child: Row(children: [CircleAvatar(backgroundColor: kThemes[i].accent, radius: 7), const SizedBox(width: 8), Text(kThemes[i].name)])),
+                ],
+                onChanged: (i) => i == null ? null : setTheme(i),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const SectionTitle('Confidentialité', Icons.lock_outline),
+        const SizedBox(height: 8),
+        const Glass(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Les 200 premiers et derniers mètres de tes sorties sont masqués aux autres coureurs : ton domicile reste discret.', style: TextStyle(height: 1.3)),
+            SizedBox(height: 10),
+            Text('Ton âge et ton téléphone ne sont visibles que par toi.', style: TextStyle(height: 1.3)),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        const SectionTitle('Compte', Icons.person_outline),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: Colors.red, side: const BorderSide(color: Colors.red), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+          onPressed: () => deleteAccount(context, onReset),
+          icon: const Icon(Icons.delete_forever),
+          label: const Text('Supprimer mon compte', style: TextStyle(fontWeight: FontWeight.w800)),
+        ),
+        const SizedBox(height: 30),
+      ]),
+    );
+  }
+}
+
+/// Suppression définitive du compte et des données (fonction delete_my_account côté Supabase)
+Future<void> deleteAccount(BuildContext context, VoidCallback onReset) async {
+  final first = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Supprimer mon compte ?'),
+      content: const Text('Ton profil, tes sorties, tes messages et tes inscriptions seront effacés définitivement. Impossible de revenir en arrière.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+        FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red), onPressed: () => Navigator.pop(c, true), child: const Text('Continuer')),
+      ],
+    ),
+  );
+  if (first != true || !context.mounted) return;
+  final ctl = TextEditingController();
+  final second = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Dernière confirmation'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Écris SUPPRIMER pour confirmer.'),
+        const SizedBox(height: 10),
+        TextField(controller: ctl, autocorrect: false, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(hintText: 'SUPPRIMER')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+        FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red), onPressed: () => Navigator.pop(c, true), child: const Text('Supprimer pour toujours')),
+      ],
+    ),
+  );
+  if (!context.mounted) return;
+  if (second != true || ctl.text.trim().toUpperCase() != 'SUPPRIMER') {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Suppression annulée.')));
+    return;
+  }
+  final nav = Navigator.of(context);
+  try {
+    await unregisterPush();
+  } catch (_) {}
+  try {
+    await sb.rpc('delete_my_account');
+  } catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Suppression impossible pour le moment : $e')));
+    return;
+  }
+  try {
+    await sb.auth.signOut(scope: SignOutScope.local);
+  } catch (_) {}
+  me = null;
+  people = {};
+  runs.clear();
+  convs = [];
+  nav.popUntil((r) => r.isFirst);
+  onReset();
+}

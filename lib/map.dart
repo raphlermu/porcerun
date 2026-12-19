@@ -1,17 +1,47 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'gpx.dart';
+import 'prefs.dart';
 import 'weather.dart' show wLat, wLon;
 
+const _plan = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
 const _sat = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const _labels = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 
+const kTrailOrange = Color(0xFFFF7A00);
+const kRouteBlue = Color(0xFF2F7BFF);
+
 LatLng ll(Pt p) => LatLng(p.lat, p.lon);
 
-// Carte satellite : tracé prévu (blanc), parcours réalisé (jaune), position (point jaune).
-// En course (live), la carte suit le coureur et zoome ; à l'arrêt elle dézoome sur tout le parcours ;
+/// Lisse un tracé GPS (coins arrondis, façon Plans) : deux passes de Chaikin
+List<LatLng> smoothLine(List<LatLng> p, {int rounds = 2}) {
+  if (p.length < 3) return p;
+  var a = p;
+  if (a.length > 1500) {
+    final step = (a.length / 1500).ceil();
+    final b = <LatLng>[];
+    for (var i = 0; i < a.length; i += step) {
+      b.add(a[i]);
+    }
+    if ((a.length - 1) % step != 0) b.add(a.last);
+    a = b;
+  }
+  for (var r = 0; r < rounds; r++) {
+    final n = <LatLng>[a.first];
+    for (var i = 0; i < a.length - 1; i++) {
+      final p0 = a[i], p1 = a[i + 1];
+      n.add(LatLng(p0.latitude * .75 + p1.latitude * .25, p0.longitude * .75 + p1.longitude * .25));
+      n.add(LatLng(p0.latitude * .25 + p1.latitude * .75, p0.longitude * .25 + p1.longitude * .75));
+    }
+    n.add(a.last);
+    a = n;
+  }
+  return a;
+}
+
+// Carte façon Plans d'Apple : fond clair (ou satellite au choix), tracé orange fluide, parcours bleu.
+// En course (live), la carte suit le coureur avec un zoom doux ; à l'arrêt elle dézoome sur tout le parcours ;
 // si on la déplace au doigt, elle arrête de suivre jusqu'à ce qu'on touche « Recentrer ».
 class SatMap extends StatefulWidget {
   const SatMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start});
@@ -27,14 +57,78 @@ class SatMap extends StatefulWidget {
   State<SatMap> createState() => _SatMapState();
 }
 
-class _SatMapState extends State<SatMap> {
+class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
   final ctrl = MapController();
+  late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 800));
   bool ready = false;
   bool follow = true;
   bool zoomedOut = false;
   DateTime lastMove = DateTime.now();
 
+  // animation de caméra
+  LatLng _from = const LatLng(0, 0);
+  LatLng _to = const LatLng(0, 0);
+  double _zFrom = 15;
+  double _zTo = 15;
+
+  // zoom choisi au doigt ou avec +/− : gardé 25 s avant de repasser en zoom automatique
+  double? manualZoom;
+  DateTime manualUntil = DateTime(2000);
+  double _lastZoom = 15;
+
+  // tracés lissés (recalculés seulement quand ils changent)
+  int _trailLen = -1;
+  List<LatLng> _trailSmooth = const [];
+  int _ptsLen = -1;
+  List<LatLng> _ptsSmooth = const [];
+
   List<LatLng> get all => [...widget.points.map(ll), ...widget.trail.map(ll), if (widget.me != null) ll(widget.me!)];
+
+  @override
+  void initState() {
+    super.initState();
+    _anim.addListener(_tick);
+    Prefs.satellite.addListener(_onStyle);
+  }
+
+  @override
+  void dispose() {
+    Prefs.satellite.removeListener(_onStyle);
+    _anim.removeListener(_tick);
+    _anim.dispose();
+    super.dispose();
+  }
+
+  void _onStyle() {
+    if (mounted) setState(() {});
+  }
+
+  void _tick() {
+    if (!ready) return;
+    final t = Curves.easeInOut.transform(_anim.value);
+    try {
+      ctrl.move(
+        LatLng(_from.latitude + (_to.latitude - _from.latitude) * t, _from.longitude + (_to.longitude - _from.longitude) * t),
+        _zFrom + (_zTo - _zFrom) * t,
+      );
+    } catch (_) {}
+  }
+
+  void animateTo(LatLng dest, double zoom) {
+    if (!ready) return;
+    try {
+      final cam = ctrl.camera;
+      _from = cam.center;
+      _zFrom = cam.zoom;
+    } catch (_) {
+      ctrl.move(dest, zoom);
+      return;
+    }
+    _to = dest;
+    _zTo = zoom;
+    if ((_from.latitude - _to.latitude).abs() < 0.000005 && (_from.longitude - _to.longitude).abs() < 0.000005 && (_zFrom - _zTo).abs() < 0.05) return;
+    _anim.forward(from: 0);
+  }
 
   void fitAll() {
     final a = all;
@@ -47,15 +141,21 @@ class _SatMapState extends State<SatMap> {
     }
   }
 
+  double get autoZoom => widget.speedKmh < 7 ? 18.0 : 17.4;
+
+  double get liveZoom => (manualZoom != null && DateTime.now().isBefore(manualUntil)) ? manualZoom! : autoZoom;
+
   void update() {
     if (!ready || !widget.live || !follow) return;
     final me = widget.me;
     if (me == null) return;
-    if (widget.speedKmh > 2.5) {
-      lastMove = DateTime.now();
-      zoomedOut = false;
-      ctrl.move(ll(me), 17.2);
-    } else if (DateTime.now().difference(lastMove).inSeconds > 6 && !zoomedOut) {
+    if (widget.speedKmh > 2.5 || DateTime.now().difference(lastMove).inSeconds <= 6) {
+      if (widget.speedKmh > 2.5) {
+        lastMove = DateTime.now();
+        zoomedOut = false;
+      }
+      animateTo(ll(me), liveZoom);
+    } else if (!zoomedOut) {
       zoomedOut = true;
       fitAll();
     }
@@ -68,10 +168,42 @@ class _SatMapState extends State<SatMap> {
     update();
   }
 
+  void zoomBy(double d) {
+    if (!ready) return;
+    final cam = ctrl.camera;
+    final z = (cam.zoom + d).clamp(3.0, 19.0);
+    manualZoom = z;
+    manualUntil = DateTime.now().add(const Duration(seconds: 25));
+    animateTo(cam.center, z);
+  }
+
+  void recenter() {
+    final me = widget.me;
+    if (me == null) return;
+    setState(() {
+      follow = true;
+      zoomedOut = false;
+    });
+    manualZoom = null;
+    animateTo(ll(me), autoZoom);
+  }
+
   @override
   Widget build(BuildContext context) {
     final a = all;
-    final initial = a.isNotEmpty ? a.first : (widget.start != null ? ll(widget.start!) : LatLng(wLat, wLon));
+    final live = widget.live;
+    // en course on part directement zoomé sur le coureur
+    final initial = (live && widget.me != null) ? ll(widget.me!) : (a.isNotEmpty ? a.first : (widget.start != null ? ll(widget.start!) : LatLng(wLat, wLon)));
+    if (widget.trail.length != _trailLen) {
+      _trailLen = widget.trail.length;
+      _trailSmooth = smoothLine(widget.trail.map(ll).toList());
+    }
+    if (widget.points.length != _ptsLen) {
+      _ptsLen = widget.points.length;
+      _ptsSmooth = smoothLine(widget.points.map(ll).toList());
+    }
+    final sat = Prefs.satellite.value;
+    final routeColor = live ? kRouteBlue : kTrailOrange;
     return SizedBox(
       height: widget.height,
       child: ClipRRect(
@@ -81,66 +213,111 @@ class _SatMapState extends State<SatMap> {
             mapController: ctrl,
             options: MapOptions(
               initialCenter: initial,
-              initialZoom: a.isEmpty ? (widget.start != null ? 17 : 14) : 15,
-              initialCameraFit: a.length >= 2 ? CameraFit.bounds(bounds: LatLngBounds.fromPoints(a), padding: const EdgeInsets.all(36)) : null,
+              initialZoom: (live && widget.me != null) ? 17.5 : (a.isEmpty ? (widget.start != null ? 17 : 14) : 15),
+              initialCameraFit: (!live || widget.me == null) && a.length >= 2 ? CameraFit.bounds(bounds: LatLngBounds.fromPoints(a), padding: const EdgeInsets.all(36)) : null,
               onMapReady: () {
                 ready = true;
                 update();
               },
               onPositionChanged: (camera, hasGesture) {
-                if (hasGesture && widget.live && follow) setState(() => follow = false);
+                final zoomMoved = (camera.zoom - _lastZoom).abs() > 0.01;
+                _lastZoom = camera.zoom;
+                if (!hasGesture || !widget.live) return;
+                if (zoomMoved) {
+                  manualZoom = camera.zoom;
+                  manualUntil = DateTime.now().add(const Duration(seconds: 25));
+                } else if (follow) {
+                  setState(() => follow = false);
+                }
               },
               interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
             ),
             children: [
-              // plan classique dessous : visible si le satellite ne charge pas
+              // plan classique dessous : visible si l'autre fond ne charge pas
               TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
-              TileLayer(urlTemplate: _sat, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19, retinaMode: RetinaMode.isHighDensity(context)),
-              TileLayer(urlTemplate: _labels, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
-              if (widget.points.length > 1)
+              if (sat) ...[
+                TileLayer(urlTemplate: _sat, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19, retinaMode: RetinaMode.isHighDensity(context)),
+                TileLayer(urlTemplate: _labels, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
+              ] else
+                TileLayer(urlTemplate: _plan, subdomains: const ['a', 'b', 'c', 'd'], userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19, retinaMode: RetinaMode.isHighDensity(context)),
+              if (_ptsSmooth.length > 1)
                 PolylineLayer(polylines: [
-                  Polyline(points: widget.points.map(ll).toList(), color: Colors.white, strokeWidth: widget.live ? 10 : 8, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
-                  Polyline(points: widget.points.map(ll).toList(), color: widget.live ? const Color(0xFF1E88FF) : const Color(0xFFFC4C02), strokeWidth: widget.live ? 6 : 5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                  Polyline(points: _ptsSmooth, color: Colors.white, strokeWidth: live ? 10 : 8, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                  Polyline(points: _ptsSmooth, color: routeColor, strokeWidth: live ? 6 : 5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]),
-              if (widget.trail.length > 1)
+              if (_trailSmooth.length > 1)
                 PolylineLayer(polylines: [
-                  Polyline(points: widget.trail.map(ll).toList(), color: const Color(0xFFFF5A1F), strokeWidth: 6),
+                  Polyline(points: _trailSmooth, color: Colors.white, strokeWidth: 10, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                  Polyline(points: _trailSmooth, color: kTrailOrange, strokeWidth: 6, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]),
               MarkerLayer(markers: [
                 if (widget.points.isEmpty && widget.start != null) Marker(point: ll(widget.start!), width: 40, height: 40, child: const Icon(Icons.location_on, size: 40, color: Color(0xFFFF5A1F))),
                 if (widget.points.isNotEmpty)
-                  Marker(point: ll(widget.points.first), width: 26, height: 26, child: Container(decoration: BoxDecoration(color: const Color(0xFFB8400F), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)), child: const Icon(Icons.flag, size: 12, color: Colors.white))),
+                  Marker(point: ll(widget.points.first), width: 26, height: 26, child: Container(decoration: BoxDecoration(color: const Color(0xFF2E9E5B), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)), child: const Icon(Icons.flag, size: 12, color: Colors.white))),
+                if (live && widget.points.length > 1)
+                  Marker(point: ll(widget.points.last), width: 26, height: 26, child: Container(decoration: BoxDecoration(color: const Color(0xFF2A2D32), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)), child: const Icon(Icons.sports_score, size: 12, color: Colors.white))),
                 for (final o in widget.others)
                   Marker(point: ll(o.$1), width: 60, height: 40, child: Column(children: [
                     Container(padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)), child: Text(o.$2, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.black))),
                     Container(width: 14, height: 14, decoration: BoxDecoration(color: const Color(0xFF6BA5D6), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2))),
                   ])),
                 if (widget.me != null)
-                  Marker(point: ll(widget.me!), width: 28, height: 28, child: Container(decoration: BoxDecoration(color: const Color(0xFFF5C518), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 4), boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 8)]))),
+                  Marker(
+                    point: ll(widget.me!),
+                    width: 44,
+                    height: 44,
+                    child: Stack(alignment: Alignment.center, children: [
+                      Container(width: 44, height: 44, decoration: const BoxDecoration(color: Color(0x332F7BFF), shape: BoxShape.circle)),
+                      Container(width: 22, height: 22, decoration: BoxDecoration(color: kRouteBlue, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3.5), boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 8)])),
+                    ]),
+                  ),
               ]),
             ],
           ),
-          const Positioned(left: 8, bottom: 6, child: Text('Imagerie © Esri', style: TextStyle(fontSize: 9, color: Colors.white70))),
+          Positioned(left: 8, bottom: 6, child: Text(sat ? 'Imagerie © Esri' : '© OpenStreetMap · © CARTO', style: TextStyle(fontSize: 9, color: sat ? Colors.white70 : Colors.black54))),
           Positioned(
             right: 8,
             top: 8,
             child: Column(children: [
+              _btn(sat ? Icons.map_outlined : Icons.satellite_alt, () => Prefs.set('pf_sat', Prefs.satellite, !Prefs.satellite.value)),
+              const SizedBox(height: 6),
               _btn(Icons.zoom_out_map, () {
                 setState(() => follow = false);
                 fitAll();
               }),
-              if (widget.live && widget.me != null) ...[
+              if (live) ...[
                 const SizedBox(height: 6),
-                _btn(follow ? Icons.navigation : Icons.my_location, () {
-                  setState(() {
-                    follow = true;
-                    zoomedOut = false;
-                  });
-                  ctrl.move(ll(widget.me!), 17.2);
-                }),
+                _btn(Icons.add, () => zoomBy(1)),
+                const SizedBox(height: 6),
+                _btn(Icons.remove, () => zoomBy(-1)),
               ],
             ]),
           ),
+          if (live && widget.me != null && !follow)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 10,
+              child: Center(
+                child: Material(
+                  color: Colors.white,
+                  elevation: 4,
+                  shape: const StadiumBorder(),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: recenter,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.near_me, size: 18, color: kRouteBlue),
+                        SizedBox(width: 6),
+                        Text('Recentrer', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF2A2D32))),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ]),
       ),
     );

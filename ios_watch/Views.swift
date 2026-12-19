@@ -27,51 +27,189 @@ struct ListView: View {
   }
 }
 
+/// Tracé lissé (coins arrondis) : deux passes de Chaikin
+func smoothed(_ p: [CLLocationCoordinate2D]) -> [CLLocationCoordinate2D] {
+  if p.count < 3 { return p }
+  var a = p
+  if a.count > 1500 {
+    let step = Int((Double(a.count) / 1500).rounded(.up))
+    a = stride(from: 0, to: a.count, by: step).map { a[$0] } + [a[a.count - 1]]
+  }
+  for _ in 0..<2 {
+    var n: [CLLocationCoordinate2D] = [a[0]]
+    for i in 0..<(a.count - 1) {
+      let p0 = a[i], p1 = a[i + 1]
+      n.append(CLLocationCoordinate2D(latitude: p0.latitude * 0.75 + p1.latitude * 0.25, longitude: p0.longitude * 0.75 + p1.longitude * 0.25))
+      n.append(CLLocationCoordinate2D(latitude: p0.latitude * 0.25 + p1.latitude * 0.75, longitude: p0.longitude * 0.25 + p1.longitude * 0.75))
+    }
+    n.append(a[a.count - 1])
+    a = n
+  }
+  return a
+}
+
+/// Nuit ou jour à cet endroit (lever / coucher du soleil approximatifs)
+func isNight(_ d: Date, lat: Double, lon: Double) -> Bool {
+  let cal = Calendar(identifier: .gregorian)
+  let n = Double(cal.ordinality(of: .day, in: .year, for: d) ?? 180)
+  let decl = 23.44 * sin(2 * Double.pi * (284 + n) / 365) * Double.pi / 180
+  let latR = lat * Double.pi / 180
+  let cosH = -tan(latR) * tan(decl)
+  if cosH >= 1 { return true }
+  if cosH <= -1 { return false }
+  let half = acos(cosH) * 180 / Double.pi / 15
+  let noon = 12 - lon / 15
+  var utc = Calendar(identifier: .gregorian)
+  utc.timeZone = TimeZone(identifier: "UTC") ?? TimeZone.current
+  let c = utc.dateComponents([.hour, .minute], from: d)
+  let t = Double(c.hour ?? 0) + Double(c.minute ?? 0) / 60
+  var diff = t - noon
+  while diff > 12 { diff -= 24 }
+  while diff < -12 { diff += 24 }
+  return abs(diff) > half
+}
+
 struct RunView: View {
   @EnvironmentObject var m: RunModel
-  @State var pos: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
-  @State var confirm = false
   var body: some View {
     TabView {
-      ZStack(alignment: .bottom) {
-        Map(position: $pos) {
-          ForEach(m.chemins) { c in
-            MapPolyline(coordinates: c.pts).stroke(c.kind == "track" ? Color.brown : Color(red: 0.2, green: 0.55, blue: 0.2), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: c.kind == "track" ? [5, 3] : [2, 3]))
-          }
-          if m.route.count > 1 { MapPolyline(coordinates: m.route).stroke(.orange, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round)) }
-          UserAnnotation()
+      MapPage()
+      StatsPage()
+    }
+    .tabViewStyle(.verticalPage)
+  }
+}
+
+/// Page 1 : carte claire zoomée sur moi, tracé orange, parcours bleu, flèche de virage
+struct MapPage: View {
+  @EnvironmentObject var m: RunModel
+  @State var cam: MapCameraPosition = .userLocation(fallback: .automatic)
+  @State var crown = 0.0
+  @State var lastCrown = Date.distantPast
+
+  var manual: Bool { abs(crown) > 0.05 }
+
+  /// Hauteur de la caméra : suit l'allure, puis la couronne
+  func distance() -> Double {
+    let base: Double = m.speed < 1.5 ? 250 : (m.speed < 3.6 ? 350 : 500)
+    return base * pow(0.6, crown)
+  }
+
+  func recenter() {
+    guard let c = m.coord else { return }
+    withAnimation(.easeInOut(duration: 0.8)) {
+      cam = .camera(MapCamera(centerCoordinate: c, distance: distance(), heading: 0, pitch: 0))
+    }
+  }
+
+  var arrowName: String {
+    if m.turnText == "Tout droit" { return "arrow.up" }
+    return m.turnLeft ? "arrow.turn.up.left" : "arrow.turn.up.right"
+  }
+
+  var turnLabel: String {
+    if m.turnText.isEmpty { return "" }
+    if m.turnText == "Tout droit" { return "Tout droit" }
+    if m.turnDist > 0 && m.turnDist < 1000 { return "\(max(5, Int((m.turnDist / 5).rounded()) * 5)) m" }
+    return m.turnText
+  }
+
+  var body: some View {
+    ZStack(alignment: .top) {
+      Map(position: $cam, interactionModes: []) {
+        ForEach(m.chemins) { c in
+          MapPolyline(coordinates: c.pts).stroke(c.kind == "track" ? Color.brown.opacity(0.6) : Color(red: 0.2, green: 0.55, blue: 0.2).opacity(0.6), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: c.kind == "track" ? [5, 3] : [2, 3]))
         }
-        .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .excludingAll))
-        if !m.turnText.isEmpty {
-          HStack(spacing: 6) {
-            Image(systemName: m.turnText == "Tout droit" ? "arrow.up" : (m.turnLeft ? "arrow.turn.up.left" : "arrow.turn.up.right")).font(.title2.bold())
-            Text(m.turnText).font(.headline).lineLimit(1).minimumScaleFactor(0.6)
-          }
-          .padding(.horizontal, 10).padding(.vertical, 6)
-          .background(.orange, in: Capsule()).foregroundStyle(.white)
-          .padding(.bottom, 4)
-        }
+        if m.route.count > 1 { MapPolyline(coordinates: smoothed(m.route)).stroke(Color(red: 0.18, green: 0.48, blue: 1.0), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round)) }
+        if m.trail.count > 1 { MapPolyline(coordinates: smoothed(m.trail)).stroke(Color(red: 1.0, green: 0.48, blue: 0.0), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round)) }
+        UserAnnotation()
       }
+      .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+      .environment(\.colorScheme, .light)
       .ignoresSafeArea(edges: .bottom)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(m.title.isEmpty ? "Course" : m.title).font(.footnote).foregroundStyle(.orange)
-        Text(String(format: "%.2f km", m.km)).font(.system(size: 34, weight: .bold, design: .rounded))
-        Text(String(format: "%d:%02d", m.sec / 60, m.sec % 60)).font(.title3.monospacedDigit())
-        Text(m.pace.isEmpty ? "–'––\" /km" : "\(m.pace) /km").font(.title3)
-        HStack { Image(systemName: "heart.fill").foregroundStyle(.red); Text(m.bpm > 0 ? "\(m.bpm)" : "--") }.font(.title3)
-        if !m.bg.isEmpty {
-          HStack { Image(systemName: "drop.fill").foregroundStyle(m.low ? .red : .orange); Text(m.bg).bold() }.font(.title3)
-            .padding(m.low ? 4 : 0).background(m.low ? Color.red.opacity(0.3) : .clear, in: RoundedRectangle(cornerRadius: 8))
+
+      if !m.turnText.isEmpty {
+        HStack(spacing: 6) {
+          Image(systemName: arrowName).font(.system(size: 26, weight: .heavy)).foregroundStyle(.orange)
+          Text(turnLabel).font(.system(size: 17, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
         }
-        if !m.fromPhone {
-          Button("Terminer") { confirm = true }.tint(.red)
+        .padding(.horizontal, 12).padding(.vertical, 5)
+        .background(.black.opacity(0.78), in: Capsule()).foregroundStyle(.white)
+        .padding(.top, 2)
+      }
+
+      if manual {
+        VStack {
+          Spacer()
+          Button { crown = 0; recenter() } label: {
+            Label("Recentrer", systemImage: "location.fill").font(.footnote.bold())
+          }
+          .tint(.blue)
+          .padding(.bottom, 2)
         }
       }
+    }
+    // couronne : zoom manuel, retour au zoom automatique après quelques secondes
+    .focusable()
+    .digitalCrownRotation($crown, from: -3, through: 3, by: 0.1, sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)
+    .onChange(of: crown) { _, _ in
+      lastCrown = Date()
+      recenter()
+    }
+    .onChange(of: m.fix) { _, _ in
+      if manual && Date().timeIntervalSince(lastCrown) > 15 { crown = 0 }
+      recenter()
+    }
+  }
+}
+
+/// Page 2 : stats posées sur la carte, de jour ou de nuit
+struct StatsPage: View {
+  @EnvironmentObject var m: RunModel
+  @State var pos: MapCameraPosition = .userLocation(fallback: .automatic)
+  @State var confirm = false
+
+  var night: Bool {
+    let c = m.coord
+    return isNight(Date(), lat: c?.latitude ?? 49.2, lon: c?.longitude ?? 6.7)
+  }
+
+  var body: some View {
+    let dark = night
+    let ink: Color = dark ? .white : .black
+    ZStack {
+      Map(position: $pos, interactionModes: []) { UserAnnotation() }
+        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+        .environment(\.colorScheme, dark ? .dark : .light)
+        .ignoresSafeArea()
+      LinearGradient(colors: [(dark ? Color.black : Color.white).opacity(0.78), (dark ? Color.black : Color.white).opacity(0.55)], startPoint: .top, endPoint: .bottom)
+        .ignoresSafeArea()
+      VStack(alignment: .leading, spacing: 2) {
+        Text(m.title.isEmpty ? "Course" : m.title).font(.caption2).foregroundStyle(.orange).lineLimit(1)
+        Text(String(format: "%.2f km", m.km)).font(.system(size: 32, weight: .bold, design: .rounded)).foregroundStyle(ink)
+        HStack(spacing: 10) {
+          Text(String(format: "%d:%02d", m.sec / 60, m.sec % 60)).font(.headline.monospacedDigit())
+          Text(m.pace.isEmpty ? "–'––\" /km" : "\(m.pace) /km").font(.headline)
+        }.foregroundStyle(ink)
+        HStack(spacing: 10) {
+          HStack(spacing: 3) { Image(systemName: "heart.fill").foregroundStyle(.red); Text(m.bpm > 0 ? "\(m.bpm)" : "--") }
+          if !m.bgText.isEmpty {
+            HStack(spacing: 3) { Image(systemName: "drop.fill").foregroundStyle(m.low ? .red : .orange); Text(m.bgText).bold() }
+              .padding(m.low ? 3 : 0).background(m.low ? Color.red.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 6))
+          }
+        }.font(.subheadline).foregroundStyle(ink)
+        if !m.fromPhone {
+          Button { confirm = true } label: { Text("Terminer").font(.caption2.bold()) }
+            .buttonStyle(.bordered).tint(.red)
+            .padding(.top, 2)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+      .padding(.horizontal, 8)
       .confirmationDialog("Terminer la course ?", isPresented: $confirm) {
         Button("Oui, terminer", role: .destructive) { m.stop(save: true) }
         Button("Non", role: .cancel) {}
       }
     }
-    .tabViewStyle(.verticalPage)
   }
 }

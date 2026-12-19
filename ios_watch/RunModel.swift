@@ -25,7 +25,13 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
   @Published var turnLeft = true
   @Published var turnDist = 0.0
   @Published var bg = ""
+  @Published var bgv = 0
+  @Published var bga = ""
   @Published var low = false
+  @Published var trail: [CLLocationCoordinate2D] = []
+  @Published var coord: CLLocationCoordinate2D?
+  @Published var speed = 0.0
+  @Published var fix = 0
   let store = HKHealthStore()
   let loc = CLLocationManager()
   var session: HKWorkoutSession?
@@ -42,6 +48,12 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
     loc.delegate = self
     loc.desiredAccuracy = kCLLocationAccuracyBest
     loc.activityType = .fitness
+  }
+
+  /// Glycémie en g/L (la phone envoie des mg/dL)
+  var bgText: String {
+    if bgv > 0 { return String(format: "%.2f", Double(bgv) / 100).replacingOccurrences(of: ".", with: ",") + " g/L" + (bga.isEmpty ? "" : " " + bga) }
+    return bg
   }
 
   // MARK: phone -> montre
@@ -73,6 +85,8 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
       pace = c["pace"] as? String ?? pace
       if let t = c["turn"] as? String { turnText = t; turnLeft = c["left"] as? Bool ?? true; turnDist = c["dist"] as? Double ?? 0 }
       bg = c["bg"] as? String ?? bg
+      bgv = (c["bgv"] as? NSNumber)?.intValue ?? 0
+      bga = c["bga"] as? String ?? ""
       let l = c["low"] as? Bool ?? false
       if l && !low { WKInterfaceDevice.current().play(.failure) }
       low = l
@@ -86,7 +100,7 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
 
   func start(fromPhone phone: Bool) {
     guard !running else { return }
-    fromPhone = phone; running = true; km = 0; sec = 0; bpm = 0; bpms = []; last = nil; t0 = Date()
+    fromPhone = phone; running = true; km = 0; sec = 0; bpm = 0; bpms = []; last = nil; t0 = Date(); trail = []; pace = ""
     let types: Set<HKObjectType> = [HKQuantityType(.heartRate), HKQuantityType(.distanceWalkingRunning), HKObjectType.workoutType()]
     store.requestAuthorization(toShare: [HKObjectType.workoutType()], read: types) { _, _ in
       DispatchQueue.main.async { self.beginWorkout() }
@@ -96,7 +110,7 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
     timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
       guard let s = self, !s.fromPhone else { return }
       s.sec = Int(Date().timeIntervalSince(s.t0))
-      if s.km > 0.05 { let p = Double(s.sec) / s.km; s.pace = String(format: "%d'%02d\"", Int(p) / 60, Int(p) % 60) }
+      if s.km >= 0.05 { let p = Double(s.sec) / s.km; s.pace = String(format: "%d'%02d\"", Int(p) / 60, Int(p) % 60) }
     }
   }
 
@@ -129,6 +143,12 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
     DispatchQueue.main.async {
       if !self.fromPhone, let p = self.last { self.km += l.distance(from: p) / 1000 }
       self.last = l
+      self.coord = l.coordinate
+      self.speed = max(0, l.speed)
+      self.trail.append(l.coordinate)
+      if self.trail.count > 3000 { self.trail.removeFirst(500) }
+      self.fix += 1
+      if !self.fromPhone && self.km >= 0.05 { let p = Double(self.sec) / self.km; self.pace = String(format: "%d'%02d\"", Int(p) / 60, Int(p) % 60) }
       if !self.fromPhone { self.guide(l) }
     }
   }

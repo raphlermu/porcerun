@@ -6,6 +6,9 @@ import 'look.dart';
 import 'main.dart';
 import 'social.dart';
 import 'gpx.dart';
+import 'badges.dart';
+import 'guard.dart';
+import 'privacy.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -257,25 +260,8 @@ class _BadgesRowState extends State<BadgesRow> {
     if (uid == null) return;
     sb.from('activities').select('km,seconds,created_at,sport,run_id').eq('user_id', uid).order('created_at').then((rows) {
       final r = [for (final x in rows) if (x['sport'] != 'marche') x];
-      final km = r.fold<double>(0, (a, x) => a + ((x['km'] as num?)?.toDouble() ?? 0));
-      final best = r.fold<double>(0, (a, x) => ((x['km'] as num?)?.toDouble() ?? 0) > a ? (x['km'] as num).toDouble() : a);
-      final early = r.any((x) {
-        final end = DateTime.tryParse('${x['created_at']}')?.toLocal();
-        if (end == null) return false;
-        return end.subtract(Duration(seconds: (x['seconds'] as num?)?.toInt() ?? 0)).hour < 7;
-      });
       if (!mounted) return;
-      setState(() => b = [
-            ('👟', '1re sortie', r.isNotEmpty),
-            ('🔟', '10 sorties', r.length >= 10),
-            ('🎯', '1er 10 km', best >= 10),
-            ('🏅', 'Semi', best >= 21),
-            ('💯', '100 km', km >= 100),
-            ('🚀', '500 km', km >= 500),
-            ('🌅', 'Lève-tôt', early),
-            ('🔥', '50 sorties', r.length >= 50),
-            ...humorBadges(r, km),
-          ]);
+      setState(() => b = computeBadges(r));
     }).catchError((_) {});
   }
 
@@ -361,7 +347,7 @@ class _ActivityPageState extends State<ActivityPage> {
     final p = people['${x['user_id']}'];
     final km = (x['km'] as num?)?.toDouble() ?? 0, sec = (x['seconds'] as num?)?.toInt() ?? 0;
     final raw = [for (final q in (x['trace'] as List? ?? [])) [for (final v in q as List) (v as num).toDouble()]];
-    final trace = [for (final q in raw) Pt(q[0], q[1])];
+    final trace = shownTrace([for (final q in raw) Pt(q[0], q[1])], '${x['user_id']}');
     final splits = [for (final v in (x['splits'] as List? ?? [])) (v as num).toInt()];
     final d = DateTime.tryParse('${x['created_at']}')?.toLocal();
     final start = (d ?? DateTime.now()).subtract(Duration(seconds: sec));
@@ -682,7 +668,11 @@ class PostEditor extends StatefulWidget {
 class _PostEditorState extends State<PostEditor> {
   late final ctl = TextEditingController(text: '${widget.a['note'] ?? ''}');
   late String? photo = widget.a['photo'] as String?;
+  late final String note0 = '${widget.a['note'] ?? ''}'.trim();
+  late final String? photo0 = widget.a['photo'] as String?;
   bool busy = false;
+
+  bool get dirty => ctl.text.trim() != note0 || photo != photo0;
 
   Future<void> addPhoto(ImageSource src) async {
     try {
@@ -698,19 +688,25 @@ class _PostEditorState extends State<PostEditor> {
     if (mounted) setState(() => busy = false);
   }
 
-  Future<void> publish() async {
+  Future<bool> saveOnly() async {
     setState(() => busy = true);
     try {
       await sb.from('activities').update({'note': ctl.text.trim(), 'photo': photo}).eq('id', widget.a['id']);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publié dans le Fil 🎉')));
-        Navigator.pop(context);
-      }
+      return true;
     } catch (_) {
       if (mounted) {
         setState(() => busy = false);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publication impossible pour le moment.')));
       }
+      return false;
+    }
+  }
+
+  Future<void> publish() async {
+    final ok = await saveOnly();
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publié dans le Fil 🎉')));
+      Navigator.pop(context);
     }
   }
 
@@ -718,7 +714,10 @@ class _PostEditorState extends State<PostEditor> {
   Widget build(BuildContext context) {
     final a = widget.a;
     final km = (a['km'] as num?)?.toDouble() ?? 0, sec = (a['seconds'] as num?)?.toInt() ?? 0;
-    return Scaffold(
+    return UnsavedGuard(
+      dirty: () => dirty,
+      onSave: saveOnly,
+      child: Scaffold(
       appBar: AppBar(title: const Text('Partager ma sortie', style: TextStyle(fontWeight: FontWeight.w800))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         ActivityCard(a: {...a, 'note': null, 'photo': null}),
@@ -743,7 +742,7 @@ class _PostEditorState extends State<PostEditor> {
           label: const Text('Publier dans le Fil', style: TextStyle(fontWeight: FontWeight.w800)),
         ),
       ]),
-    );
+    ));
   }
 }
 
@@ -779,7 +778,7 @@ class ActivityCard extends StatelessWidget {
     final km = (a['km'] as num?)?.toDouble() ?? 0, sec = (a['seconds'] as num?)?.toInt() ?? 0;
     final end = DateTime.parse('${a['created_at']}').toLocal();
     final start = end.subtract(Duration(seconds: sec));
-    final trace = [for (final q in (a['trace'] as List? ?? [])) Pt(((q as List)[0] as num).toDouble(), (q[1] as num).toDouble())];
+    final trace = shownTrace([for (final q in (a['trace'] as List? ?? [])) Pt(((q as List)[0] as num).toDouble(), (q[1] as num).toDouble())], '${a['user_id']}');
     final src = a['source'] == null ? 'Porce\u2019run' : (a['source'] == 'sante' ? 'Apple Santé' : 'Health Connect');
     return GestureDetector(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ActivityPage(id: '${a['id']}'))).then((_) => onBack?.call()),

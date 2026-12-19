@@ -7,3 +7,22 @@
 .pub-cache/
 pubspec.lock
 *.p8
+
+# Secrets et signature : ne jamais commiter
+*.jks
+*.keystore
+key.properties
+*.p12
+*.mobileprovision
+*.pem
+.env
+.env.*
+google-services.json
+GoogleService-Info.plist
+service-account*.json
+
+# Éditeurs et système
+.DS_Store
+.idea/
+.vscode/
+*.iml

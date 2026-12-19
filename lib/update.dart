@@ -63,10 +63,16 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Fil d\u2019actu et bouton + pour partager tes sorties',
-  'Événements : course nocturne, run de Noël…',
-  'Tes sorties façon Strava : carte, vitesse, altitude',
-  'Commentaires et Bravo sur les sorties',
+  'Carte façon Plans : tracé orange fluide, zoom, recentrage et suivi automatique',
+  'Apple Watch refaite : carte claire, flèche de virage, zoom à la couronne, stats jour/nuit, glycémie en g/L',
+  'Mes chaussures : les kilomètres de chaque paire',
+  'Photo de groupe après une course à plusieurs',
+  'Nouvelle barre du bas et accueil allégé',
+  'Pop-up animée quand tu débloques un badge',
+  'Nouvel écran Préférences (voix, carte, badges, thème)',
+  'Départ et arrivée de tes sorties masqués aux autres coureurs',
+  'Âge et téléphone désormais privés',
+  'Suppression de ton compte possible dans les Préférences',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {

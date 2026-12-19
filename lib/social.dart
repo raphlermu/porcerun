@@ -19,6 +19,9 @@ import 'main.dart';
 import 'village.dart';
 import 'glucose.dart';
 import 'update.dart';
+import 'guard.dart';
+import 'account.dart';
+import 'shoes.dart';
 
 final kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
@@ -165,11 +168,16 @@ class _SignupScreenState extends State<SignupScreen> {
           });
           return;
         }
-        final row = <String, dynamic>{'id': u.id, 'prenom': prenom.text.trim(), 'nom': nom.text.trim(), 'age': a, 'niveau': niveau, 'avatar_color': '$colorIdx'};
-        if (tel.text.trim().isNotEmpty) row['telephone'] = tel.text.trim();
+        final row = <String, dynamic>{'id': u.id, 'prenom': prenom.text.trim(), 'nom': nom.text.trim(), 'niveau': niveau, 'avatar_color': '$colorIdx'};
         if (ville.text.trim().isNotEmpty) row['ville'] = ville.text.trim();
         if (genre != null) row['genre'] = genre;
         await sb.from('profiles').insert(row);
+        // âge et téléphone restent privés (table à part)
+        if (a != null || tel.text.trim().isNotEmpty) {
+          try {
+            await savePrivate(u.id, a, tel.text.trim().isEmpty ? null : tel.text.trim());
+          } catch (_) {}
+        }
       }
       await loadAll();
       if (me == null) {
@@ -225,9 +233,9 @@ class _SignupScreenState extends State<SignupScreen> {
               Expanded(child: TextField(controller: nom, textCapitalization: TextCapitalization.words, decoration: deco('Nom'), onChanged: (_) => setState(() {}))),
             ]),
             const SizedBox(height: 10),
-            TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge (facultatif)')),
+            TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge (facultatif, privé)')),
             const SizedBox(height: 10),
-            TextField(controller: tel, keyboardType: TextInputType.phone, decoration: deco('Téléphone (facultatif)')),
+            TextField(controller: tel, keyboardType: TextInputType.phone, decoration: deco('Téléphone (facultatif, privé)')),
             const SizedBox(height: 10),
             TextField(controller: ville, textCapitalization: TextCapitalization.words, decoration: deco('Ville ou quartier (facultatif)')),
             const SizedBox(height: 16),
@@ -1026,8 +1034,37 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  bool isDirty() {
+    final p = me;
+    if (p == null) return false;
+    return prenom.text.trim() != p.prenom ||
+        nom.text.trim() != p.nom ||
+        age.text.trim() != (p.age > 0 ? '${p.age}' : '') ||
+        tel.text.trim() != (p.telephone ?? '') ||
+        ville.text.trim() != (p.ville ?? '') ||
+        club.text.trim() != (p.club ?? '') ||
+        bio.text.trim() != (p.bio ?? '') ||
+        niveau != p.niveau ||
+        genre != p.genre ||
+        colorIdx != math.max(0, kAvatarColors.indexOf(p.color));
+  }
+
+  void _markDirty() => profileDirty.value = isDirty();
+
+  @override
+  void initState() {
+    super.initState();
+    for (final c in [prenom, nom, age, tel, ville, club, bio]) {
+      c.addListener(_markDirty);
+    }
+    profileSaveHook = save;
+    profileDirty.value = false;
+  }
+
   @override
   void dispose() {
+    profileSaveHook = null;
+    profileDirty.value = false;
     for (final c in [prenom, nom, age, tel, ville, club, bio]) {
       c.dispose();
     }
@@ -1036,35 +1073,39 @@ class _ProfilePageState extends State<ProfilePage> {
 
   String? opt(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
 
-  Future<void> save() async {
+  Future<bool> save() async {
     final a = int.tryParse(age.text.trim());
     if (prenom.text.trim().isEmpty || nom.text.trim().isEmpty || (age.text.trim().isNotEmpty && (a == null || a < 10 || a > 99))) {
       setState(() => msg = 'Vérifie ton prénom, ton nom et ton âge.');
-      return;
+      return false;
     }
     setState(() {
       saving = true;
       msg = null;
     });
+    var ok = false;
     try {
       await sb.from('profiles').update({
         'prenom': prenom.text.trim(),
         'nom': nom.text.trim(),
-        'age': a,
         'niveau': niveau,
         'avatar_color': '$colorIdx',
-        'telephone': opt(tel),
         'ville': opt(ville),
         'club': opt(club),
         'bio': opt(bio),
         'genre': genre,
       }).eq('id', me!.id);
+      // âge et téléphone : table privée
+      await savePrivate(me!.id, a, opt(tel));
       await loadAll();
       msg = 'Profil enregistré';
+      ok = true;
     } catch (e) {
       msg = 'Erreur : $e';
     }
     if (mounted) setState(() => saving = false);
+    _markDirty();
+    return ok;
   }
 
   InputDecoration deco(String l) => InputDecoration(labelText: l, border: UnderlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none), contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 12));
@@ -1106,22 +1147,25 @@ class _ProfilePageState extends State<ProfilePage> {
       const SizedBox(height: 10),
       Glass(
         padding: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            const Text('🎄 Thème', style: TextStyle(fontWeight: FontWeight.w700)),
-            const Spacer(),
-            DropdownButton<int>(
-              value: themeIdx.value,
-              underline: const SizedBox(),
-              borderRadius: BorderRadius.circular(14),
-              items: [
-                for (var i = 0; i < kThemes.length; i++)
-                  DropdownMenuItem(value: i, child: Row(children: [CircleAvatar(backgroundColor: kThemes[i].accent, radius: 7), const SizedBox(width: 8), Text(kThemes[i].name)])),
-              ],
-              onChanged: (i) => i == null ? null : setTheme(i),
-            ),
-          ]),
+        child: ListTile(
+          tileColor: Colors.transparent,
+          leading: Icon(Icons.hiking, color: kYellow),
+          title: const Text('Mes chaussures', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('Les kilomètres de chaque paire'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShoesPage())),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Glass(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          tileColor: Colors.transparent,
+          leading: Icon(Icons.tune, color: kYellow),
+          title: const Text('Préférences', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('Thème, carte, voix, badges, compte'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsPage(onReset: widget.onReset))),
         ),
       ),
       const SizedBox(height: 10),
@@ -1176,7 +1220,7 @@ class _ProfilePageState extends State<ProfilePage> {
         Expanded(child: TextField(controller: nom, textCapitalization: TextCapitalization.words, decoration: deco('Nom'), onChanged: (_) => setState(() {}))),
       ]),
       const SizedBox(height: 10),
-      TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge (facultatif)')),
+      TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge (facultatif, privé)')),
       const SizedBox(height: 14),
       const Text('Niveau', style: TextStyle(fontWeight: FontWeight.w700)),
       const SizedBox(height: 6),
@@ -1196,9 +1240,9 @@ class _ProfilePageState extends State<ProfilePage> {
       GenreChoice(value: genre, onChanged: (v) => setState(() => genre = v)),
       const SizedBox(height: 16),
       const Text('Pour te contacter (facultatif)', style: TextStyle(fontWeight: FontWeight.w700)),
-      const Text('Visible par les autres coureurs inscrits.', style: TextStyle(fontSize: 12, color: kMuted)),
+      const Text('Ton téléphone reste privé : toi seul le vois. La ville, le club et la présentation sont visibles par les autres coureurs.', style: TextStyle(fontSize: 12, color: kMuted)),
       const SizedBox(height: 8),
-      TextField(controller: tel, keyboardType: TextInputType.phone, decoration: deco('Téléphone')),
+      TextField(controller: tel, keyboardType: TextInputType.phone, decoration: deco('Téléphone (privé)')),
       const SizedBox(height: 10),
       TextField(controller: ville, textCapitalization: TextCapitalization.words, decoration: deco('Ville ou quartier')),
       const SizedBox(height: 10),

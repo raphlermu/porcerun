@@ -128,7 +128,7 @@ void watchLive(double km, int sec) {
     pace = "${p ~/ 60}'${(p % 60).round().toString().padLeft(2, '0')}\"";
   }
   final g = glucoseNow.value;
-  _ch.invokeMethod('message', {'type': 'live', 'km': km, 'sec': sec, 'pace': pace, 'turn': wTurnText, 'left': wTurnLeft, 'dist': wTurnDist, 'bg': g == null || g.minutes > 15 ? '' : g.label, 'low': g != null && g.minutes <= 15 && (g.value < _low || DateTime.now().difference(_dropAt).inMinutes < 5)}).catchError((_) {});
+  _ch.invokeMethod('message', {'type': 'live', 'km': km, 'sec': sec, 'pace': pace, 'turn': wTurnText, 'left': wTurnLeft, 'dist': wTurnDist, 'bg': g == null || g.minutes > 15 ? '' : g.label, 'bgv': g == null || g.minutes > 15 ? 0 : g.value, 'bga': g == null || g.minutes > 15 ? '' : g.arrow, 'low': g != null && g.minutes <= 15 && (g.value < _low || DateTime.now().difference(_dropAt).inMinutes < 5)}).catchError((_) {});
 }
 
 /// Virage : notification (relayée par toutes les montres) + vibration Apple Watch

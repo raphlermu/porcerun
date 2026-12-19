@@ -23,6 +23,10 @@ import 'glucose.dart';
 import 'places.dart';
 import 'nav.dart';
 import 'parcours.dart';
+import 'prefs.dart';
+import 'shoes.dart';
+import 'badges.dart';
+import 'guard.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'gpx.dart';
 import 'dart:convert';
@@ -81,6 +85,8 @@ Future<void> main() async {
   await initBackend();
   await initPush();
   await loadTheme();
+  await Prefs.load();
+  await loadShoes();
   autoSante();
   initWatch();
   runApp(const PorceRunApp());
@@ -355,7 +361,7 @@ class _HomeShellState extends State<HomeShell> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: SegmentedButton<bool>(
-            segments: const [ButtonSegment(value: false, label: Text('Toutes les courses')), ButtonSegment(value: true, label: Text('Mes sorties'))],
+            segments: const [ButtonSegment(value: false, label: Text('Prochaines courses')), ButtonSegment(value: true, label: Text('Mes inscriptions'))],
             selected: {onlyMine},
             showSelectedIcon: false,
             onSelectionChanged: (v) => setState(() => onlyMine = v.first),
@@ -396,10 +402,14 @@ class _HomeShellState extends State<HomeShell> {
         backgroundColor: isDark(context) ? const Color(0xF21A1D22) : Colors.white,
         indicatorColor: kYellow,
         selectedIndex: tab,
-        onDestinationSelected: (i) {
+        onDestinationSelected: (i) async {
           if (i == 2) {
             plusMenu();
             return;
+          }
+          if (tab == 4 && i != 4 && profileDirty.value && profileSaveHook != null) {
+            final ok = await confirmLeave(context, onSave: profileSaveHook!);
+            if (!ok || !mounted) return;
           }
           setState(() {
             stepsFwd = i >= tab;
@@ -407,7 +417,7 @@ class _HomeShellState extends State<HomeShell> {
           });
         },
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.directions_run), label: 'Sorties'),
+          const NavigationDestination(icon: Icon(Icons.directions_run), label: 'Mes sorties'),
           const NavigationDestination(icon: Icon(Icons.dynamic_feed_outlined), selectedIcon: Icon(Icons.dynamic_feed), label: 'Fil'),
           NavigationDestination(
             icon: Transform.translate(
@@ -449,49 +459,36 @@ class _RunsListState extends State<RunsList> {
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       children: [
         if (!widget.onlyMine) ...[
-          if (people.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(Icons.groups_rounded, size: 18, color: kYellow),
-                const SizedBox(width: 6),
-                Text('${people.length} coureur${people.length > 1 ? 's' : ''} inscrit${people.length > 1 ? 's' : ''}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF1B1B1B))),
-                const SizedBox(width: 10),
-                const Icon(Icons.circle, size: 9, color: Color(0xFF38E08C)),
-                const SizedBox(width: 4),
-                Text('${people.values.where((p) => p.online).length} en ligne', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E9E5A))),
-              ]),
-            ),
           Stack(clipBehavior: Clip.none, children: [
             Positioned(left: -6, right: -6, top: -6, bottom: -12, child: ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, i, __) => i > 0 ? Garland(key: ValueKey(i)) : const SizedBox())),
             GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
           ]),
-          const SizedBox(height: 10),
-          const SizedBox(height: 10),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5))))),
-            icon: const Icon(Icons.play_arrow),
-            label: const Text('Courir seul maintenant', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage())),
-            icon: const Icon(Icons.route),
-            label: const Text('Parcours du village', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FeedPage())),
-            icon: const Icon(Icons.emoji_events),
-            label: const Text('Fil du village · classement', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-          ),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(
+              flex: 3,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5))))),
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Courir seul', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage())),
+                icon: const Icon(Icons.route),
+                label: const Text('Parcours', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              ),
+            ),
+          ]),
         ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),
-          const Text('Mes sorties', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+          const Text('Mes inscriptions', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           const Text('Les courses où tu es inscrit', style: TextStyle(color: kMuted)),
         ],
@@ -513,23 +510,34 @@ class _RunsListState extends State<RunsList> {
         for (final r in (widget.onlyMine ? list : list.skip(1)))
           RunTile(run: r, onTap: () => open(r)),
         if (!widget.onlyMine) ...[
-          const OfficialSection(),
-          const SizedBox(height: 4),
-          const Text('Calendrier complet', style: TextStyle(fontSize: 13, color: kMuted, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Glass(
             padding: EdgeInsets.zero,
-            child: ListTile(
-              tileColor: Colors.transparent,
-              leading: const Icon(Icons.emoji_events_outlined, color: kOrange),
-              title: const Text('Trails, 10 km, semi-marathons…', style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: const Text('Calendrier des courses à moins de 50 km (Miles Republic)'),
-              trailing: const Icon(Icons.open_in_new),
-              onTap: () => launchUrl(Uri.parse('https://fr.milesrepublic.com/search?geoSearch=49.606230181862266%2C7.3426709892133015%2C48.70690981813773%2C5.967589010786698&geoLocation=Porcelette&radius=50&geoCenter=49.15657%2C6.65513'), mode: LaunchMode.externalApplication),
+            child: Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                leading: const Icon(Icons.explore_outlined, color: kOrange),
+                title: const Text('Autour du village', style: TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: const Text('Courses officielles, calendrier, bons plans'),
+                childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                children: [
+                  const OfficialSection(),
+                  const SizedBox(height: 4),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    tileColor: Colors.transparent,
+                    leading: const Icon(Icons.emoji_events_outlined, color: kOrange),
+                    title: const Text('Trails, 10 km, semi-marathons…', style: TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: const Text('Calendrier des courses à moins de 50 km (Miles Republic)'),
+                    trailing: const Icon(Icons.open_in_new),
+                    onTap: () => launchUrl(Uri.parse('https://fr.milesrepublic.com/search?geoSearch=49.606230181862266%2C7.3426709892133015%2C48.70690981813773%2C5.967589010786698&geoLocation=Porcelette&radius=50&geoCenter=49.15657%2C6.65513'), mode: LaunchMode.externalApplication),
+                  ),
+                  const SizedBox(height: 10),
+                  const DealsStrip(),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 14),
-          const DealsStrip(),
         ],
       ],
     );
@@ -1317,6 +1325,7 @@ class _LiveScreenState extends State<LiveScreen> {
         });
       });
     }
+    voice.enabled = Prefs.voice.value;
     voice.init();
     timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
@@ -1627,11 +1636,16 @@ class ResultScreen extends StatelessWidget {
   final List<List<num>> at;
 
   Future<void> done(BuildContext context, bool priv) async {
+            final before = km >= 0.2 ? await unlockedBefore() : null;
+            var saved = false;
             if (km >= 0.2) {
               try {
                 await saveActivity(km, seconds, runId, priv: priv, trail: trail, at: at, splits: splits, hrs: hrs, elev: elev);
+                saved = true;
+                await addKmToShoe(resultShoe, km);
               } catch (_) {}
             }
+            if (saved && context.mounted) await showNewBadges(context, before);
             if (context.mounted && runId.isEmpty && trail.length > 10 && km >= 0.5) {
               final share = await showDialog<bool>(
                 context: context,
@@ -1643,7 +1657,32 @@ class ResultScreen extends StatelessWidget {
               );
               if (share == true && context.mounted) await askSaveParcours(context, km, trail);
             }
-            if (context.mounted && km >= 0.2 && !priv) {
+            // course de groupe : photo de groupe dans la discussion de la course
+            var groupPhoto = false;
+            final grp = runId.isNotEmpty && runs.any((r) => r.id == runId && r.count > 1);
+            if (context.mounted && grp && saved && Prefs.groupPhoto.value) {
+              final yes = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('Photo de groupe ? 📸'),
+                  content: const Text('Elle sera partagée dans la discussion de la course, avec tous les inscrits.'),
+                  actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non merci')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Prendre la photo'))],
+                ),
+              );
+              if (yes == true && context.mounted) {
+                final u = await pickChatPhoto(context);
+                if (u != null) {
+                  try {
+                    await sb.from('run_messages').insert({'run_id': runId, 'body': u});
+                    groupPhoto = true;
+                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo de groupe envoyée 🎉')));
+                  } catch (_) {
+                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo non envoyée.')));
+                  }
+                }
+              }
+            }
+            if (context.mounted && km >= 0.2 && !priv && !groupPhoto) {
               final ph = await showDialog<bool>(
                 context: context,
                 builder: (c) => AlertDialog(
@@ -1684,6 +1723,7 @@ class ResultScreen extends StatelessWidget {
             const Text('Calculé sur l\'allure moyenne de cette sortie.', style: TextStyle(color: Colors.white70)),
           ]),
         ),
+        if (km >= 0.2) const ShoePicker(),
         const SizedBox(height: 20),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
