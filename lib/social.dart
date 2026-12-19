@@ -1362,8 +1362,8 @@ class _StatsCardState extends State<StatsCard> {
 
   Widget cell(String v, String l) => Expanded(
         child: Column(children: [
-          Text(v, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-          Text(l, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+          Text(v, style: TextStyle(color: isDark(context) ? Colors.white : const Color(0xFF2A2D32), fontSize: 20, fontWeight: FontWeight.w800)),
+          Text(l, textAlign: TextAlign.center, style: const TextStyle(color: kMuted, fontSize: 11)),
         ]),
       );
 
@@ -1375,13 +1375,7 @@ class _StatsCardState extends State<StatsCard> {
     if (has) {
       endurance = x.longestKm >= 21 ? 'Semi' : x.longestKm >= 15 ? '15 km' : x.longestKm >= 10 ? '10 km' : x.longestKm >= 5 ? '5 km' : '< 5 km';
     }
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF3A3E46), Color(0xFF1C1E22)]),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 20, offset: Offset(0, 10))],
-      ),
+    return Glass(
       child: loading
           ? Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(color: kYellow)))
           : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1398,15 +1392,15 @@ class _StatsCardState extends State<StatsCard> {
                       child: Container(
                         margin: const EdgeInsets.symmetric(horizontal: 3),
                         padding: const EdgeInsets.symmetric(vertical: 7),
-                        decoration: BoxDecoration(color: period == i ? kYellow : Colors.white10, borderRadius: BorderRadius.circular(20)),
-                        child: Text(periods[i], textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: period == i ? FontWeight.w800 : FontWeight.w500)),
+                        decoration: BoxDecoration(color: period == i ? kYellow : (isDark(context) ? Colors.white10 : const Color(0x14000000)), borderRadius: BorderRadius.circular(20)),
+                        child: Text(periods[i], textAlign: TextAlign.center, style: TextStyle(color: period == i ? Colors.white : (isDark(context) ? Colors.white : const Color(0xFF2A2D32)), fontSize: 12, fontWeight: period == i ? FontWeight.w800 : FontWeight.w500)),
                       ),
                     ),
                   ),
               ]),
               const SizedBox(height: 14),
               if (!has)
-                const Text('Fais ta première sortie avec « Courir seul » ou une course du village : tes statistiques se calculeront automatiquement.', style: TextStyle(color: Colors.white70))
+                const Text('Fais ta première sortie avec « Courir seul » ou une course du village : tes statistiques se calculeront automatiquement.', style: TextStyle(color: kMuted))
               else ...[
                 Row(children: [cell('${x.count}', 'sorties'), cell(km1(x.totalKm), 'km au total'), cell(fmtTime(x.totalSec), 'temps total')]),
                 const SizedBox(height: 14),
