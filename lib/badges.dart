@@ -36,6 +36,53 @@ Future<List<(String, String, bool)>> myBadges() async {
   return computeBadges(r);
 }
 
+/// Condition de chaque badge (affichée quand on le touche)
+const badgeInfo = <String, String>{
+  '1re sortie': 'Tu as enregistré ta première sortie.',
+  '10 sorties': 'Tu as enregistré 10 sorties.',
+  '1er 10 km': 'Tu as fait une sortie d\u2019au moins 10 km.',
+  'Semi': 'Tu as fait une sortie d\u2019au moins 21 km.',
+  '100 km': 'Tu as cumulé 100 km au total.',
+  '500 km': 'Tu as cumulé 500 km au total.',
+  'Lève-tôt': 'Tu as commencé une sortie avant 7 h du matin.',
+  '50 sorties': 'Tu as enregistré 50 sorties.',
+  'Boulangerie ouverte': 'Tu as terminé une sortie avant 8 h 30, à l\u2019heure où la boulangerie ouvre.',
+  'Reprise assumée': 'Tu as repris après une pause d\u2019au moins 14 jours sans courir.',
+  'Régularité suisse': 'Tu as couru au moins une fois par semaine pendant 4 semaines de suite.',
+  'Cap des 250 km': 'Tu as cumulé 250 km au total.',
+  'Mode avion mental': 'Tu as fait une sortie d\u2019au moins 45 minutes.',
+  'Pas pressé, mais là': 'Tu as fait 10 sorties à plus de 7\u2019 par km : l\u2019important, c\u2019est d\u2019y aller.',
+  'Fidèle au poste': 'Tu as participé à 3 courses du village.',
+  'Édition d\u2019hiver': 'Tu as fait 5 sorties en décembre, janvier ou février.',
+  'Oiseau de nuit': 'Tu as commencé une sortie après 21 h.',
+  'Messe du dimanche': 'Tu as terminé 5 sorties un dimanche.',
+  'Fusée de Porcelette': 'Tu as fait une sortie d\u2019au moins 5 km à moins de 5\u201930 par km.',
+  'Mois de folie': 'Tu as cumulé 100 km sur un même mois.',
+};
+
+void showBadgeInfo(BuildContext context, (String, String, bool) x) {
+  final parts = x.$2.split('\n');
+  final name = parts.first;
+  final progress = parts.length > 1 ? parts[1] : null;
+  showDialog(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Column(children: [
+        Opacity(opacity: x.$3 ? 1 : .4, child: Text(x.$1, style: const TextStyle(fontSize: 56))),
+        const SizedBox(height: 6),
+        Text(name, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
+      ]),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(x.$3 ? '✅ Débloqué' : '🔒 Pas encore débloqué', style: TextStyle(fontWeight: FontWeight.w700, color: x.$3 ? kOrange : kMuted)),
+        const SizedBox(height: 8),
+        Text(badgeInfo[name] ?? '', textAlign: TextAlign.center),
+        if (!x.$3 && progress != null) ...[const SizedBox(height: 8), Text('Progression : $progress', style: const TextStyle(color: kMuted))],
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+    ),
+  );
+}
+
 /// Libellé sans la progression (« 2/5 ») ajoutée tant que le badge est verrouillé
 String badgeName(String label) => label.split('\n').first;
 

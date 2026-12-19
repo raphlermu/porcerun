@@ -267,9 +267,13 @@ class _BadgesRowState extends State<BadgesRow> {
 
   Widget grid(List<(String, String, bool)> l) => Wrap(spacing: 10, runSpacing: 10, children: [
         for (final x in l)
-          Opacity(
-            opacity: x.$3 ? 1 : .3,
-            child: SizedBox(width: 70, child: Column(children: [Text(x.$1, style: const TextStyle(fontSize: 30)), Text(x.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))])),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => showBadgeInfo(context, x),
+            child: Opacity(
+              opacity: x.$3 ? 1 : .3,
+              child: SizedBox(width: 70, child: Column(children: [Text(x.$1, style: const TextStyle(fontSize: 30)), Text(x.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))])),
+            ),
           ),
       ]);
 
@@ -308,7 +312,7 @@ class _BadgesRowState extends State<BadgesRow> {
               const Icon(Icons.chevron_right, color: kOrange),
             ]),
             const SizedBox(height: 8),
-            if (shown.isEmpty) const Text('Aucun badge pour l\'instant — touche pour voir lesquels débloquer.', style: TextStyle(fontSize: 13, color: kMuted)) else Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [for (final x in shown) Text(x.$1, style: const TextStyle(fontSize: 32))]),
+            if (shown.isEmpty) const Text('Aucun badge pour l\'instant — touche pour voir lesquels débloquer.', style: TextStyle(fontSize: 13, color: kMuted)) else Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [for (final x in shown) GestureDetector(onTap: () => showBadgeInfo(context, x), child: Text(x.$1, style: const TextStyle(fontSize: 32)))]),
           ]),
         ),
       ),
