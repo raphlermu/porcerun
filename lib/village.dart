@@ -437,11 +437,19 @@ class _ActivityPageState extends State<ActivityPage> {
         }
       }
     }
-    double climb = 0, cur = 0;
-    for (var i = 1; i < alt.length; i++) {
-      final dd = alt[i] - alt[i - 1];
-      cur = dd >= 0 ? cur + dd : (dd < -3 ? 0 : cur);
-      if (cur > climb) climb = cur;
+    // plus grande montée continue : écart entre le point bas et le point haut, sans cumuler le bruit du GPS
+    double climb = 0;
+    if (alt.isNotEmpty) {
+      var low = alt.first, high = alt.first;
+      for (final a in alt) {
+        if (a > high) {
+          high = a;
+          if (high - low > climb) climb = high - low;
+        } else if (high - a > 3) {
+          low = a;
+          high = a;
+        }
+      }
     }
     final altMax = alt.isEmpty ? null : alt.reduce((a, b) => a > b ? a : b);
     final vMax = spd.isEmpty ? null : spd.reduce((a, b) => a > b ? a : b);
