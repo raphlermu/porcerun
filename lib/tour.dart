@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'look.dart';
+import 'main.dart' show kOrange;
 
 const _tourKey = 'tour_seen';
 const _tourVersion = 'v1';
