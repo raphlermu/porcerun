@@ -31,8 +31,8 @@ List<(String, String, bool)> computeBadges(List r) {
 Future<List<(String, String, bool)>> myBadges() async {
   final uid = sb.auth.currentUser?.id;
   if (uid == null) return [];
-  final rows = await sb.from('activities').select('km,seconds,created_at,sport,run_id').eq('user_id', uid).order('created_at');
-  final r = [for (final x in rows) if (x['sport'] != 'marche') x];
+  final rows = await sb.from('activities').select('user_id,km,seconds,created_at,sport,run_id,source').eq('user_id', uid).order('created_at');
+  final r = dedupeActs([for (final x in rows) if (x['sport'] != 'marche') x]).reversed.toList();
   return computeBadges(r);
 }
 

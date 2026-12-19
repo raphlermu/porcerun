@@ -258,8 +258,8 @@ class _BadgesRowState extends State<BadgesRow> {
     super.initState();
     final uid = sb.auth.currentUser?.id;
     if (uid == null) return;
-    sb.from('activities').select('km,seconds,created_at,sport,run_id').eq('user_id', uid).order('created_at').then((rows) {
-      final r = [for (final x in rows) if (x['sport'] != 'marche') x];
+    sb.from('activities').select('user_id,km,seconds,created_at,sport,run_id,source').eq('user_id', uid).order('created_at').then((rows) {
+      final r = dedupeActs([for (final x in rows) if (x['sport'] != 'marche') x]).reversed.toList();
       if (!mounted) return;
       setState(() => b = computeBadges(r));
     }).catchError((_) {});
