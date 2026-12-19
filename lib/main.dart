@@ -141,7 +141,8 @@ const kMonthsLong = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'jui
 const kDaysLong = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
 class Run {
-  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt, this.lieu, this.description, this.event, this.photo});
+  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt, this.lieu, this.description, this.event, this.photo, this.status});
+  String? status;
   final String id, organizer, slot, level;
   final String? lieu, description, event;
   String? photo;
@@ -171,6 +172,7 @@ class Run {
       description: r['description'] as String?,
       event: (r['event'] as String?)?.trim().isEmpty ?? true ? null : r['event'] as String?,
       photo: r['photo'] as String?,
+      status: r['status'] as String?,
     );
   }
 }
@@ -617,6 +619,13 @@ class RunTile extends StatelessWidget {
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (run.status != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(color: const Color(0xFFD32F2F), borderRadius: BorderRadius.circular(8)),
+                    child: Text(run.status == 'annulee' ? '❌ ANNULÉE' : '⏳ REPORTÉE', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+                  ),
                 if (run.event != null)
                   Container(
                     margin: const EdgeInsets.only(bottom: 4),
@@ -984,6 +993,28 @@ class _RunDetailState extends State<RunDetail> {
                 ]),
               ),
             ]),
+            if (r.status != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: const Color(0xFFD32F2F), borderRadius: BorderRadius.circular(14)),
+                child: Text(r.status == 'annulee' ? '❌ Sortie annulée' : '⏳ Sortie reportée, nouvelle date à venir', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+              ),
+            if (r.organizer == me?.id || me?.admin == true)
+              Wrap(spacing: 8, children: [
+                for (final st in [(null, '✅ Maintenue'), ('reportee', '⏳ Reporter'), ('annulee', '❌ Annuler')])
+                  ChoiceChip(
+                    label: Text(st.$2),
+                    selected: r.status == st.$1,
+                    onSelected: (_) async {
+                      try {
+                        await sb.from('runs').update({'status': st.$1}).eq('id', r.id).select('id');
+                        if (mounted) setState(() => r.status = st.$1);
+                      } catch (_) {}
+                    },
+                  ),
+              ]),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
               Chip(label: Text('📏 ${km1(r.km)} km')),
@@ -1611,6 +1642,17 @@ class ResultScreen extends StatelessWidget {
                 ),
               );
               if (share == true && context.mounted) await askSaveParcours(context, km, trail);
+            }
+            if (context.mounted && km >= 0.2 && !priv) {
+              final ph = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('Ajouter une photo ? 📸'),
+                  content: const Text('Elle partira avec ta sortie dans le Fil.'),
+                  actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non merci')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Oui'))],
+                ),
+              );
+              if (ph == true && context.mounted) await sharePost(context);
             }
             if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   }

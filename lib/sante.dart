@@ -184,13 +184,16 @@ Future<void> openSanteSettings() async {
 /// Après la mise à jour : propose une fois d'importer les courses
 Future<void> askSanteOnce(BuildContext context) async {
   final p = await SharedPreferences.getInstance();
-  if (p.getBool('santeAsked') == true) return;
-  await p.setBool('santeAsked', true);
+  // Tant que Santé n'est pas branché, on repropose tous les 3 jours
+  if (p.getString('santeSync') != null) return;
+  final last = DateTime.tryParse(p.getString('santeAskedAt') ?? '');
+  if (last != null && DateTime.now().difference(last).inDays < 3) return;
+  await p.setString('santeAskedAt', DateTime.now().toIso8601String());
   if (!context.mounted) return;
   final yes = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
-      title: const Text('Importer tes courses ?'),
+      title: const Text('Active Santé pour tout faire remonter 📲'),
       content: Text(Platform.isIOS
           ? 'Porce\u2019run peut récupérer tes courses des 2 derniers mois depuis Apple Santé (Apple Watch, Garmin…), avec la fréquence cardiaque.'
           : 'Porce\u2019run peut récupérer tes courses des 2 derniers mois depuis Health Connect (montre comprise), avec la fréquence cardiaque.'),
