@@ -15,6 +15,7 @@ struct RunLiveAttributes: ActivityAttributes {
     var bga: String = ""
     var turn: String = ""
     var turnLeft: Bool = true
+    var elev: Int = 0
   }
   var title: String
 }

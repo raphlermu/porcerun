@@ -1388,7 +1388,7 @@ class _LiveScreenState extends State<LiveScreen> {
       }
       setState(() => sec = sw.elapsed.inSeconds);
       watchLive(meters / 1000, sec);
-      liveActUpdate(meters / 1000, sec, paused: paused);
+      liveActUpdate(meters / 1000, sec, paused: paused, elev: elevGain.round());
       if (wBpm > 0 && sec % 5 == 0) hrs.add(wBpm);
       if (last != null && sec - lastSurf >= 20) {
         lastSurf = sec;
@@ -1504,7 +1504,7 @@ class _LiveScreenState extends State<LiveScreen> {
         sw.start();
       }
     });
-    liveActUpdate(meters / 1000, sw.elapsed.inSeconds, paused: paused, force: true);
+    liveActUpdate(meters / 1000, sw.elapsed.inSeconds, paused: paused, force: true, elev: elevGain.round());
   }
 
   void finish() {

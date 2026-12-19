@@ -203,14 +203,14 @@ void liveActStart(String title) {
   _liveCh.invokeMethod('start', {'title': title.isEmpty ? 'Sortie en direct' : title, 'km': 0.0, 'sec': 0, 'pace': '', 'paused': false}).catchError((_) {});
 }
 
-void liveActUpdate(double km, int sec, {bool paused = false, bool force = false}) {
+void liveActUpdate(double km, int sec, {bool paused = false, bool force = false, int elev = 0}) {
   if (!Platform.isIOS) return;
   if (!force && (sec == _lastLiveAct || sec % 3 != 0)) return;
   _lastLiveAct = sec;
   final g = glucoseNow.value;
   final okG = g != null && g.minutes <= 15;
   final turn = wTurnText.isEmpty ? '' : (wTurnDist < 30 ? 'Maintenant' : '${(wTurnDist / 10).round() * 10} m');
-  _liveCh.invokeMethod('update', {'km': km, 'sec': sec, 'pace': _paceText(km, sec), 'paused': paused, 'bpm': wBpm, 'bg': okG ? '${g.value}' : '', 'bga': okG ? g.arrow : '', 'turn': turn, 'left': wTurnLeft}).catchError((_) {});
+  _liveCh.invokeMethod('update', {'km': km, 'sec': sec, 'pace': _paceText(km, sec), 'paused': paused, 'bpm': wBpm, 'bg': okG ? '${g.value}' : '', 'bga': okG ? g.arrow : '', 'turn': turn, 'left': wTurnLeft, 'elev': elev}).catchError((_) {});
 }
 
 void liveActEnd() {

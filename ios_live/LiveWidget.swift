@@ -43,6 +43,9 @@ private struct LockView: View {
       VStack(alignment: .trailing, spacing: 2) {
         ElapsedText(state: state).font(.system(size: 26, weight: .bold, design: .rounded)).foregroundColor(.white)
         Text(state.pace.isEmpty ? "allure -'--" : state.pace + " /km").font(.caption).foregroundColor(.white.opacity(0.7))
+        if state.km > 0.05 && state.seconds > 0 {
+          Text(String(format: "%.1f km/h", state.km / (Double(state.seconds) / 3600)).replacingOccurrences(of: ".", with: ",") + (state.elev > 0 ? " · D+ \(state.elev) m" : "")).font(.caption).foregroundColor(.white.opacity(0.7))
+        }
       }
     }
     .padding(.horizontal, 18).padding(.vertical, 14)
