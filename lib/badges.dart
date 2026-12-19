@@ -30,6 +30,7 @@ List<(String, String, bool)> computeBadges(List r) {
     p('🔥', '50 sorties', r.length, 50),
     if (Prefs.humorBadges.value) ...humor.humorBadges(r, km),
     ...packBadges(r),
+    ...moreBadges(r, km, best),
   ];
 }
 
@@ -58,11 +59,66 @@ List<(String, String, bool)> packBadges(List r) {
   ];
 }
 
+/// Badges supplémentaires (distances, durées, vitesses, horaires, calendrier) pour arriver à ~50
+List<(String, String, bool)> moreBadges(List r, double km, double best) {
+  DateTime end(x) => DateTime.parse('${x['created_at']}').toLocal();
+  int sec(x) => (x['seconds'] as num?)?.toInt() ?? 0;
+  double k(x) => (x['km'] as num?)?.toDouble() ?? 0;
+  DateTime start(x) => end(x).subtract(Duration(seconds: sec(x)));
+  (String, String, bool) cnt(String e, String l, int n, int goal) => (e, n >= goal ? l : '$l\n${math.min(n, goal)}/$goal', n >= goal);
+  final weeks = <int>{};
+  final perDay = <String, int>{};
+  final days = <int, Set<int>>{};
+  for (final x in r) {
+    final d = end(x);
+    final w = d.difference(DateTime(2024, 1, 1)).inDays ~/ 7;
+    weeks.add(w);
+    perDay['${d.year}-${d.month}-${d.day}'] = (perDay['${d.year}-${d.month}-${d.day}'] ?? 0) + 1;
+    (days[w] ??= {}).add(d.weekday);
+  }
+  final ws = weeks.toList()..sort();
+  var streak = 0, bestStreak = 0;
+  for (var i = 0; i < ws.length; i++) {
+    streak = i > 0 && ws[i] == ws[i - 1] + 1 ? streak + 1 : 1;
+    bestStreak = math.max(bestStreak, streak);
+  }
+  final fullWeekend = days.values.any((d) => d.contains(6) && d.contains(7));
+  final twice = perDay.values.any((n) => n >= 2);
+  return [
+    cnt('🥉', '25 km', km.floor(), 25),
+    cnt('🥈', '50 km', km.floor(), 50),
+    cnt('🛣', '750 km', km.floor(), 750),
+    cnt('🏆', '1 000 km', km.floor(), 1000),
+    cnt('5️⃣', '5 sorties', r.length, 5),
+    cnt('🎉', '25 sorties', r.length, 25),
+    cnt('💎', '100 sorties', r.length, 100),
+    cnt('🖐', '1er 5 km', best.floor(), 5),
+    cnt('🏃', '15 km d\u2019un coup', best.floor(), 15),
+    cnt('🏁', 'Marathon', best.floor(), 42),
+    cnt('🕰', '30 minutes', r.where((x) => sec(x) >= 1800).length, 1),
+    cnt('⌛', 'Deux heures', r.where((x) => sec(x) >= 7200).length, 1),
+    cnt('🐇', '5 km en moins de 30 min', r.where((x) => k(x) >= 5 && sec(x) <= 1800).length, 1),
+    cnt('🦅', '10 km en moins de 50 min', r.where((x) => k(x) >= 10 && sec(x) <= 3000).length, 1),
+    cnt('🌙', 'Nuit blanche', r.where((x) => start(x).hour < 5).length, 1),
+    cnt('🍽', 'Pause de midi', r.where((x) => [12, 13].contains(start(x).hour)).length, 3),
+    cnt('🌆', 'Après le boulot', r.where((x) => [17, 18, 19].contains(start(x).hour)).length, 5),
+    cnt('🎄', 'Run de Noël', r.where((x) => end(x).month == 12 && [24, 25].contains(end(x).day)).length, 1),
+    cnt('🎆', 'Bonne année', r.where((x) => (end(x).month == 1 && end(x).day == 1) || (end(x).month == 12 && end(x).day == 31)).length, 1),
+    cnt('🌸', 'Air du printemps', r.where((x) => [3, 4, 5].contains(end(x).month)).length, 5),
+    ('🍻', 'Week-end complet', fullWeekend),
+    ('🔁', 'Double ration', twice),
+    cnt('🦾', 'Régularité d\u2019acier', bestStreak, 8),
+  ];
+}
+
 /// Pack d'un badge (pour les ranger dans la liste complète)
 const badgePacks = <String, List<String>>{
   'Météo de Porcelette': ['Édition d\u2019hiver', 'Soleil d\u2019été', 'Feuilles mortes', 'Gel du matin', 'Boulangerie ouverte'],
   'Esprit village': ['Messe du dimanche', 'Fidèle au poste', 'Fusée de Porcelette', 'Régularité suisse', 'Oiseau de nuit'],
   'Reprise & endurance': ['Reprise assumée', 'Mode avion mental', 'Une heure d\u2019affilée', 'Série de 3', '10 km en moins d\u20191 h', 'Pas pressé, mais là', 'Cap des 250 km', 'Mois de folie'],
+  'Distances & sorties': ['25 km', '50 km', '750 km', '1 000 km', '5 sorties', '25 sorties', '100 sorties', '1er 5 km', '15 km d\u2019un coup', 'Marathon'],
+  'Chrono & horaires': ['30 minutes', 'Deux heures', '5 km en moins de 30 min', '10 km en moins de 50 min', 'Nuit blanche', 'Pause de midi', 'Après le boulot'],
+  'Calendrier': ['Run de Noël', 'Bonne année', 'Air du printemps', 'Week-end complet', 'Double ration', 'Régularité d\u2019acier'],
   'Social & club': ['Première sortie en groupe', 'Habitué du village'],
 };
 
@@ -112,6 +168,29 @@ const badgeInfo = <String, String>{
   '10 km en moins d\u20191 h': 'Tu as couru 10 km ou plus en moins d\u2019une heure.',
   'Première sortie en groupe': 'Tu as participé à une sortie du village avec les autres.',
   'Habitué du village': 'Tu as participé à 10 sorties du village.',
+  '25 km': 'Tu as cumulé 25 km au total.',
+  '50 km': 'Tu as cumulé 50 km au total.',
+  '750 km': 'Tu as cumulé 750 km au total.',
+  '1 000 km': 'Tu as cumulé 1 000 km au total.',
+  '5 sorties': 'Tu as enregistré 5 sorties.',
+  '25 sorties': 'Tu as enregistré 25 sorties.',
+  '100 sorties': 'Tu as enregistré 100 sorties.',
+  '1er 5 km': 'Tu as fait une sortie d\u2019au moins 5 km.',
+  '15 km d\u2019un coup': 'Tu as fait une sortie d\u2019au moins 15 km.',
+  'Marathon': 'Tu as fait une sortie d\u2019au moins 42 km.',
+  '30 minutes': 'Tu as fait une sortie d\u2019au moins 30 minutes.',
+  'Deux heures': 'Tu as fait une sortie d\u2019au moins 2 heures.',
+  '5 km en moins de 30 min': 'Tu as couru 5 km ou plus en moins de 30 minutes.',
+  '10 km en moins de 50 min': 'Tu as couru 10 km ou plus en moins de 50 minutes.',
+  'Nuit blanche': 'Tu as commencé une sortie entre minuit et 5 h du matin.',
+  'Pause de midi': 'Tu as fait 3 sorties commencées entre 12 h et 14 h.',
+  'Après le boulot': 'Tu as fait 5 sorties commencées entre 17 h et 20 h.',
+  'Run de Noël': 'Tu as couru le 24 ou le 25 décembre.',
+  'Bonne année': 'Tu as couru le 31 décembre ou le 1er janvier.',
+  'Air du printemps': 'Tu as fait 5 sorties en mars, avril ou mai.',
+  'Week-end complet': 'Tu as couru le samedi et le dimanche d\u2019un même week-end.',
+  'Double ration': 'Tu as fait 2 sorties le même jour.',
+  'Régularité d\u2019acier': 'Tu as couru au moins une fois par semaine pendant 8 semaines de suite.',
 };
 
 void showBadgeInfo(BuildContext context, (String, String, bool) x) {

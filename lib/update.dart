@@ -74,7 +74,7 @@ const kWhatsNew = <String>[
   'Radio pendant la sortie : Fun Radio, Skyrock, Chérie FM, Mouv\u2019 ou n\u2019importe quelle autre (bouton radio en haut de l\u2019écran de sortie)',
   'Tracer ton parcours au doigt ou aimanté aux chemins, avec distance, dénivelé et surfaces en direct',
   'Nouvelles préférences : confettis, retour tactile, son, économie de batterie, position en direct, flou du départ',
-  'Badges rangés par packs, avec description au toucher',
+  'Une cinquantaine de badges, rangés par packs, avec description au toucher',
   'Signalements du village (boue, verglas, arbre tombé, chasse) visibles 48 h',
   'Sortie en direct sur l\u2019écran verrouillé et dans la Dynamic Island (iPhone)',
   'Âge et téléphone désormais privés',
