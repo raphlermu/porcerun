@@ -93,6 +93,14 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
       if l && !low { WKInterfaceDevice.current().play(.failure) }
       low = l
     }
+    if c["type"] as? String == "bg" {
+      bg = c["bg"] as? String ?? ""
+      bgv = (c["bgv"] as? NSNumber)?.intValue ?? 0
+      bga = c["bga"] as? String ?? ""
+      let l = c["low"] as? Bool ?? false
+      if l && !low { WKInterfaceDevice.current().play(.failure) }
+      low = l
+    }
     if c["type"] as? String == "turnNow" { WKInterfaceDevice.current().play(turnLeft ? .directionDown : .directionUp) }
     if c["type"] as? String == "stop" { stop(save: false) }
   }
@@ -112,6 +120,7 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
     timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
       guard let s = self, !s.fromPhone else { return }
       s.sec = Int(Date().timeIntervalSince(s.t0))
+      if s.sec % 30 == 1, WCSession.default.isReachable { WCSession.default.sendMessage(["type": "askBG"], replyHandler: nil) }
       if s.km >= 0.05 { let p = Double(s.sec) / s.km; s.pace = String(format: "%d'%02d\"", Int(p) / 60, Int(p) % 60) }
     }
   }

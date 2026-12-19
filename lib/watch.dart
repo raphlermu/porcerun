@@ -35,6 +35,15 @@ Future<void> initWatch() async {
     final m = Map<String, dynamic>.from(c.arguments as Map);
     if (m['type'] == 'hr') wBpm = (m['bpm'] as num).toInt();
     if (m['type'] == 'watchStop') onWatchStop?.call();
+    if (m['type'] == 'askBG') {
+      // sortie lancée depuis la montre : le téléphone lit la glycémie et la renvoie
+      try {
+        _low = await glucoseLow();
+        final g = await readGlucose();
+        final ok = g != null && g.minutes <= 15;
+        await _ch.invokeMethod('message', {'type': 'bg', 'bg': ok ? g.label : '', 'bgv': ok ? g.value : 0, 'bga': ok ? g.arrow : '', 'low': ok && (g.value < _low || DateTime.now().difference(_dropAt).inMinutes < 5)});
+      } catch (_) {}
+    }
     if (m['type'] == 'done') {
       try {
         await saveActivity((m['km'] as num).toDouble(), (m['sec'] as num).toInt(), '');
