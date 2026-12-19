@@ -211,10 +211,8 @@ struct StatsPage: View {
                 .padding(m.low ? 3 : 0).background(m.low ? Color.red.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 6))
             }
           }.font(.subheadline).foregroundStyle(ink)
-          if !m.fromPhone {
-            Button { confirm = true } label: { Text("Terminer").font(.caption2.bold()) }
-              .buttonStyle(.bordered).tint(.red)
-          }
+          Button { confirm = true } label: { Text("Terminer").font(.caption2.bold()) }
+            .buttonStyle(.bordered).tint(.red)
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))

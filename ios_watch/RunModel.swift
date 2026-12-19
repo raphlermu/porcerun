@@ -141,7 +141,7 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
       let avg = bpms.isEmpty ? 0 : Int(bpms.reduce(0, +) / Double(bpms.count))
       WCSession.default.transferUserInfo(["type": "done", "km": km, "sec": sec, "bpm": avg, "title": title])
     }
-    if !fromPhone, WCSession.default.isReachable { WCSession.default.sendMessage(["type": "watchStop"], replyHandler: nil) }
+    if WCSession.default.isReachable { WCSession.default.sendMessage(["type": "watchStop"], replyHandler: nil) }
   }
 
   func locationManager(_ m: CLLocationManager, didUpdateLocations ls: [CLLocation]) {

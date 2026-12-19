@@ -18,6 +18,8 @@ String wTurnText = '';
 bool wTurnLeft = true;
 double wTurnDist = 0;
 int wBpm = 0;
+/// Appelé quand on termine la sortie depuis la montre
+void Function()? onWatchStop;
 
 Future<void> initWatch() async {
   try {
@@ -32,6 +34,7 @@ Future<void> initWatch() async {
     if (c.method != 'fromWatch') return;
     final m = Map<String, dynamic>.from(c.arguments as Map);
     if (m['type'] == 'hr') wBpm = (m['bpm'] as num).toInt();
+    if (m['type'] == 'watchStop') onWatchStop?.call();
     if (m['type'] == 'done') {
       try {
         await saveActivity((m['km'] as num).toDouble(), (m['sec'] as num).toInt(), '');

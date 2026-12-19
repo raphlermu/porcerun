@@ -1363,6 +1363,7 @@ class _LiveScreenState extends State<LiveScreen> {
         voice.say('C\u2019est parti ! Bonne sortie.');
         startTracking();
         watchStart(guide?.route ?? const [], widget.title ?? '');
+        onWatchStop = () { if (mounted) finish(); };
         liveActStart(widget.title ?? (widget.run.km <= 0 ? 'Sortie libre' : 'Sortie en direct'));
         initGlucoseLow();
       }
@@ -1488,6 +1489,7 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   void finish() {
+    onWatchStop = null;
     watchStop();
     liveActEnd();
     stopSharing().catchError((_) {});
