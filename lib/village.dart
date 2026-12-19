@@ -9,6 +9,7 @@ import 'gpx.dart';
 import 'badges.dart';
 import 'guard.dart';
 import 'privacy.dart';
+import 'sante.dart' show santeOublier;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -386,8 +387,10 @@ class _ActivityPageState extends State<ActivityPage> {
     );
     if (ok != true) return;
     try {
+      final extId = a?['ext_id'];
       final r = await sb.from('activities').delete().eq('id', widget.id).select('id');
       if (r.isEmpty) throw 'refusé';
+      if (extId != null) await santeOublier('$extId');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sortie supprimée')));
         Navigator.pop(context);

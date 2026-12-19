@@ -77,6 +77,9 @@ Future<String> importSante({int days = 60}) async {
       if (b.isNotEmpty) 'bpm': (b.reduce((a, c) => a + c) / b.length).round(),
     });
   }
+  // ne pas réimporter une sortie que tu as supprimée toi-même
+  final oubliees = await santeOubliees();
+  rows.removeWhere((r) => oubliees.contains('${r['ext_id']}'));
   // ne pas réimporter une sortie déjà présente (Porce'run, autre source)
   try {
     final have = await sb.from('activities').select('id,created_at,trace,bpm,elev,kcal,steps').eq('user_id', sb.auth.currentUser!.id).gte('created_at', start.toUtc().toIso8601String());
@@ -124,6 +127,23 @@ Future<String> importSante({int days = 60}) async {
   await backfillRoutes();
   if (rows.isNotEmpty) (await SharedPreferences.getInstance()).setString('santeSync', end.toIso8601String());
   return rows.isEmpty ? 'Aucune séance trouvée sur $days jours' : '${rows.length} séances importées ✅';
+}
+
+/// Sorties supprimées par l'utilisateur : on ne les réimporte plus depuis Santé / Health Connect
+Future<Set<String>> santeOubliees() async {
+  try {
+    return ((await SharedPreferences.getInstance()).getStringList('santeOubliees') ?? const <String>[]).toSet();
+  } catch (_) {
+    return <String>{};
+  }
+}
+
+Future<void> santeOublier(String extId) async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    final l = p.getStringList('santeOubliees') ?? <String>[];
+    if (!l.contains(extId)) await p.setStringList('santeOubliees', [...l, extId]);
+  } catch (_) {}
 }
 
 /// Synchro discrète au démarrage (si déjà autorisé), au plus 1 fois / 6 h
