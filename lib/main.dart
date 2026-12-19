@@ -18,6 +18,7 @@ import 'extras.dart';
 import 'look.dart';
 import 'sante.dart';
 import 'watch.dart';
+import 'tour.dart';
 import 'village.dart';
 import 'glucose.dart';
 import 'places.dart';
@@ -234,6 +235,8 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     Future.delayed(const Duration(seconds: 5), () async {
+      if (!mounted) return;
+      await showTourOnce(context);
       if (!mounted) return;
       await askSanteOnce(context);
       await Future.delayed(const Duration(seconds: 2));
