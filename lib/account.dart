@@ -55,7 +55,7 @@ class SettingsPage extends StatelessWidget {
         Glass(
           padding: EdgeInsets.zero,
           child: Column(children: [
-            sw('Radio au départ', 'Relance ta dernière radio quand tu lances une sortie', 'pf_radio_auto', Prefs.radioAuto),
+            sw('Proposer la radio au départ', 'Te demande si tu veux une radio (ou ta propre musique) en lançant une sortie', 'pf_radio_auto', Prefs.radioAuto),
             ListTile(
               leading: const Icon(Icons.radio, color: kOrange),
               title: const Text('Choisir ma radio', style: TextStyle(fontWeight: FontWeight.w700)),

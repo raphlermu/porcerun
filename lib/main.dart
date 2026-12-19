@@ -1334,7 +1334,23 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     cd = countdown();
-    if (Prefs.radioAuto.value) RadioPlayer.I.startLast();
+    if (Prefs.radioAuto.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || RadioPlayer.I.now.value != null) return;
+        final yes = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Lancer la radio ?'),
+            content: const Text('Tu peux aussi garder ta propre musique.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non, ma musique')),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Choisir une radio')),
+            ],
+          ),
+        );
+        if (yes == true && mounted) showRadioSheet(context);
+      });
+    }
     final pre = widget.preset;
     if (pre != null && pre.length > 1) {
       route = pre;
