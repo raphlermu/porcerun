@@ -107,9 +107,17 @@ Future<void> loadAll({bool light = false}) async {
   final regs = regsCache;
   List<Map<String, dynamic>> rr;
   try {
-    rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at,lieu,description').order('run_date', ascending: true);
+    rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at,lieu,description,event,photo,status').order('run_date', ascending: true);
   } catch (_) {
-    rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at').order('run_date', ascending: true);
+    try {
+      rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at,lieu,description,photo').order('run_date', ascending: true);
+    } catch (_) {
+      try {
+        rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at,lieu,description').order('run_date', ascending: true);
+      } catch (_) {
+        rr = await sb.from('runs').select('id,organizer,run_date,slot,km,level,start_at').order('run_date', ascending: true);
+      }
+    }
   }
   final now = DateTime.now();
   final list = <Run>[];
