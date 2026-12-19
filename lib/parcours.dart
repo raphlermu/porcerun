@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
@@ -21,7 +22,8 @@ import 'weather.dart' show wLat, wLon;
 // ---------------------------------------------------------------------------
 
 class Parcours {
-  Parcours(this.id, this.name, this.km, this.pts, this.by, {this.elev, this.photo});
+  Parcours(this.id, this.name, this.km, this.pts, this.by, {this.elev, this.photo, this.surface});
+  String? surface;
   final int? elev;
   final String? photo;
   final int id;
@@ -56,8 +58,78 @@ Future<void> loadVotes() async {
   } catch (_) {}
 }
 
+/// Allure moyenne (s/km) de mes 10 dernières sorties, pour estimer le temps d'un parcours
+double? myPace;
+Future<void> loadMyPace() async {
+  try {
+    final r = await sb.from('activities').select('km,seconds,sport').eq('user_id', sb.auth.currentUser!.id).order('created_at', ascending: false).limit(10);
+    var k = 0.0, s = 0;
+    for (final x in r) {
+      if (x['sport'] == 'marche') continue;
+      k += (x['km'] as num?)?.toDouble() ?? 0;
+      s += (x['seconds'] as num?)?.toInt() ?? 0;
+    }
+    if (k > 1) myPace = s / k;
+  } catch (_) {}
+}
+
+String estimate(double km) {
+  final p = myPace;
+  if (p == null) return '';
+  String f(double sec) {
+    final m = (sec / 60).round();
+    return m >= 60 ? '${m ~/ 60}h${(m % 60).toString().padLeft(2, '0')}' : '$m';
+  }
+  return '⏱ ${f(km * p * .95)}–${f(km * p * 1.08)}${km * p * 1.08 < 3600 ? ' min' : ''}';
+}
+
+/// Répartition du sol (OpenStreetMap) : on échantillonne le tracé et on cherche le chemin le plus proche
+Future<String?> computeSurface(List<Pt> pts) async {
+  if (pts.length < 2) return null;
+  var s = pts.first.lat, n = s, w = pts.first.lon, e = w;
+  for (final p in pts) {
+    s = math.min(s, p.lat); n = math.max(n, p.lat); w = math.min(w, p.lon); e = math.max(e, p.lon);
+  }
+  try {
+    final q = '[out:json][timeout:25];way[highway]($s,$w,$n,$e);out tags geom;';
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final rq = await c.postUrl(Uri.parse('https://overpass-api.de/api/interpreter'));
+    rq.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
+    rq.write('data=${Uri.encodeQueryComponent(q)}');
+    final j = jsonDecode(await (await rq.close()).transform(utf8.decoder).join()) as Map<String, dynamic>;
+    c.close();
+    final ways = [for (final x in (j['elements'] as List? ?? [])) x as Map];
+    final cnt = <String, int>{};
+    final step = math.max(1, pts.length ~/ 60);
+    for (var i = 0; i < pts.length; i += step) {
+      final p = pts[i];
+      Map? best;
+      var bd = 40.0;
+      for (final wy in ways) {
+        for (final g in (wy['geometry'] as List? ?? [])) {
+          final d = Geolocator.distanceBetween(p.lat, p.lon, (g['lat'] as num).toDouble(), (g['lon'] as num).toDouble());
+          if (d < bd) { bd = d; best = wy; }
+        }
+      }
+      final t = (best?['tags'] as Map?) ?? {};
+      final hw = '${t['highway'] ?? ''}', sf = '${t['surface'] ?? ''}';
+      final k = ['asphalt', 'concrete', 'paved', 'paving_stones', 'sett'].contains(sf) || (sf.isEmpty && ['residential', 'tertiary', 'secondary', 'primary', 'unclassified', 'service', 'living_street', 'cycleway', 'footway'].contains(hw))
+          ? '🛣️ bitume'
+          : ['gravel', 'fine_gravel', 'compacted'].contains(sf) ? '🪨 gravier' : (hw == 'path' || ['dirt', 'earth', 'ground', 'mud'].contains(sf)) ? '🌲 sentier' : hw == 'track' ? '🌾 chemin' : '🌲 sentier';
+      cnt[k] = (cnt[k] ?? 0) + 1;
+    }
+    final tot = cnt.values.fold<int>(0, (a, b) => a + b);
+    if (tot == 0) return null;
+    final l = cnt.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    return [for (final x in l) if (x.value * 100 ~/ tot >= 3) '${x.key} ${(x.value * 100 / tot).round()} %'].join(' · ');
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<List<Parcours>> loadParcours() async {
   loadVotes();
+  if (myPace == null) loadMyPace();
   try {
     final rows = await sb.from('parcours').select().order('created_at', ascending: false);
     return [
@@ -70,6 +142,7 @@ Future<List<Parcours>> loadParcours() async {
           r['created_by'] as String?,
           elev: (r['elev'] as num?)?.toInt(),
           photo: r['photo'] as String?,
+          surface: r['surface'] as String?,
         ),
     ];
   } catch (_) {
@@ -337,7 +410,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
                                 child: Row(children: [
                                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Text(p.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                                    Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km${people[p.by]?.prenom != null ? ' · par ${people[p.by]!.prenom}' : ''}${p.elev != null ? ' · ↗ ${p.elev} m' : ''}${voteLabel(p.id)}', style: const TextStyle(color: kMuted)),
+                                    Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km${people[p.by]?.prenom != null ? ' · par ${people[p.by]!.prenom}' : ''}${p.elev != null ? ' · ↗ ${p.elev} m' : ''}${voteLabel(p.id)}${estimate(p.km).isEmpty ? '' : '\n${estimate(p.km)} pour toi'}${p.surface != null ? '\n${p.surface}' : ''}', style: const TextStyle(color: kMuted)),
                                   ])),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -422,6 +495,17 @@ class _ParcoursDetailState extends State<ParcoursDetail> {
         SatMap(points: p.pts, height: 300),
         const SizedBox(height: 14),
         Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km${p.elev != null ? '  ·  ↗ ${p.elev} m' : ''}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
+        if (estimate(p.km).isNotEmpty) Text('${estimate(p.km)} estimé pour toi', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        FutureBuilder<String?>(
+          future: p.surface != null ? Future.value(p.surface) : computeSurface(p.pts).then((v) {
+            if (v != null) {
+              p.surface = v;
+              sb.from('parcours').update({'surface': v}).eq('id', p.id).then((_) {}).catchError((_) {});
+            }
+            return v;
+          }),
+          builder: (_, s) => Padding(padding: const EdgeInsets.only(top: 4), child: Text(s.data ?? (s.connectionState == ConnectionState.done ? '' : 'Analyse du sol…'), style: const TextStyle(color: kMuted, fontSize: 15))),
+        ),
         if (people[p.by] != null) Text('Parcours partagé par ${people[p.by]!.full}', style: const TextStyle(color: kMuted)),
         if (parcoursVotes[p.id] != null)
           Padding(

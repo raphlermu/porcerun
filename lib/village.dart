@@ -255,7 +255,7 @@ class _BadgesRowState extends State<BadgesRow> {
     super.initState();
     final uid = sb.auth.currentUser?.id;
     if (uid == null) return;
-    sb.from('activities').select('km,seconds,created_at,sport').eq('user_id', uid).then((rows) {
+    sb.from('activities').select('km,seconds,created_at,sport,run_id').eq('user_id', uid).order('created_at').then((rows) {
       final r = [for (final x in rows) if (x['sport'] != 'marche') x];
       final km = r.fold<double>(0, (a, x) => a + ((x['km'] as num?)?.toDouble() ?? 0));
       final best = r.fold<double>(0, (a, x) => ((x['km'] as num?)?.toDouble() ?? 0) > a ? (x['km'] as num).toDouble() : a);
@@ -274,6 +274,7 @@ class _BadgesRowState extends State<BadgesRow> {
             ('🚀', '500 km', km >= 500),
             ('🌅', 'Lève-tôt', early),
             ('🔥', '50 sorties', r.length >= 50),
+            ...humorBadges(r, km),
           ]);
     }).catchError((_) {});
   }
@@ -909,4 +910,47 @@ Future<void> broadcast(BuildContext context) async {
   } catch (_) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Envoi impossible pour le moment.')));
   }
+}
+
+
+/// Badges humoristiques (avec progression « 2/5 » dans le libellé tant qu'ils sont verrouillés)
+List<(String, String, bool)> humorBadges(List r, double km) {
+  DateTime end(x) => DateTime.parse('${x['created_at']}').toLocal();
+  int sec(x) => (x['seconds'] as num?)?.toInt() ?? 0;
+  double k(x) => (x['km'] as num?)?.toDouble() ?? 0;
+  DateTime start(x) => end(x).subtract(Duration(seconds: sec(x)));
+  (String, String, bool) cnt(String e, String l, int n, int goal) => (e, n >= goal ? l : '$l\n${math.min(n, goal)}/$goal', n >= goal);
+  var gap = false, streak = 0, best = 0;
+  DateTime? prev;
+  final weeks = <int>{};
+  for (final x in r) {
+    final d = end(x);
+    if (prev != null && d.difference(prev).inDays >= 14) gap = true;
+    prev = d;
+    weeks.add(d.difference(DateTime(2024, 1, 1)).inDays ~/ 7);
+  }
+  final ws = weeks.toList()..sort();
+  for (var i = 0; i < ws.length; i++) {
+    streak = i > 0 && ws[i] == ws[i - 1] + 1 ? streak + 1 : 1;
+    best = math.max(best, streak);
+  }
+  final month = <String, double>{};
+  for (final x in r) {
+    final d = end(x);
+    month['${d.year}-${d.month}'] = (month['${d.year}-${d.month}'] ?? 0) + k(x);
+  }
+  return [
+    cnt('🥐', 'Boulangerie ouverte', r.where((x) => end(x).hour * 60 + end(x).minute < 510).length, 1),
+    ('🔄', 'Reprise assumée', gap),
+    cnt('🇨🇭', 'Régularité suisse', best, 4),
+    cnt('🏔', 'Cap des 250 km', km.round(), 250),
+    cnt('✈️', 'Mode avion mental', r.where((x) => sec(x) >= 2700).length, 1),
+    cnt('🐢', 'Pas pressé, mais là', r.where((x) => k(x) > 0 && sec(x) / k(x) > 420).length, 10),
+    cnt('🎟', 'Fidèle au poste', r.where((x) => x['run_id'] != null).length, 3),
+    cnt('❄️', 'Édition d\u2019hiver', r.where((x) => [12, 1, 2].contains(end(x).month)).length, 5),
+    cnt('🦉', 'Oiseau de nuit', r.where((x) => start(x).hour >= 21).length, 1),
+    cnt('⛪', 'Messe du dimanche', r.where((x) => end(x).weekday == 7).length, 5),
+    cnt('💨', 'Fusée de Porcelette', r.where((x) => k(x) >= 5 && sec(x) / k(x) < 330).length, 1),
+    cnt('📅', 'Mois de folie', (month.values.fold<double>(0, math.max)).round(), 100),
+  ];
 }

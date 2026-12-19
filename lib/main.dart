@@ -330,7 +330,6 @@ class _HomeShellState extends State<HomeShell> {
           ListTile(leading: Icon(Icons.ios_share, color: kYellow), title: const Text('Partager une sortie', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Tracé, temps, un petit texte et une photo'), onTap: () => Navigator.pop(c, 0)),
           ListTile(leading: Icon(Icons.event_available, color: kYellow), title: const Text('Programmer une course', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Propose une sortie de groupe'), onTap: () => Navigator.pop(c, 1)),
           ListTile(leading: Icon(Icons.celebration, color: kYellow), title: const Text('Créer un événement', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Nocturne, course de Noël… préparé à l\u2019avance'), onTap: () => Navigator.pop(c, 3)),
-          ListTile(leading: Icon(Icons.directions_run, color: kYellow), title: const Text('Courir seul', style: TextStyle(fontWeight: FontWeight.w700)), onTap: () => Navigator.pop(c, 2)),
           const SizedBox(height: 8),
         ]),
       ),
@@ -406,7 +405,7 @@ class _HomeShellState extends State<HomeShell> {
           });
         },
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.directions_run), label: 'Courses'),
+          const NavigationDestination(icon: Icon(Icons.directions_run), label: 'Sorties'),
           const NavigationDestination(icon: Icon(Icons.dynamic_feed_outlined), selectedIcon: Icon(Icons.dynamic_feed), label: 'Fil'),
           NavigationDestination(
             icon: Transform.translate(
@@ -546,7 +545,9 @@ class FeaturedCard extends StatelessWidget {
       child: Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white, Colors.white]),
+        gradient: run.photo != null ? null : const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white, Colors.white]),
+        color: Colors.white,
+        image: run.photo == null ? null : DecorationImage(image: NetworkImage(run.photo!), fit: BoxFit.cover, colorFilter: ColorFilter.mode(Colors.white.withValues(alpha: .62), BlendMode.lighten)),
         border: Border.all(color: const Color(0x66FF5A1F), width: 1.2),
         borderRadius: BorderRadius.circular(26),
         boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 16, offset: Offset(0, 6))],
