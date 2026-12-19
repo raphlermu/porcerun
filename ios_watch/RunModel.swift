@@ -35,6 +35,7 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
   let store = HKHealthStore()
   let loc = CLLocationManager()
   var session: HKWorkoutSession?
+  var routeBuilder: HKWorkoutRouteBuilder?
   var builder: HKLiveWorkoutBuilder?
   var last: CLLocation?
   var t0 = Date()
@@ -46,8 +47,11 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
     super.init()
     if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
     loc.delegate = self
-    loc.desiredAccuracy = kCLLocationAccuracyBest
+    loc.desiredAccuracy = kCLLocationAccuracyBestForNavigation
     loc.activityType = .fitness
+    loc.distanceFilter = kCLDistanceFilterNone
+    loc.allowsBackgroundLocationUpdates = true
+    loc.pausesLocationUpdatesAutomatically = false
   }
 
   /// Glycémie en g/L (la phone envoie des mg/dL)
@@ -100,9 +104,9 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
 
   func start(fromPhone phone: Bool) {
     guard !running else { return }
-    fromPhone = phone; running = true; km = 0; sec = 0; bpm = 0; bpms = []; last = nil; t0 = Date(); trail = []; pace = ""
+    fromPhone = phone; running = true; coord = nil; km = 0; sec = 0; bpm = 0; bpms = []; last = nil; t0 = Date(); trail = []; pace = ""
     let types: Set<HKObjectType> = [HKQuantityType(.heartRate), HKQuantityType(.distanceWalkingRunning), HKObjectType.workoutType()]
-    store.requestAuthorization(toShare: [HKObjectType.workoutType()], read: types) { _, _ in
+    store.requestAuthorization(toShare: [HKObjectType.workoutType(), HKSeriesType.workoutRoute()], read: types) { _, _ in
       DispatchQueue.main.async { self.beginWorkout() }
     }
     loc.requestWhenInUseAuthorization()
@@ -121,7 +125,9 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
     b.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: cfg)
     s.delegate = self; b.delegate = self
     session = s; builder = b
+    routeBuilder = HKWorkoutRouteBuilder(healthStore: store, device: nil)
     s.startActivity(with: Date())
+    loc.startUpdatingLocation()
     b.beginCollection(withStart: Date()) { _, _ in }
   }
 
@@ -130,7 +136,7 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
     running = false
     timer?.invalidate(); loc.stopUpdatingLocation()
     session?.end()
-    builder?.endCollection(withEnd: Date()) { _, _ in self.builder?.finishWorkout { _, _ in } }
+    builder?.endCollection(withEnd: Date()) { _, _ in self.builder?.finishWorkout { w, _ in if let w = w { self.routeBuilder?.finishRoute(with: w, metadata: nil) { _, _ in } } } }
     if save && !fromPhone && km > 0.2 {
       let avg = bpms.isEmpty ? 0 : Int(bpms.reduce(0, +) / Double(bpms.count))
       WCSession.default.transferUserInfo(["type": "done", "km": km, "sec": sec, "bpm": avg, "title": title])
@@ -139,11 +145,13 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
   }
 
   func locationManager(_ m: CLLocationManager, didUpdateLocations ls: [CLLocation]) {
-    guard let l = ls.last, l.horizontalAccuracy < 30 else { return }
+    routeBuilder?.insertRouteData(ls) { _, _ in }
+    guard let l = ls.last, l.horizontalAccuracy >= 0, l.horizontalAccuracy < 30, abs(l.timestamp.timeIntervalSinceNow) < 10 else { return }
     DispatchQueue.main.async {
       if !self.fromPhone, let p = self.last { self.km += l.distance(from: p) / 1000 }
       self.last = l
-      self.coord = l.coordinate
+      // position affichée lissée (la carte glisse au lieu de sauter)
+      if let c = self.coord { self.coord = CLLocationCoordinate2D(latitude: c.latitude + (l.coordinate.latitude - c.latitude) * 0.6, longitude: c.longitude + (l.coordinate.longitude - c.longitude) * 0.6) } else { self.coord = l.coordinate }
       self.speed = max(0, l.speed)
       self.trail.append(l.coordinate)
       if self.trail.count > 3000 { self.trail.removeFirst(500) }
