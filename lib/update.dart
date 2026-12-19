@@ -72,6 +72,9 @@ const kWhatsNew = <String>[
   'Nouvel écran Préférences (voix, carte, badges, thème)',
   'Départ et arrivée de tes sorties masqués aux autres coureurs',
   'Radio pendant la sortie : Fun Radio, Skyrock, Chérie FM, Mouv\u2019 ou n\u2019importe quelle autre (bouton radio en haut de l\u2019écran de sortie)',
+  'Tracer ton parcours au doigt ou aimanté aux chemins, avec distance, dénivelé et surfaces en direct',
+  'Nouvelles préférences : confettis, retour tactile, son, économie de batterie, position en direct, flou du départ',
+  'Badges rangés par packs, avec description au toucher',
   'Âge et téléphone désormais privés',
   'Suppression de ton compte possible dans les Préférences',
 ];
