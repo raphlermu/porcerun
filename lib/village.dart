@@ -265,25 +265,55 @@ class _BadgesRowState extends State<BadgesRow> {
     }).catchError((_) {});
   }
 
-  @override
-  Widget build(BuildContext context) => b.isEmpty
-      ? const SizedBox.shrink()
-      : Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Glass(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('🏅 Mes badges', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-              const SizedBox(height: 10),
-              Wrap(spacing: 10, runSpacing: 10, children: [
-                for (final x in b)
-                  Opacity(
-                    opacity: x.$3 ? 1 : .3,
-                    child: SizedBox(width: 70, child: Column(children: [Text(x.$1, style: const TextStyle(fontSize: 30)), Text(x.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))])),
-                  ),
-              ]),
-            ]),
+  Widget grid(List<(String, String, bool)> l) => Wrap(spacing: 10, runSpacing: 10, children: [
+        for (final x in l)
+          Opacity(
+            opacity: x.$3 ? 1 : .3,
+            child: SizedBox(width: 70, child: Column(children: [Text(x.$1, style: const TextStyle(fontSize: 30)), Text(x.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))])),
           ),
-        );
+      ]);
+
+  void openAll() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: .75,
+        maxChildSize: .95,
+        builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+          Text('🏅 Tous les badges · ${b.where((x) => x.$3).length}/${b.length}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+          const SizedBox(height: 12),
+          grid(b),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (b.isEmpty) return const SizedBox.shrink();
+    final won = [for (final x in b) if (x.$3) x];
+    final shown = won.take(5).toList();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Glass(
+        child: InkWell(
+          onTap: openAll,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text('🏅 Mes badges · ${won.length}/${b.length}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+              const Text('Tout voir', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: kOrange)),
+              const Icon(Icons.chevron_right, color: kOrange),
+            ]),
+            const SizedBox(height: 8),
+            if (shown.isEmpty) const Text('Aucun badge pour l\'instant — touche pour voir lesquels débloquer.', style: TextStyle(fontSize: 13, color: kMuted)) else Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [for (final x in shown) Text(x.$1, style: const TextStyle(fontSize: 32))]),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 
