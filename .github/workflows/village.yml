@@ -6,7 +6,8 @@ on:
     types: [completed]
 jobs:
   village:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # le groupe Village (testeurs du lien public) ne reçoit une build que si le commit contient [release]
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[release]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
