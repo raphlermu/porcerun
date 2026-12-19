@@ -37,7 +37,7 @@ jobs:
           python3 - <<'PY'
           import re,glob
           m='android/app/src/main/AndroidManifest.xml'; s=open(m).read()
-          perms=''.join(f'    <uses-permission android:name="android.permission.health.{p}"/>\n' for p in ['READ_EXERCISE','READ_EXERCISE_ROUTES','READ_DISTANCE','READ_HEART_RATE','READ_HEALTH_DATA_HISTORY'])
+          perms=''.join(f'    <uses-permission android:name="android.permission.health.{p}"/>\n' for p in ['READ_EXERCISE','READ_EXERCISE_ROUTES','READ_DISTANCE','READ_HEART_RATE','READ_STEPS','READ_HEALTH_DATA_HISTORY'])
           s=s.replace('<application',perms+'    <queries><package android:name="com.google.android.apps.healthdata"/></queries>\n    <application',1)
           s=s.replace('</activity>','''    <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/></intent-filter>
             </activity>

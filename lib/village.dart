@@ -451,6 +451,48 @@ class _ActivityPageState extends State<ActivityPage> {
         }
       }
     }
+    // nombre de montées / descentes (variation continue d'au moins 10 m)
+    var ups = 0, downs = 0;
+    if (alt.length > 3) {
+      var lo = alt.first, hi = alt.first, ext = alt.first, dir = 0;
+      for (final a in alt) {
+        if (dir == 0) {
+          if (a < lo) lo = a;
+          if (a > hi) hi = a;
+          if (a - lo >= 10) {
+            dir = 1;
+            ext = a;
+          } else if (hi - a >= 10) {
+            dir = -1;
+            ext = a;
+          }
+        } else if (dir == 1) {
+          if (a > ext) {
+            ext = a;
+          } else if (ext - a >= 10) {
+            ups++;
+            dir = -1;
+            ext = a;
+          }
+        } else {
+          if (a < ext) {
+            ext = a;
+          } else if (a - ext >= 10) {
+            downs++;
+            dir = 1;
+            ext = a;
+          }
+        }
+      }
+      if (dir == 1) ups++;
+      if (dir == -1) downs++;
+    }
+    // calories et foulées : valeur mesurée par la montre si on l'a, sinon estimation (≈)
+    final marche = x['sport'] == 'marche';
+    final kcalMes = (x['kcal'] as num?)?.round();
+    final stepsMes = (x['steps'] as num?)?.round();
+    final kcalTxt = kcalMes != null ? '$kcalMes kcal' : (km > 0 ? '≈ ${(km * (marche ? 50 : 70)).round()} kcal' : null);
+    final stepsTxt = stepsMes != null ? '$stepsMes' : (sec > 0 ? '≈ ${(sec / 60 * (marche ? 110 : 165)).round()}' : null);
     final altMax = alt.isEmpty ? null : alt.reduce((a, b) => a > b ? a : b);
     final vMax = spd.isEmpty ? null : spd.reduce((a, b) => a > b ? a : b);
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -552,6 +594,10 @@ class _ActivityPageState extends State<ActivityPage> {
                   if (vMax != null) cell('Vitesse max.', '${vMax.toStringAsFixed(1).replaceAll('.', ',')} km/h'),
                   if (x['bpm'] != null) cell('Cardio moy.', '${x['bpm']} bpm'),
                   if (x['bpm_max'] != null) cell('Cardio max', '${x['bpm_max']} bpm'),
+                  if (kcalTxt != null) cell('Calories', kcalTxt),
+                  if (stepsTxt != null) cell('Foulées', stepsTxt),
+                  if (ups + downs > 0) cell('Montées', '$ups'),
+                  if (ups + downs > 0) cell('Descentes', '$downs'),
                 ],
               ),
               if (climb >= 1) ...[

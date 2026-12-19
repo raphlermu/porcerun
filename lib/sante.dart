@@ -34,6 +34,11 @@ Future<String> importSante({int days = 60}) async {
       if (!await h.isHealthDataHistoryAuthorized()) await h.requestHealthDataHistoryAuthorization();
     } catch (_) {}
   }
+  // foulées : permission facultative, une absence de réponse n'empêche jamais l'import
+  var canSteps = false;
+  try {
+    canSteps = await h.requestAuthorization([HealthDataType.STEPS], permissions: [HealthDataAccess.READ]);
+  } catch (_) {}
   final end = DateTime.now(), start = end.subtract(Duration(days: days));
   final ws = await h.getHealthDataFromTypes(types: [HealthDataType.WORKOUT], startTime: start, endTime: end);
   List<HealthDataPoint> hr = [];
@@ -51,7 +56,16 @@ Future<String> importSante({int days = 60}) async {
     if (m < 500 || sec < 60) continue;
     final b = hr.where((p) => !p.dateFrom.isBefore(w.dateFrom) && !p.dateFrom.isAfter(w.dateTo)).map((p) => (p.value as NumericHealthValue).numericValue.toDouble()).toList();
     final tr = await workoutTrace(w.dateFrom, w.dateTo);
+    int? steps;
+    if (canSteps) {
+      try {
+        steps = await h.getTotalStepsInInterval(w.dateFrom, w.dateTo);
+      } catch (_) {}
+    }
+    final kcal = (v.totalEnergyBurned ?? 0).round();
     rows.add({
+      if (kcal > 0) 'kcal': kcal,
+      if (steps != null && steps > 0) 'steps': steps,
       if (tr.$1.isNotEmpty) 'trace': tr.$1,
       if (tr.$2 > 0) 'elev': tr.$2,
       'km': double.parse((m / 1000).toStringAsFixed(2)),
@@ -65,7 +79,7 @@ Future<String> importSante({int days = 60}) async {
   }
   // ne pas réimporter une sortie déjà présente (Porce'run, autre source)
   try {
-    final have = await sb.from('activities').select('id,created_at,trace,bpm,elev').eq('user_id', sb.auth.currentUser!.id).gte('created_at', start.toUtc().toIso8601String());
+    final have = await sb.from('activities').select('id,created_at,trace,bpm,elev,kcal,steps').eq('user_id', sb.auth.currentUser!.id).gte('created_at', start.toUtc().toIso8601String());
     final ends = [for (final h in have) DateTime.tryParse('${h['created_at']}')].whereType<DateTime>().toList();
     final seen = <DateTime>[];
     final merges = <(dynamic, Map<String, dynamic>)>[];
@@ -79,6 +93,8 @@ Future<String> importSante({int days = 60}) async {
           if (h['trace'] == null && r['trace'] != null) 'trace': r['trace'],
           if (h['bpm'] == null && r['bpm'] != null) 'bpm': r['bpm'],
           if (h['elev'] == null && r['elev'] != null) 'elev': r['elev'],
+          if (h['kcal'] == null && r['kcal'] != null) 'kcal': r['kcal'],
+          if (h['steps'] == null && r['steps'] != null) 'steps': r['steps'],
         };
         if (up.isNotEmpty) merges.add((h['id'], up));
       }
@@ -99,6 +115,8 @@ Future<String> importSante({int days = 60}) async {
       for (final r in rows) {
         r.remove('trace');
         r.remove('elev');
+        r.remove('kcal');
+        r.remove('steps');
       }
       await sb.from('activities').upsert(rows, onConflict: 'ext_id', ignoreDuplicates: true);
     }
