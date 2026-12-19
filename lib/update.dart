@@ -75,6 +75,7 @@ const kWhatsNew = <String>[
   'Tracer ton parcours au doigt ou aimanté aux chemins, avec distance, dénivelé et surfaces en direct',
   'Nouvelles préférences : confettis, retour tactile, son, économie de batterie, position en direct, flou du départ',
   'Badges rangés par packs, avec description au toucher',
+  'Signalements du village (boue, verglas, arbre tombé, chasse) visibles 48 h',
   'Âge et téléphone désormais privés',
   'Suppression de ton compte possible dans les Préférences',
 ];

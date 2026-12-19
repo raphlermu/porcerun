@@ -25,6 +25,7 @@ import 'nav.dart';
 import 'parcours.dart';
 import 'prefs.dart';
 import 'radio.dart';
+import 'alerts.dart';
 import 'shoes.dart';
 import 'badges.dart';
 import 'guard.dart';
@@ -534,6 +535,14 @@ class _RunsListState extends State<RunsList> {
                 children: [
                   const OfficialSection(),
                   const SizedBox(height: 4),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.add_alert_outlined, color: kOrange),
+                    title: const Text('Signalements', style: TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: const Text('Boue, verglas, arbre tombé, chasse… pendant 48 h'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AlertsPage())),
+                  ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     tileColor: Colors.transparent,
