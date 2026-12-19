@@ -290,6 +290,7 @@ class _MessagesPageState extends State<MessagesPage> {
   String q = '';
   String? g;
   bool members = false;
+  bool showSearch = false;
   bool okG(Profile? p) => g == null || p?.genre == g;
   Timer? poll;
 
@@ -508,7 +509,18 @@ class _MessagesPageState extends State<MessagesPage> {
     final others = crew.where((c) => (q.isNotEmpty || g != null) && (q.isEmpty || c.full.toLowerCase().contains(q)) && okG(c) && !convs.any((v) => v.person?.id == c.id)).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 20), children: [
       Row(children: [
-        Expanded(child: Text(members ? 'Membres' : 'Discussions', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
+        Expanded(child: Text('Messages', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
+        IconButton(
+          tooltip: 'Rechercher',
+          onPressed: () => setState(() {
+            showSearch = !showSearch;
+            if (!showSearch) {
+              q = '';
+              g = null;
+            }
+          }),
+          icon: Icon(showSearch ? Icons.search_off : Icons.search),
+        ),
         IconButton.filled(
           style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt),
           onPressed: newMessage,
@@ -527,17 +539,22 @@ class _MessagesPageState extends State<MessagesPage> {
         selected: {members},
         onSelectionChanged: (v) => setState(() => members = v.first),
       ),
+      if (showSearch) ...[
       const SizedBox(height: 10),
       TextField(
+        autofocus: true,
         onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
         decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Rechercher', contentPadding: const EdgeInsets.symmetric(vertical: 10), border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)),
       ),
+      if (me?.admin ?? false) ...[
       const SizedBox(height: 8),
       Wrap(spacing: 8, children: [
         ChoiceChip(label: const Text('Tous'), selected: g == null, onSelected: (_) => setState(() => g = null)),
         ChoiceChip(avatar: const Icon(Icons.male, size: 18, color: Color(0xFF378ADD)), label: const Text('Hommes'), selected: g == 'H', onSelected: (_) => setState(() => g = 'H')),
         ChoiceChip(avatar: const Icon(Icons.female, size: 18, color: Color(0xFFD4537E)), label: const Text('Femmes'), selected: g == 'F', onSelected: (_) => setState(() => g = 'F')),
       ]),
+      ],
+      ],
       const SizedBox(height: 10),
       if (members) ...memberList(),
       if (!members && crew.isNotEmpty && q.isEmpty)

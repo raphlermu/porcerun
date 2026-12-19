@@ -305,7 +305,7 @@ class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProvider
       raining = false;
       soon = false;
     }
-    const shadow = [Shadow(color: Color(0x73000000), blurRadius: 8)];
+    const shadow = [Shadow(color: Color(0xA6000000), blurRadius: 10)];
     final cfg = sceneFor(w.sky, w.day);
     return GestureDetector(
       onPanStart: (_) => dragging = true,
@@ -324,6 +324,7 @@ class _WeatherHeaderState extends State<WeatherHeader> with SingleTickerProvider
           height: 164,
           child: Stack(children: [
             Positioned.fill(child: CustomPaint(painter: ScenePainter(cfg, time, par))),
+            const Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x59000000), Color(0x00000000), Color(0x73000000)], stops: [0, .45, 1])))),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
