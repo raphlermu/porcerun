@@ -71,11 +71,14 @@ class _FeedPageState extends State<FeedPage> {
       final recent = now.subtract(const Duration(days: 7));
       final cnt = <String, int>{}, sum = <String, double>{}, best = <String, double>{};
       final nw = <String>[];
+      var allKm = 0.0, beforeKm = 0.0;
       for (final r in hist) {
         if (r['sport'] == 'marche') continue;
         final u = '${r['user_id']}', k = (r['km'] as num?)?.toDouble() ?? 0;
         final d = DateTime.tryParse('${r['created_at']}')?.toLocal();
         final name = people[u]?.prenom;
+        allKm += k;
+        if (d != null && !d.isAfter(recent)) beforeKm += k;
         final fresh = d != null && d.isAfter(recent) && name != null;
         final c = (cnt[u] ?? 0) + 1, t0 = sum[u] ?? 0, t = t0 + k, b0 = best[u] ?? 0;
         if (fresh) {
@@ -92,6 +95,12 @@ class _FeedPageState extends State<FeedPage> {
         sum[u] = t;
         if (k > b0) best[u] = k;
       }
+      // Objectif collectif : une « rue de Porcelette » = 500 m
+      const rue = 0.5;
+      final rues = (allKm / rue).floor(), ruesAvant = (beforeKm / rue).floor();
+      final palier = [for (var n = 10; n <= rues; n += 10) n].where((n) => n > ruesAvant).toList();
+      if (rues >= 1) nw.add('🏘 Le village a parcouru $rues rues de Porcelette en tout (${km1(allKm)} km) !');
+      if (palier.isNotEmpty) nw.add('🎊 Bravo à tous : le village vient de passer les ${palier.last} rues de Porcelette !');
       final lim = now.subtract(const Duration(minutes: 3));
       if (!mounted) return;
       setState(() {
