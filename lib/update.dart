@@ -77,7 +77,6 @@ const kWhatsNew = <String>[
   'Une cinquantaine de badges, rangés par packs, avec description au toucher',
   'Signalements du village (boue, verglas, arbre tombé, chasse) visibles 48 h',
   'Première ouverture : on te demande ta montre (Apple Watch, Garmin…) et si tu veux remonter tes données de santé (2 derniers mois)',
-  'Objectif collectif : le village cumule ses kilomètres en « rues de Porcelette », avec un bravo à chaque palier de 10 rues',
   'Sortie en direct sur l\u2019écran verrouillé et dans la Dynamic Island, avec cœur, glycémie et flèche de virage (iPhone)',
   'Âge et téléphone désormais privés',
   'Suppression de ton compte possible dans les Préférences',
