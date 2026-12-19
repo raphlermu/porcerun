@@ -1280,7 +1280,7 @@ class _LiveScreenState extends State<LiveScreen> {
     final l = last;
     final rid = widget.run.id.isEmpty ? 'solo' : widget.run.id;
     try {
-      if (l != null) await sharePosition(rid, Pt(l.latitude, l.longitude), l.speed < 0 ? 0 : l.speed);
+      if (l != null && Prefs.liveShare.value) await sharePosition(rid, Pt(l.latitude, l.longitude), l.speed < 0 ? 0 : l.speed);
       if (widget.run.id.isNotEmpty) {
         final o = await positionsFor(widget.run.id);
         if (mounted) setState(() => liveOthers = [for (final x in o) if (x.userId != me?.id) x]);
@@ -1388,11 +1388,11 @@ class _LiveScreenState extends State<LiveScreen> {
       }
       sw.start();
       final LocationSettings settings = defaultTargetPlatform == TargetPlatform.iOS
-          ? AppleSettings(accuracy: LocationAccuracy.bestForNavigation, activityType: ActivityType.fitness, distanceFilter: 2, pauseLocationUpdatesAutomatically: false, showBackgroundLocationIndicator: true, allowBackgroundLocationUpdates: true)
+          ? AppleSettings(accuracy: Prefs.batterySaver.value ? LocationAccuracy.high : LocationAccuracy.bestForNavigation, activityType: ActivityType.fitness, distanceFilter: Prefs.batterySaver.value ? 8 : 2, pauseLocationUpdatesAutomatically: false, showBackgroundLocationIndicator: true, allowBackgroundLocationUpdates: true)
           : AndroidSettings(
-              accuracy: LocationAccuracy.best,
-              distanceFilter: 2,
-              intervalDuration: const Duration(seconds: 1),
+              accuracy: Prefs.batterySaver.value ? LocationAccuracy.high : LocationAccuracy.best,
+              distanceFilter: Prefs.batterySaver.value ? 8 : 2,
+              intervalDuration: Duration(seconds: Prefs.batterySaver.value ? 3 : 1),
               foregroundNotificationConfig: const ForegroundNotificationConfig(notificationTitle: 'Porce\u2019run', notificationText: 'Suivi de ta sortie en cours', enableWakeLock: true),
             );
       sub = Geolocator.getPositionStream(locationSettings: settings).listen(onPos, onError: (_) {

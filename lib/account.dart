@@ -36,6 +36,8 @@ class SettingsPage extends StatelessWidget {
           child: Column(children: [
             sw('Guidage vocal', 'Annonce les kilomètres et les virages dès le départ', 'pf_voice', Prefs.voice),
             sw('Carte satellite', 'Sinon, plan clair façon Plans', 'pf_sat', Prefs.satellite),
+            sw('Économie de batterie', 'GPS moins précis et moins fréquent : la distance peut être un peu moins exacte', 'pf_saver', Prefs.batterySaver),
+            sw('Partager ma position en direct', 'Les autres inscrits te voient avancer. Désactivé : mode fantôme', 'pf_live', Prefs.liveShare),
           ]),
         ),
         const SizedBox(height: 16),
@@ -70,6 +72,10 @@ class SettingsPage extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Column(children: [
             sw('Pop-up des badges', 'Une animation quand tu débloques un badge', 'pf_badges', Prefs.badgePopup),
+            sw('Confettis', 'Des étincelles autour du badge', 'pf_confetti', Prefs.confetti),
+            sw('Badges humoristiques', 'Boulangerie ouverte, Messe du dimanche…', 'pf_humor', Prefs.humorBadges),
+            sw('Retour tactile', 'Une vibration quand tu débloques un badge', 'pf_haptics', Prefs.haptics),
+            sw('Son', 'Un petit son à l\u2019arrivée d\u2019un badge', 'pf_sound', Prefs.sound),
             sw('Photo de groupe', 'Proposée après une sortie à plusieurs', 'pf_group', Prefs.groupPhoto),
           ]),
         ),

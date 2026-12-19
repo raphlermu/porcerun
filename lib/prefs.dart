@@ -18,6 +18,24 @@ class Prefs {
   /// Relancer la dernière radio au départ d'une sortie
   static final radioAuto = ValueNotifier<bool>(true);
 
+  /// Retour tactile (badge débloqué, fin de sortie)
+  static final haptics = ValueNotifier<bool>(true);
+
+  /// Petit son à l'arrivée d'un badge (coupé par défaut)
+  static final sound = ValueNotifier<bool>(false);
+
+  /// Étincelles / confettis dans la pop-up de badge
+  static final confetti = ValueNotifier<bool>(true);
+
+  /// Badges humoristiques (Boulangerie ouverte, Messe du dimanche…)
+  static final humorBadges = ValueNotifier<bool>(true);
+
+  /// Partager ma position en direct pendant une sortie (sinon : mode fantôme)
+  static final liveShare = ValueNotifier<bool>(true);
+
+  /// Économie de batterie : GPS moins précis et moins fréquent
+  static final batterySaver = ValueNotifier<bool>(false);
+
   /// Flouter le départ et l'arrivée de mes sorties pour les autres (actif par défaut)
   static final blurEnds = ValueNotifier<bool>(true);
 
@@ -28,6 +46,12 @@ class Prefs {
       satellite.value = p.getBool('pf_sat') ?? false;
       badgePopup.value = p.getBool('pf_badges') ?? true;
       groupPhoto.value = p.getBool('pf_group') ?? true;
+      haptics.value = p.getBool('pf_haptics') ?? true;
+      sound.value = p.getBool('pf_sound') ?? false;
+      confetti.value = p.getBool('pf_confetti') ?? true;
+      humorBadges.value = p.getBool('pf_humor') ?? true;
+      liveShare.value = p.getBool('pf_live') ?? true;
+      batterySaver.value = p.getBool('pf_saver') ?? false;
       blurEnds.value = p.getBool('pf_blur') ?? true;
       radioAuto.value = p.getBool('pf_radio_auto') ?? true;
     } catch (_) {}

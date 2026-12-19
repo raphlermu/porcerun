@@ -288,8 +288,14 @@ class _BadgesRowState extends State<BadgesRow> {
         maxChildSize: .95,
         builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
           Text('🏅 Tous les badges · ${b.where((x) => x.$3).length}/${b.length}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-          const SizedBox(height: 12),
-          grid(b),
+          for (final pack in ['Les essentiels', ...badgePacks.keys]) ...[
+            if (b.any((x) => packOf(x.$2) == pack)) ...[
+              const SizedBox(height: 14),
+              Text(pack, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: kMuted)),
+              const SizedBox(height: 8),
+              grid([for (final x in b) if (packOf(x.$2) == pack) x]),
+            ],
+          ],
         ]),
       ),
     );

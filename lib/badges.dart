@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:flutter/material.dart';
 import 'data.dart';
 import 'look.dart';
 import 'main.dart';
 import 'prefs.dart';
-import 'village.dart' show humorBadges;
+import 'village.dart' as humor show humorBadges;
 
 /// Tous les badges (emoji, libellé, débloqué ?) calculés à partir de mes sorties
 List<(String, String, bool)> computeBadges(List r) {
@@ -25,8 +28,50 @@ List<(String, String, bool)> computeBadges(List r) {
     p('🚀', '500 km', km, 500, ' km'),
     ('🌅', 'Lève-tôt', early),
     p('🔥', '50 sorties', r.length, 50),
-    ...humorBadges(r, km),
+    if (Prefs.humorBadges.value) ...humor.humorBadges(r, km),
+    ...packBadges(r),
   ];
+}
+
+/// Badges des packs « Météo », « Village », « Endurance » et « Social » (calculés sur mes sorties)
+List<(String, String, bool)> packBadges(List r) {
+  DateTime end(x) => DateTime.parse('${x['created_at']}').toLocal();
+  int sec(x) => (x['seconds'] as num?)?.toInt() ?? 0;
+  double k(x) => (x['km'] as num?)?.toDouble() ?? 0;
+  DateTime start(x) => end(x).subtract(Duration(seconds: sec(x)));
+  (String, String, bool) cnt(String e, String l, int n, int goal) => (e, n >= goal ? l : '$l\n${math.min(n, goal)}/$goal', n >= goal);
+  final perWeek = <int, int>{};
+  for (final x in r) {
+    final w = end(x).difference(DateTime(2024, 1, 1)).inDays ~/ 7;
+    perWeek[w] = (perWeek[w] ?? 0) + 1;
+  }
+  final bestWeek = perWeek.values.fold<int>(0, math.max);
+  return [
+    cnt('☀️', 'Soleil d\u2019été', r.where((x) => [6, 7, 8].contains(end(x).month)).length, 5),
+    cnt('🍂', 'Feuilles mortes', r.where((x) => [9, 10, 11].contains(end(x).month)).length, 5),
+    cnt('🧊', 'Gel du matin', r.where((x) => [12, 1, 2].contains(end(x).month) && start(x).hour < 8).length, 1),
+    cnt('⏱', 'Une heure d\u2019affilée', r.where((x) => sec(x) >= 3600).length, 1),
+    cnt('🧱', 'Série de 3', bestWeek, 3),
+    cnt('⚡', '10 km en moins d\u20191 h', r.where((x) => k(x) >= 10 && sec(x) <= 3600).length, 1),
+    cnt('🤝', 'Première sortie en groupe', r.where((x) => x['run_id'] != null).length, 1),
+    cnt('🏘', 'Habitué du village', r.where((x) => x['run_id'] != null).length, 10),
+  ];
+}
+
+/// Pack d'un badge (pour les ranger dans la liste complète)
+const badgePacks = <String, List<String>>{
+  'Météo de Porcelette': ['Édition d\u2019hiver', 'Soleil d\u2019été', 'Feuilles mortes', 'Gel du matin', 'Boulangerie ouverte'],
+  'Esprit village': ['Messe du dimanche', 'Fidèle au poste', 'Fusée de Porcelette', 'Régularité suisse', 'Oiseau de nuit'],
+  'Reprise & endurance': ['Reprise assumée', 'Mode avion mental', 'Une heure d\u2019affilée', 'Série de 3', '10 km en moins d\u20191 h', 'Pas pressé, mais là', 'Cap des 250 km', 'Mois de folie'],
+  'Social & club': ['Première sortie en groupe', 'Habitué du village'],
+};
+
+String packOf(String label) {
+  final n = label.split('\n').first;
+  for (final e in badgePacks.entries) {
+    if (e.value.contains(n)) return e.key;
+  }
+  return 'Les essentiels';
 }
 
 Future<List<(String, String, bool)>> myBadges() async {
@@ -59,6 +104,14 @@ const badgeInfo = <String, String>{
   'Messe du dimanche': 'Tu as terminé 5 sorties un dimanche.',
   'Fusée de Porcelette': 'Tu as fait une sortie d\u2019au moins 5 km à moins de 5\u201930 par km.',
   'Mois de folie': 'Tu as cumulé 100 km sur un même mois.',
+  'Soleil d\u2019été': 'Tu as fait 5 sorties en juin, juillet ou août.',
+  'Feuilles mortes': 'Tu as fait 5 sorties en septembre, octobre ou novembre.',
+  'Gel du matin': 'Tu as commencé une sortie avant 8 h en décembre, janvier ou février.',
+  'Une heure d\u2019affilée': 'Tu as couru au moins une heure sans t\u2019arrêter.',
+  'Série de 3': 'Tu as fait 3 sorties sur une même semaine.',
+  '10 km en moins d\u20191 h': 'Tu as couru 10 km ou plus en moins d\u2019une heure.',
+  'Première sortie en groupe': 'Tu as participé à une sortie du village avec les autres.',
+  'Habitué du village': 'Tu as participé à 10 sorties du village.',
 };
 
 void showBadgeInfo(BuildContext context, (String, String, bool) x) {
@@ -130,30 +183,47 @@ class BadgePop extends StatefulWidget {
 
 class _BadgePopState extends State<BadgePop> with SingleTickerProviderStateMixin {
   late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2000))..forward();
+  Timer? auto;
+  bool touched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Prefs.haptics.value) HapticFeedback.mediumImpact();
+    if (Prefs.sound.value) SystemSound.play(SystemSoundType.alert);
+    // une seule pop-up : elle se ferme seule au bout de ~3 s (les suivantes passent à la file)
+    if (widget.total == 1) {
+      auto = Timer(const Duration(milliseconds: 3500), () {
+        if (mounted && !touched) Navigator.of(context).maybePop();
+      });
+    }
+  }
 
   @override
   void dispose() {
+    auto?.cancel();
     c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final calm = MediaQuery.of(context).disableAnimations; // « Réduire les animations » du téléphone
     return Center(
       child: Material(
         type: MaterialType.transparency,
         child: AnimatedBuilder(
           animation: c,
           builder: (_, __) {
-            final t = c.value;
-            final pop = Curves.elasticOut.transform((t / 0.55).clamp(0.0, 1.0));
-            final wobble = math.sin(t * math.pi * 5) * 0.18 * (1 - t);
+            final t = calm ? 1.0 : c.value;
+            final pop = calm ? 1.0 : Curves.elasticOut.transform((t / 0.55).clamp(0.0, 1.0));
+            final wobble = calm ? 0.0 : math.sin(t * math.pi * 5) * 0.18 * (1 - t);
             final fade = Curves.easeOut.transform((t / 0.25).clamp(0.0, 1.0));
             return SizedBox(
               width: 320,
               height: 420,
               child: Stack(alignment: Alignment.center, children: [
-                CustomPaint(size: const Size(320, 420), painter: _SparkPainter(t, kYellow)),
+                if (Prefs.confetti.value && !calm) CustomPaint(size: const Size(320, 420), painter: _SparkPainter(t, kYellow)),
                 Opacity(
                   opacity: fade,
                   child: Container(
@@ -176,6 +246,13 @@ class _BadgePopState extends State<BadgePop> with SingleTickerProviderStateMixin
                           onPressed: () => Navigator.pop(context),
                           child: Text(widget.index < widget.total ? 'Suivant' : 'Super !', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                         ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          touched = true;
+                          Share.share('J\u2019ai débloqué le badge « ${widget.label} » ${widget.emoji} sur Porce\u2019run !');
+                        },
+                        child: const Text('Partager', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
                       ),
                     ]),
                   ),
