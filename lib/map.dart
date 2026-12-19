@@ -5,7 +5,6 @@ import 'gpx.dart';
 import 'prefs.dart';
 import 'weather.dart' show wLat, wLon;
 
-const _plan = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
 const _sat = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const _labels = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 
@@ -238,8 +237,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
               if (sat) ...[
                 TileLayer(urlTemplate: _sat, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19, retinaMode: RetinaMode.isHighDensity(context)),
                 TileLayer(urlTemplate: _labels, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
-              ] else
-                TileLayer(urlTemplate: _plan, subdomains: const ['a', 'b', 'c', 'd'], userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19, retinaMode: RetinaMode.isHighDensity(context)),
+              ],
               if (_ptsSmooth.length > 1)
                 PolylineLayer(polylines: [
                   Polyline(points: _ptsSmooth, color: Colors.white, strokeWidth: live ? 10 : 8, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
@@ -274,7 +272,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
               ]),
             ],
           ),
-          Positioned(left: 8, bottom: 6, child: Text(sat ? 'Imagerie © Esri' : '© OpenStreetMap · © CARTO', style: TextStyle(fontSize: 9, color: sat ? Colors.white70 : Colors.black54))),
+          Positioned(left: 8, bottom: 6, child: Text(sat ? 'Imagerie © Esri' : '© OpenStreetMap', style: TextStyle(fontSize: 9, color: sat ? Colors.white70 : Colors.black54))),
           Positioned(
             right: 8,
             top: 8,
