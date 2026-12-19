@@ -7,6 +7,7 @@ import 'data.dart';
 import 'look.dart';
 import 'main.dart';
 import 'prefs.dart';
+import 'rues.dart';
 import 'village.dart' as humor show humorBadges;
 
 /// Tous les badges (emoji, libellé, débloqué ?) calculés à partir de mes sorties
@@ -31,6 +32,7 @@ List<(String, String, bool)> computeBadges(List r) {
     if (Prefs.humorBadges.value) ...humor.humorBadges(r, km),
     ...packBadges(r),
     ...moreBadges(r, km, best),
+    ...ruesBadges(),
   ];
 }
 
@@ -111,6 +113,22 @@ List<(String, String, bool)> moreBadges(List r, double km, double best) {
   ];
 }
 
+/// Badges « Rues de Porcelette » : nombre de rues différentes parcourues
+List<(String, String, bool)> ruesBadges() {
+  final n = Rues.done, t = Rues.total;
+  (String, String, bool) c(String e, String l, int goal) => (e, n >= goal ? l : '$l\n${math.min(n, goal)}/$goal rues', n >= goal);
+  return [
+    c('🏠', '10 rues', 10),
+    c('🏡', '25 rues', 25),
+    c('🧭', '50 rues', 50),
+    c('🗺', '100 rues', 100),
+    c('📍', '150 rues', 150),
+    c('🏙', '200 rues', 200),
+    c('🌟', '300 rues', 300),
+    if (t > 0) ('👑', n >= t ? 'Toutes les rues' : 'Toutes les rues\n$n/$t rues', n >= t),
+  ];
+}
+
 /// Pack d'un badge (pour les ranger dans la liste complète)
 const badgePacks = <String, List<String>>{
   'Météo de Porcelette': ['Édition d\u2019hiver', 'Soleil d\u2019été', 'Feuilles mortes', 'Gel du matin', 'Boulangerie ouverte'],
@@ -119,6 +137,7 @@ const badgePacks = <String, List<String>>{
   'Distances & sorties': ['25 km', '50 km', '750 km', '1 000 km', '5 sorties', '25 sorties', '100 sorties', '1er 5 km', '15 km d\u2019un coup', 'Marathon'],
   'Chrono & horaires': ['30 minutes', 'Deux heures', '5 km en moins de 30 min', '10 km en moins de 50 min', 'Nuit blanche', 'Pause de midi', 'Après le boulot'],
   'Calendrier': ['Run de Noël', 'Bonne année', 'Air du printemps', 'Week-end complet', 'Double ration', 'Régularité d\u2019acier'],
+  'Rues de Porcelette': ['10 rues', '25 rues', '50 rues', '100 rues', '150 rues', '200 rues', '300 rues', 'Toutes les rues'],
   'Social & club': ['Première sortie en groupe', 'Habitué du village'],
 };
 
@@ -135,6 +154,9 @@ Future<List<(String, String, bool)>> myBadges() async {
   if (uid == null) return [];
   final rows = await sb.from('activities').select('user_id,km,seconds,created_at,sport,run_id,source').eq('user_id', uid).order('created_at');
   final r = dedupeActs([for (final x in rows) if (x['sport'] != 'marche') x]).reversed.toList();
+  try {
+    await Rues.refresh();
+  } catch (_) {}
   return computeBadges(r);
 }
 
@@ -168,6 +190,14 @@ const badgeInfo = <String, String>{
   '10 km en moins d\u20191 h': 'Tu as couru 10 km ou plus en moins d\u2019une heure.',
   'Première sortie en groupe': 'Tu as participé à une sortie du village avec les autres.',
   'Habitué du village': 'Tu as participé à 10 sorties du village.',
+  '10 rues': 'Tu as parcouru au moins 10 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
+  '25 rues': 'Tu as parcouru au moins 25 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
+  '50 rues': 'Tu as parcouru au moins 50 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
+  '100 rues': 'Tu as parcouru au moins 100 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
+  '150 rues': 'Tu as parcouru au moins 150 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
+  '200 rues': 'Tu as parcouru au moins 200 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
+  '300 rues': 'Tu as parcouru au moins 300 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
+  'Toutes les rues': 'Tu as parcouru toutes les rues de Porcelette.',
   '25 km': 'Tu as cumulé 25 km au total.',
   '50 km': 'Tu as cumulé 50 km au total.',
   '750 km': 'Tu as cumulé 750 km au total.',
