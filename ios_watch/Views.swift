@@ -181,13 +181,13 @@ struct StatsPage: View {
 
   var body: some View {
     let dark = night
-    let ink: Color = dark ? .white : .black
+    let ink: Color = .white // texte blanc avec ombre : lisible sur la carte de jour comme de nuit
     ZStack {
       // carte de jour (ou de nuit), plus contrastée, bien visible au milieu
       Map(position: $pos, interactionModes: []) { UserAnnotation() }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
         .environment(\.colorScheme, dark ? .dark : .light)
-        .saturation(1.25).contrast(1.18).brightness(dark ? 0 : -0.1)
+        .saturation(1.2)
         .ignoresSafeArea()
       VStack(alignment: .leading, spacing: 0) {
         // en haut : titre et distance
@@ -195,8 +195,8 @@ struct StatsPage: View {
           Text(m.title.isEmpty ? "Sortie" : m.title).font(.caption2).foregroundStyle(.orange).lineLimit(1)
           Text(String(format: "%.2f km", m.km)).font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(ink)
         }
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 4).padding(.vertical, 2)
+        .shadow(color: .black.opacity(0.9), radius: 2).shadow(color: .black.opacity(0.7), radius: 5)
         Spacer(minLength: 0)
         // en bas : temps, allure, cœur, glycémie, bouton
         VStack(alignment: .leading, spacing: 2) {
@@ -211,11 +211,15 @@ struct StatsPage: View {
                 .padding(m.low ? 3 : 0).background(m.low ? Color.red.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 6))
             }
           }.font(.subheadline).foregroundStyle(ink)
-          Button { confirm = true } label: { Text("Terminer").font(.caption2.bold()) }
-            .buttonStyle(.bordered).tint(.red)
+          Button { confirm = true } label: {
+            Text("Terminer").font(.caption2.bold()).foregroundStyle(.white)
+              .padding(.horizontal, 12).padding(.vertical, 4)
+              .background(Color.red.opacity(0.55), in: Capsule())
+          }
+          .buttonStyle(.plain)
         }
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 4).padding(.vertical, 2)
+        .shadow(color: .black.opacity(0.9), radius: 2).shadow(color: .black.opacity(0.7), radius: 5)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
       .padding(.horizontal, 4)
