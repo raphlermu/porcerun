@@ -33,6 +33,7 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>\n    <application#' $M
           sed -i 's#android:label="[^"]*"#android:label="Porce’run"#' $M
+          sed -i 's#<application#<application android:usesCleartextTraffic="true"#' $M
           python3 - <<'PY'
           import re,glob
           m='android/app/src/main/AndroidManifest.xml'; s=open(m).read()

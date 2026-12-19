@@ -1,3 +1,4 @@
+import 'radio.dart';
 import 'dart:math' as math;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'gpx.dart';
@@ -118,6 +119,7 @@ class Voice {
     if (!enabled) return;
     if (!_ready) await init();
     try {
+      RadioPlayer.I.duck();
       await tts.speak(s);
     } catch (_) {}
   }

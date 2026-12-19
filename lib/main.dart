@@ -24,6 +24,7 @@ import 'places.dart';
 import 'nav.dart';
 import 'parcours.dart';
 import 'prefs.dart';
+import 'radio.dart';
 import 'shoes.dart';
 import 'badges.dart';
 import 'guard.dart';
@@ -1478,6 +1479,7 @@ class _LiveScreenState extends State<LiveScreen> {
     timer?.cancel();
     sub?.cancel();
     voice.stop();
+    RadioPlayer.I.stop();
     super.dispose();
   }
 
@@ -1520,6 +1522,10 @@ class _LiveScreenState extends State<LiveScreen> {
     final here = last == null ? null : Pt(last!.latitude, last!.longitude);
     return Scaffold(
       appBar: AppBar(title: Text(widget.title ?? (solo ? 'Sortie libre' : 'Course en direct'), style: const TextStyle(fontWeight: FontWeight.w700)), actions: [
+        ValueListenableBuilder<String?>(
+          valueListenable: RadioPlayer.I.now,
+          builder: (_, n, __) => IconButton(tooltip: 'Radio', onPressed: () => showRadioSheet(context), icon: Icon(n == null ? Icons.radio_outlined : Icons.radio, color: n == null ? null : kOrange)),
+        ),
         IconButton(tooltip: 'Guidage vocal', onPressed: () => setState(() {
           voice.enabled = !voice.enabled;
           if (!voice.enabled) voice.stop();

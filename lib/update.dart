@@ -71,6 +71,7 @@ const kWhatsNew = <String>[
   'Pop-up animée quand tu débloques un badge',
   'Nouvel écran Préférences (voix, carte, badges, thème)',
   'Départ et arrivée de tes sorties masqués aux autres coureurs',
+  'Radio pendant la course : Fun Radio, Skyrock, Chérie FM, Mouv\u2019 ou n\u2019importe quelle autre (bouton radio en haut de l\u2019écran de course)',
   'Âge et téléphone désormais privés',
   'Suppression de ton compte possible dans les Préférences',
 ];

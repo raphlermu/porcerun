@@ -65,6 +65,8 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string Porce’run utilise l’appareil photo pour ta photo de profil." $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string Porce’run accède à tes photos pour choisir ta photo de profil." $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string Porce’run n’utilise pas le micro." $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoadsForMedia bool true" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string location" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:1 string audio" $PLIST || true
