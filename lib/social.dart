@@ -1108,18 +1108,19 @@ class _ProfilePageState extends State<ProfilePage> {
         padding: EdgeInsets.zero,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('🎄 Thème de l\u2019appli', style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (var i = 0; i < kThemes.length; i++)
-                ChoiceChip(
-                  label: Text(kThemes[i].name),
-                  selected: themeIdx.value == i,
-                  avatar: CircleAvatar(backgroundColor: kThemes[i].accent, radius: 7),
-                  onSelected: (_) => setTheme(i),
-                ),
-            ]),
+          child: Row(children: [
+            const Text('🎄 Thème', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Spacer(),
+            DropdownButton<int>(
+              value: themeIdx.value,
+              underline: const SizedBox(),
+              borderRadius: BorderRadius.circular(14),
+              items: [
+                for (var i = 0; i < kThemes.length; i++)
+                  DropdownMenuItem(value: i, child: Row(children: [CircleAvatar(backgroundColor: kThemes[i].accent, radius: 7), const SizedBox(width: 8), Text(kThemes[i].name)])),
+              ],
+              onChanged: (i) => i == null ? null : setTheme(i),
+            ),
           ]),
         ),
       ),
