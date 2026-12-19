@@ -112,8 +112,16 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
     guard !running else { return }
     fromPhone = phone; running = true; coord = nil; km = 0; sec = 0; bpm = 0; bpms = []; last = nil; t0 = Date(); trail = []; pace = ""
     let types: Set<HKObjectType> = [HKQuantityType(.heartRate), HKQuantityType(.distanceWalkingRunning), HKObjectType.workoutType()]
-    store.requestAuthorization(toShare: [HKObjectType.workoutType(), HKSeriesType.workoutRoute()], read: types) { _, _ in
-      DispatchQueue.main.async { self.beginWorkout() }
+    let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute()]
+    // on ne redemande l'autorisation Santé que si elle n'a jamais été donnée
+    store.getRequestStatusForAuthorization(toShare: share, read: types) { status, _ in
+      if status == .shouldRequest {
+        self.store.requestAuthorization(toShare: share, read: types) { _, _ in
+          DispatchQueue.main.async { self.beginWorkout() }
+        }
+      } else {
+        DispatchQueue.main.async { self.beginWorkout() }
+      }
     }
     loc.requestWhenInUseAuthorization()
     loc.startUpdatingLocation()
