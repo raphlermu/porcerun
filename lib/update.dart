@@ -140,3 +140,4 @@ Future<void> showWhatsNew(BuildContext context) async {
     );
   } catch (_) {}
 }
+// version publique du 19/12/2026
