@@ -13,7 +13,7 @@ class LiveBridge: NSObject {
   @available(iOS 16.2, *)
   func state(_ a: [String: Any]) -> RunLiveAttributes.ContentState {
     let sec = (a["sec"] as? NSNumber)?.intValue ?? 0
-    return RunLiveAttributes.ContentState(km: (a["km"] as? NSNumber)?.doubleValue ?? 0, start: Date().addingTimeInterval(-Double(sec)), seconds: sec, pace: a["pace"] as? String ?? "", paused: (a["paused"] as? NSNumber)?.boolValue ?? false)
+    return RunLiveAttributes.ContentState(km: (a["km"] as? NSNumber)?.doubleValue ?? 0, start: Date().addingTimeInterval(-Double(sec)), seconds: sec, pace: a["pace"] as? String ?? "", paused: (a["paused"] as? NSNumber)?.boolValue ?? false, bpm: (a["bpm"] as? NSNumber)?.intValue ?? 0, bg: a["bg"] as? String ?? "", bga: a["bga"] as? String ?? "", turn: a["turn"] as? String ?? "", turnLeft: (a["left"] as? NSNumber)?.boolValue ?? true)
   }
   @available(iOS 16.2, *)
   func endAll() {

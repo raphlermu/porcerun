@@ -10,6 +10,11 @@ struct RunLiveAttributes: ActivityAttributes {
     var seconds: Int
     var pace: String
     var paused: Bool
+    var bpm: Int = 0
+    var bg: String = ""
+    var bga: String = ""
+    var turn: String = ""
+    var turnLeft: Bool = true
   }
   var title: String
 }

@@ -198,7 +198,10 @@ void liveActUpdate(double km, int sec, {bool paused = false, bool force = false}
   if (!Platform.isIOS) return;
   if (!force && (sec == _lastLiveAct || sec % 3 != 0)) return;
   _lastLiveAct = sec;
-  _liveCh.invokeMethod('update', {'km': km, 'sec': sec, 'pace': _paceText(km, sec), 'paused': paused}).catchError((_) {});
+  final g = glucoseNow.value;
+  final okG = g != null && g.minutes <= 15;
+  final turn = wTurnText.isEmpty ? '' : (wTurnDist < 30 ? 'Maintenant' : '${(wTurnDist / 10).round() * 10} m');
+  _liveCh.invokeMethod('update', {'km': km, 'sec': sec, 'pace': _paceText(km, sec), 'paused': paused, 'bpm': wBpm, 'bg': okG ? '${g.value}' : '', 'bga': okG ? g.arrow : '', 'turn': turn, 'left': wTurnLeft}).catchError((_) {});
 }
 
 void liveActEnd() {

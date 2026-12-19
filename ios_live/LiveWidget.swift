@@ -50,10 +50,48 @@ private struct LockView: View {
 }
 
 @available(iOS 16.2, *)
+private struct ExtraRow: View {
+  let state: RunLiveAttributes.ContentState
+  var body: some View {
+    HStack(spacing: 14) {
+      if !state.turn.isEmpty {
+        HStack(spacing: 5) {
+          Image(systemName: state.turn == "Tout droit" ? "arrow.up" : (state.turnLeft ? "arrow.turn.up.left" : "arrow.turn.up.right")).font(.system(size: 22, weight: .heavy)).foregroundColor(.orange)
+          Text(state.turn).font(.system(size: 17, weight: .bold, design: .rounded)).foregroundColor(.white)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 4).background(Color.white.opacity(0.14), in: Capsule())
+      }
+      Spacer()
+      if state.bpm > 0 {
+        HStack(spacing: 4) { Image(systemName: "heart.fill").foregroundColor(.red); Text("\(state.bpm)").bold().foregroundColor(.white) }
+      }
+      if !state.bg.isEmpty {
+        HStack(spacing: 4) { Image(systemName: "drop.fill").foregroundColor(.orange); Text(state.bg + " " + state.bga).bold().foregroundColor(.white) }
+      }
+    }
+    .font(.subheadline)
+  }
+}
+
+@available(iOS 16.2, *)
+private struct LockFull: View {
+  let state: RunLiveAttributes.ContentState
+  let title: String
+  var body: some View {
+    VStack(spacing: 0) {
+      LockView(state: state, title: title)
+      if state.bpm > 0 || !state.bg.isEmpty || !state.turn.isEmpty {
+        ExtraRow(state: state).padding(.horizontal, 18).padding(.bottom, 12)
+      }
+    }
+  }
+}
+
+@available(iOS 16.2, *)
 struct RunLiveWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: RunLiveAttributes.self) { ctx in
-      LockView(state: ctx.state, title: ctx.attributes.title)
+      LockFull(state: ctx.state, title: ctx.attributes.title)
         .activityBackgroundTint(Color(red: 0.16, green: 0.17, blue: 0.2))
         .activitySystemActionForegroundColor(.white)
     } dynamicIsland: { ctx in
@@ -65,7 +103,10 @@ struct RunLiveWidget: Widget {
           ElapsedText(state: ctx.state).font(.title2.bold()).frame(maxWidth: 110, alignment: .trailing)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          Text(ctx.state.pace.isEmpty ? "Sortie en direct" : ctx.state.pace + " /km").foregroundColor(.secondary)
+          VStack(spacing: 4) {
+            Text(ctx.state.pace.isEmpty ? "Sortie en direct" : ctx.state.pace + " /km").foregroundColor(.secondary)
+            if ctx.state.bpm > 0 || !ctx.state.bg.isEmpty || !ctx.state.turn.isEmpty { ExtraRow(state: ctx.state) }
+          }
         }
       } compactLeading: {
         Text(kmText(ctx.state.km)).font(.caption.bold())
