@@ -372,6 +372,31 @@ class _ActivityPageState extends State<ActivityPage> {
     });
   }
 
+  Future<void> deleteMine() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Supprimer cette sortie ?'),
+        content: const Text('Elle disparaît de ton historique, du fil et de tes statistiques. Cette action est définitive.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red), onPressed: () => Navigator.pop(c, true), child: const Text('Supprimer')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final r = await sb.from('activities').delete().eq('id', widget.id).select('id');
+      if (r.isEmpty) throw 'refusé';
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sortie supprimée')));
+        Navigator.pop(context);
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Suppression impossible pour le moment. Réessaie plus tard.')));
+    }
+  }
+
   Widget stat(String v, String l) => Expanded(
         child: Column(children: [
           Text(v, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
@@ -441,6 +466,18 @@ class _ActivityPageState extends State<ActivityPage> {
         foregroundColor: Colors.white,
         leading: Padding(padding: const EdgeInsets.all(6), child: CircleAvatar(backgroundColor: Colors.black54, child: IconButton(icon: const Icon(Icons.arrow_back, color: Colors.white), onPressed: () => Navigator.pop(context)))),
         actions: [
+          if (x['user_id'] == me?.id)
+            Padding(
+              padding: const EdgeInsets.all(6),
+              child: CircleAvatar(
+                backgroundColor: Colors.black54,
+                child: IconButton(
+                  tooltip: 'Supprimer la sortie',
+                  icon: const Icon(Icons.delete_outline, color: Colors.white),
+                  onPressed: deleteMine,
+                ),
+              ),
+            ),
           if (x['user_id'] == me?.id)
             Padding(
               padding: const EdgeInsets.all(6),

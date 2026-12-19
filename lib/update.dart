@@ -76,6 +76,7 @@ const kWhatsNew = <String>[
   'Nouvelles préférences : confettis, retour tactile, son, économie de batterie, position en direct, flou du départ',
   'Une cinquantaine de badges, rangés par packs, avec description au toucher',
   'Badges « Rues de Porcelette » : combien de rues du village tu as déjà parcourues (ex. 100 sur 380)',
+  'Tu peux supprimer une de tes sorties (corbeille en haut de sa page)',
   'Signalements du village (boue, verglas, arbre tombé, chasse) visibles 48 h',
   'Première ouverture : on te demande ta montre (Apple Watch, Garmin…) et si tu veux remonter tes données de santé (2 derniers mois)',
   'Sortie en direct sur l\u2019écran verrouillé et dans la Dynamic Island, avec cœur, glycémie et flèche de virage (iPhone)',

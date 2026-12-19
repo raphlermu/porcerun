@@ -119,3 +119,9 @@ create policy "profile_private_select_admin" on public.profile_private
 -- 4. Floutage : l'auteur d'une sortie peut choisir de montrer son départ (flou par défaut) --------------
 
 alter table public.activities add column if not exists show_ends boolean not null default false;
+
+-- 5. Chacun peut supprimer ses propres sorties (bouton corbeille sur la page d'une sortie) ------------------
+
+drop policy if exists "activities_delete_own" on public.activities;
+create policy "activities_delete_own" on public.activities
+  for delete to authenticated using (user_id = auth.uid());
