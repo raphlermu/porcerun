@@ -230,7 +230,7 @@ class _OfficialSectionState extends State<OfficialSection> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SizedBox(height: 18),
       Row(children: [
-        const Expanded(child: SectionTitle('Courses officielles', Icons.emoji_events_outlined)),
+        const Expanded(child: SectionTitle('Sorties officielles', Icons.emoji_events_outlined)),
         IconButton(
           tooltip: 'Ajouter une course officielle',
           onPressed: () async {

@@ -362,7 +362,7 @@ class _HomeShellState extends State<HomeShell> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: SegmentedButton<bool>(
-            segments: const [ButtonSegment(value: false, label: Text('Prochaines courses')), ButtonSegment(value: true, label: Text('Mes inscriptions'))],
+            segments: const [ButtonSegment(value: false, label: Text('Prochaines sorties')), ButtonSegment(value: true, label: Text('Mes inscriptions'))],
             selected: {onlyMine},
             showSelectedIcon: false,
             onSelectionChanged: (v) => setState(() => onlyMine = v.first),
@@ -485,6 +485,16 @@ class _RunsListState extends State<RunsList> {
                 label: const Text('Parcours', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
               ),
             ),
+            const SizedBox(width: 8),
+            ValueListenableBuilder<String?>(
+              valueListenable: RadioPlayer.I.now,
+              builder: (_, n, __) => IconButton.outlined(
+                style: IconButton.styleFrom(side: BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, minimumSize: const Size(48, 48)),
+                tooltip: 'Radio',
+                onPressed: () => showRadioSheet(context),
+                icon: Icon(n == null ? Icons.radio_outlined : Icons.radio, color: kYellow),
+              ),
+            ),
           ]),
         ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
@@ -519,7 +529,7 @@ class _RunsListState extends State<RunsList> {
               child: ExpansionTile(
                 leading: const Icon(Icons.explore_outlined, color: kOrange),
                 title: const Text('Autour du village', style: TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: const Text('Courses officielles, calendrier, bons plans'),
+                subtitle: const Text('Sorties officielles, calendrier, bons plans'),
                 childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                 children: [
                   const OfficialSection(),
@@ -1315,6 +1325,7 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     cd = countdown();
+    if (Prefs.radioAuto.value) RadioPlayer.I.startLast();
     final pre = widget.preset;
     if (pre != null && pre.length > 1) {
       route = pre;

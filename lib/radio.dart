@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'look.dart';
 import 'main.dart';
 
@@ -73,6 +74,7 @@ class RadioPlayer {
       await _p.setVolume(1);
       unawaited(_p.play());
       now.value = s.name;
+      _saveLast(s);
       return true;
     } catch (_) {
       now.value = null;
@@ -93,6 +95,25 @@ class RadioPlayer {
     if (await play(Station(f.name, f.backup))) return;
     error.value = 'Impossible de lancer ${f.name} pour l\u2019instant.';
     loading.value = false;
+  }
+
+  Future<void> _saveLast(Station s) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString('radio_last', jsonEncode({'n': s.name, 'u': s.url}));
+    } catch (_) {}
+  }
+
+  /// Relance la dernière radio écoutée (si rien ne joue déjà)
+  Future<void> startLast() async {
+    if (now.value != null || loading.value) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final j = p.getString('radio_last');
+      if (j == null) return;
+      final m = jsonDecode(j) as Map;
+      await play(Station('${m['n']}', '${m['u']}'));
+    } catch (_) {}
   }
 
   Future<void> stop() async {

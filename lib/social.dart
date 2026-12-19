@@ -1136,8 +1136,10 @@ class _ProfilePageState extends State<ProfilePage> {
           ]),
         ),
       ),
-      const SizedBox(height: 6),
-      const Center(child: Text('Touche ta pastille pour ajouter une photo', style: TextStyle(fontSize: 12, color: kMuted))),
+      if (photo == null || '$photo'.isEmpty) ...[
+        const SizedBox(height: 6),
+        const Center(child: Text('Touche ta pastille pour ajouter une photo', style: TextStyle(fontSize: 12, color: kMuted))),
+      ],
       const SizedBox(height: 16),
       const StatsCard(),
       const BadgesRow(),

@@ -4,6 +4,7 @@ import 'data.dart';
 import 'look.dart';
 import 'main.dart';
 import 'prefs.dart';
+import 'radio.dart';
 import 'push.dart';
 import 'social.dart';
 
@@ -35,6 +36,22 @@ class SettingsPage extends StatelessWidget {
           child: Column(children: [
             sw('Guidage vocal', 'Annonce les kilomètres et les virages dès le départ', 'pf_voice', Prefs.voice),
             sw('Carte satellite', 'Sinon, plan clair façon Plans', 'pf_sat', Prefs.satellite),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        const SectionTitle('Radio', Icons.radio_outlined),
+        const SizedBox(height: 8),
+        Glass(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            sw('Radio au départ', 'Relance ta dernière radio quand tu lances une sortie', 'pf_radio_auto', Prefs.radioAuto),
+            ListTile(
+              leading: const Icon(Icons.radio, color: kOrange),
+              title: const Text('Choisir ma radio', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Fun Radio, Skyrock, Chérie FM, Mouv\u2019 ou une autre'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showRadioSheet(context),
+            ),
           ]),
         ),
         const SizedBox(height: 16),

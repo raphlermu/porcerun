@@ -15,15 +15,16 @@ List<(String, String, bool)> computeBadges(List r) {
     if (end == null) return false;
     return end.subtract(Duration(seconds: (x['seconds'] as num?)?.toInt() ?? 0)).hour < 7;
   });
+  (String, String, bool) p(String e, String l, num v, num goal, [String unit = '']) => (e, v >= goal ? l : '$l\n${v.floor()}/${goal.toInt()}$unit', v >= goal);
   return [
     ('👟', '1re sortie', r.isNotEmpty),
-    ('🔟', '10 sorties', r.length >= 10),
-    ('🎯', '1er 10 km', best >= 10),
-    ('🏅', 'Semi', best >= 21),
-    ('💯', '100 km', km >= 100),
-    ('🚀', '500 km', km >= 500),
+    p('🔟', '10 sorties', r.length, 10),
+    p('🎯', '1er 10 km', best, 10, ' km'),
+    p('🏅', 'Semi', best, 21, ' km'),
+    p('💯', '100 km', km, 100, ' km'),
+    p('🚀', '500 km', km, 500, ' km'),
     ('🌅', 'Lève-tôt', early),
-    ('🔥', '50 sorties', r.length >= 50),
+    p('🔥', '50 sorties', r.length, 50),
     ...humorBadges(r, km),
   ];
 }

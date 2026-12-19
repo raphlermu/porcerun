@@ -15,6 +15,9 @@ class Prefs {
   /// Proposer la photo de groupe après une course de groupe
   static final groupPhoto = ValueNotifier<bool>(true);
 
+  /// Relancer la dernière radio au départ d'une sortie
+  static final radioAuto = ValueNotifier<bool>(true);
+
   static Future<void> load() async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -22,6 +25,7 @@ class Prefs {
       satellite.value = p.getBool('pf_sat') ?? false;
       badgePopup.value = p.getBool('pf_badges') ?? true;
       groupPhoto.value = p.getBool('pf_group') ?? true;
+      radioAuto.value = p.getBool('pf_radio_auto') ?? true;
     } catch (_) {}
   }
 
