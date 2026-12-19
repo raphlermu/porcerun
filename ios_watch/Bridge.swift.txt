@@ -3,6 +3,7 @@ class WatchBridge: NSObject, WCSessionDelegate {
   static let shared = WatchBridge()
   var ch: FlutterMethodChannel?
   let hk = HKHealthStore()
+  var askedRoute = false
   func setup(_ m: FlutterBinaryMessenger) {
     ch = FlutterMethodChannel(name: "porcerun/watch", binaryMessenger: m)
     ch?.setMethodCallHandler { call, result in
@@ -29,7 +30,18 @@ class WatchBridge: NSObject, WCSessionDelegate {
   }
   func route(_ st: Date, _ en: Date, _ done: @escaping ([[Double]]) -> Void) {
     let rt = HKSeriesType.workoutRoute()
-    hk.requestAuthorization(toShare: nil, read: [rt, HKObjectType.workoutType()]) { _, _ in
+    let types: Set<HKObjectType> = [rt, HKObjectType.workoutType()]
+    // ne demande l'autorisation que si iOS ne l'a pas encore posée, et une seule fois par lancement
+    let ask: (@escaping () -> Void) -> Void = { go in
+      if self.askedRoute { go(); return }
+      self.hk.getRequestStatusForAuthorization(toShare: [], read: types) { status, _ in
+        self.askedRoute = true
+        if status == .shouldRequest {
+          self.hk.requestAuthorization(toShare: nil, read: types) { _, _ in go() }
+        } else { go() }
+      }
+    }
+    ask {
       let pred = HKQuery.predicateForSamples(withStart: st.addingTimeInterval(-300), end: en.addingTimeInterval(300))
       let q = HKSampleQuery(sampleType: HKObjectType.workoutType(), predicate: pred, limit: 5, sortDescriptors: nil) { _, ws, _ in
         guard let w = (ws as? [HKWorkout])?.min(by: { abs($0.endDate.timeIntervalSince(en)) < abs($1.endDate.timeIntervalSince(en)) }) else { DispatchQueue.main.async { done([]) }; return }
