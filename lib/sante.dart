@@ -181,30 +181,43 @@ Future<void> openSanteSettings() async {
   } catch (_) {}
 }
 
-/// Après la mise à jour : propose une fois d'importer les courses
+/// À la première ouverture : quelle montre ? puis « remonter tes données de santé ? » (oui / non)
 Future<void> askSanteOnce(BuildContext context) async {
   final p = await SharedPreferences.getInstance();
-  // Tant que Santé n'est pas branché, on repropose tous les 3 jours
-  if (p.getString('santeSync') != null) return;
-  final last = DateTime.tryParse(p.getString('santeAskedAt') ?? '');
-  if (last != null && DateTime.now().difference(last).inDays < 3) return;
-  await p.setString('santeAskedAt', DateTime.now().toIso8601String());
+  if (p.getString('santeSync') != null || p.getBool('santeAnswered') == true) return;
   if (!context.mounted) return;
-  final yes = await showDialog<bool>(
+  final watch = await showDialog<String>(
     context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Active Santé pour tout faire remonter 📲'),
-      content: Text(Platform.isIOS
-          ? 'Porce\u2019run peut récupérer tes sorties des 2 derniers mois depuis Apple Santé (Apple Watch, Garmin…), avec la fréquence cardiaque.'
-          : 'Porce\u2019run peut récupérer tes sorties des 2 derniers mois depuis Health Connect (montre comprise), avec la fréquence cardiaque.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Plus tard')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Oui, importer')),
+    barrierDismissible: false,
+    builder: (c) => SimpleDialog(
+      title: const Text('Tu as une montre connectée ?'),
+      children: [
+        for (final w in const [('Apple Watch', '\u231a'), ('Garmin', '\u23f1'), ('Une autre montre', '\u2728')])
+          SimpleDialogOption(onPressed: () => Navigator.pop(c, w.$1), child: Text('${w.$2}  ${w.$1}', style: const TextStyle(fontSize: 16))),
+        SimpleDialogOption(onPressed: () => Navigator.pop(c, 'aucune'), child: const Text('Non, pas de montre', style: TextStyle(fontSize: 16))),
       ],
     ),
   );
+  if (watch == null) return;
+  await p.setString('watchKind', watch);
+  if (!context.mounted) return;
+  final src = Platform.isIOS ? 'Apple Santé' : 'Health Connect';
+  final garmin = watch == 'Garmin' ? '\n\nAstuce Garmin : dans l\u2019app Garmin Connect, active l\u2019envoi vers $src.' : '';
+  final yes = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => AlertDialog(
+      title: const Text('Remonter tes données de santé ?'),
+      content: Text('Porce\u2019run peut récupérer tes sorties du dernier mois et plus (jusqu\u2019à 2 mois) depuis $src, avec la fréquence cardiaque et le tracé.$garmin'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Oui')),
+      ],
+    ),
+  );
+  await p.setBool('santeAnswered', true);
   if (yes != true) return;
-  final r = await importSante().catchError((e) => 'Erreur : $e');
+  final r = await importSante(days: 60).catchError((e) => 'Erreur : $e');
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
 }
 
