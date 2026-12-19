@@ -51,7 +51,6 @@ final class RunModel: NSObject, ObservableObject, WCSessionDelegate, CLLocationM
     loc.activityType = .fitness
     loc.distanceFilter = kCLDistanceFilterNone
     loc.allowsBackgroundLocationUpdates = true
-    loc.pausesLocationUpdatesAutomatically = false
   }
 
   /// Glycémie en g/L (la phone envoie des mg/dL)
