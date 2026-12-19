@@ -129,13 +129,18 @@ struct MapPage: View {
       .ignoresSafeArea(edges: .bottom)
 
       if !m.turnText.isEmpty {
+       VStack {
         HStack(spacing: 6) {
           Image(systemName: arrowName).font(.system(size: 26, weight: .heavy)).foregroundStyle(.orange)
           Text(turnLabel).font(.system(size: 17, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
         }
         .padding(.horizontal, 12).padding(.vertical, 5)
         .background(.black.opacity(0.78), in: Capsule()).foregroundStyle(.white)
-        .padding(.top, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 4)
+        Spacer()
+       }
+       .ignoresSafeArea(edges: .top) // tout en haut de l'écran, à gauche de l'heure
       }
 
       if manual {
