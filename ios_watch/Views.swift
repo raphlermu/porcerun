@@ -178,35 +178,45 @@ struct StatsPage: View {
     let dark = night
     let ink: Color = dark ? .white : .black
     ZStack {
+      // carte de jour (ou de nuit), plus contrastée, bien visible au milieu
       Map(position: $pos, interactionModes: []) { UserAnnotation() }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
         .environment(\.colorScheme, dark ? .dark : .light)
+        .saturation(1.25).contrast(1.18).brightness(dark ? 0 : -0.1)
         .ignoresSafeArea()
-      LinearGradient(colors: [(dark ? Color.black : Color.white).opacity(0.78), (dark ? Color.black : Color.white).opacity(0.55)], startPoint: .top, endPoint: .bottom)
-        .ignoresSafeArea()
-      VStack(alignment: .leading, spacing: 2) {
-        Text(m.title.isEmpty ? "Course" : m.title).font(.caption2).foregroundStyle(.orange).lineLimit(1)
-        Text(String(format: "%.2f km", m.km)).font(.system(size: 32, weight: .bold, design: .rounded)).foregroundStyle(ink)
-        HStack(spacing: 10) {
-          Text(String(format: "%d:%02d", m.sec / 60, m.sec % 60)).font(.headline.monospacedDigit())
-          Text(m.pace.isEmpty ? "–'––\" /km" : "\(m.pace) /km").font(.headline)
-        }.foregroundStyle(ink)
-        HStack(spacing: 10) {
-          HStack(spacing: 3) { Image(systemName: "heart.fill").foregroundStyle(.red); Text(m.bpm > 0 ? "\(m.bpm)" : "--") }
-          if !m.bgText.isEmpty {
-            HStack(spacing: 3) { Image(systemName: "drop.fill").foregroundStyle(m.low ? .red : .orange); Text(m.bgText).bold() }
-              .padding(m.low ? 3 : 0).background(m.low ? Color.red.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 6))
-          }
-        }.font(.subheadline).foregroundStyle(ink)
-        if !m.fromPhone {
-          Button { confirm = true } label: { Text("Terminer").font(.caption2.bold()) }
-            .buttonStyle(.bordered).tint(.red)
-            .padding(.top, 2)
+      VStack(alignment: .leading, spacing: 0) {
+        // en haut : titre et distance
+        VStack(alignment: .leading, spacing: 0) {
+          Text(m.title.isEmpty ? "Sortie" : m.title).font(.caption2).foregroundStyle(.orange).lineLimit(1)
+          Text(String(format: "%.2f km", m.km)).font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(ink)
         }
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+        Spacer(minLength: 0)
+        // en bas : temps, allure, cœur, glycémie, bouton
+        VStack(alignment: .leading, spacing: 2) {
+          HStack(spacing: 10) {
+            Text(String(format: "%d:%02d", m.sec / 60, m.sec % 60)).font(.headline.monospacedDigit())
+            Text(m.pace.isEmpty ? "–'––\" /km" : "\(m.pace) /km").font(.headline)
+          }.foregroundStyle(ink)
+          HStack(spacing: 10) {
+            HStack(spacing: 3) { Image(systemName: "heart.fill").foregroundStyle(.red); Text(m.bpm > 0 ? "\(m.bpm)" : "--") }
+            if !m.bgText.isEmpty {
+              HStack(spacing: 3) { Image(systemName: "drop.fill").foregroundStyle(m.low ? .red : .orange); Text(m.bgText).bold() }
+                .padding(m.low ? 3 : 0).background(m.low ? Color.red.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            }
+          }.font(.subheadline).foregroundStyle(ink)
+          if !m.fromPhone {
+            Button { confirm = true } label: { Text("Terminer").font(.caption2.bold()) }
+              .buttonStyle(.bordered).tint(.red)
+          }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-      .padding(.horizontal, 8)
-      .confirmationDialog("Terminer la course ?", isPresented: $confirm) {
+      .padding(.horizontal, 4)
+      .confirmationDialog("Terminer la sortie ?", isPresented: $confirm) {
         Button("Oui, terminer", role: .destructive) { m.stop(save: true) }
         Button("Non", role: .cancel) {}
       }

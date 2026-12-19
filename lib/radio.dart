@@ -8,10 +8,13 @@ import 'look.dart';
 import 'main.dart';
 
 class Station {
-  const Station(this.name, this.url);
+  const Station(this.name, this.url, [this.logo]);
   final String name;
   final String url;
+  final String? logo;
 }
+
+String _flat(String s) => s.toLowerCase().replaceAll(RegExp('[éèêë]'), 'e').replaceAll(RegExp('[àâä]'), 'a').replaceAll(RegExp('[ôö]'), 'o').replaceAll(RegExp('[îï]'), 'i').replaceAll(RegExp('[ùûü]'), 'u').replaceAll(RegExp('[^a-z0-9]'), '');
 
 /// Raccourcis : nom affiché, mot cherché dans l'annuaire, flux de secours
 class _Fav {
@@ -57,7 +60,8 @@ class RadioPlayer {
         for (final x in l) {
           final url = '${x['url_resolved'] ?? ''}';
           if (url.isEmpty || x['hls'] == 1) continue;
-          out.add(Station('${x['name']}'.trim(), url));
+          final fav = '${x['favicon'] ?? ''}'.trim();
+          out.add(Station('${x['name']}'.trim(), url, fav.startsWith('http') ? fav : null));
         }
         return out;
       } catch (_) {}
@@ -84,12 +88,36 @@ class RadioPlayer {
     }
   }
 
-  /// Un raccourci : on essaie l'annuaire, puis le flux de secours
+  /// Logos des raccourcis (pris dans l'annuaire), gardés en mémoire
+  final ValueNotifier<Map<String, String>> logos = ValueNotifier({});
+  bool _logosLoading = false;
+
+  Future<void> loadLogos() async {
+    if (_logosLoading || logos.value.length >= _favs.length) return;
+    _logosLoading = true;
+    final m = Map<String, String>.from(logos.value);
+    for (final f in _favs) {
+      if (m.containsKey(f.name)) continue;
+      final l = await search(f.query, limit: 8);
+      for (final s in l) {
+        if (s.logo != null && _flat(s.name).contains(_flat(f.query.split(' ').first))) {
+          m[f.name] = s.logo!;
+          break;
+        }
+      }
+      logos.value = Map.of(m);
+    }
+    _logosLoading = false;
+  }
+
+  /// Un raccourci : on essaie l'annuaire (jusqu'à 6 flux), puis le flux de secours
   Future<void> playFav(_Fav f) async {
     loading.value = true;
     error.value = null;
-    final cands = (await search(f.query, limit: 4)).where((s) => s.name.toLowerCase().contains(f.query.split(' ').first)).take(3).toList();
-    for (final s in cands) {
+    final key = _flat(f.query.split(' ').first);
+    var cands = (await search(f.query, limit: 12)).where((s) => _flat(s.name).contains(key)).toList();
+    if (cands.isEmpty) cands = (await search(f.query, france: false, limit: 12)).where((s) => _flat(s.name).contains(key)).toList();
+    for (final s in cands.take(6)) {
       if (await play(Station(f.name, s.url))) return;
     }
     if (await play(Station(f.name, f.backup))) return;
@@ -134,6 +162,7 @@ class RadioPlayer {
 }
 
 void showRadioSheet(BuildContext context) {
+  RadioPlayer.I.loadLogos();
   final ctl = TextEditingController();
   var results = <Station>[];
   var searching = false;
@@ -173,14 +202,28 @@ void showRadioSheet(BuildContext context) {
                   builder: (_, e, __) => e == null ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(top: 4), child: Text(e, style: const TextStyle(color: kOrange))),
                 ),
                 const SizedBox(height: 10),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final f in _favs)
-                    ChoiceChip(
-                      label: Text(f.name),
-                      selected: now == f.name,
-                      onSelected: (_) => r.playFav(f),
-                    ),
-                ]),
+                ValueListenableBuilder<Map<String, String>>(
+                  valueListenable: r.logos,
+                  builder: (_, lg, __) => Wrap(spacing: 10, runSpacing: 10, children: [
+                    for (final f in _favs)
+                      GestureDetector(
+                        onTap: () => r.playFav(f),
+                        child: Container(
+                          width: 74,
+                          height: 74,
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: now == f.name ? kOrange : const Color(0xFFE5E5E2), width: now == f.name ? 3 : 1),
+                          ),
+                          child: lg[f.name] == null
+                              ? Center(child: Text(f.name, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)))
+                              : Image.network(lg[f.name]!, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Center(child: Text(f.name, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)))),
+                        ),
+                      ),
+                  ]),
+                ),
                 const SizedBox(height: 14),
                 TextField(
                   controller: ctl,
@@ -198,7 +241,7 @@ void showRadioSheet(BuildContext context) {
                   ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(now == s.name ? Icons.graphic_eq : Icons.radio, color: kOrange),
+                    leading: s.logo != null ? SizedBox(width: 32, height: 32, child: Image.network(s.logo!, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.radio, color: kOrange))) : Icon(now == s.name ? Icons.graphic_eq : Icons.radio, color: kOrange),
                     title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                     onTap: () async {
                       final ok = await r.play(s);
