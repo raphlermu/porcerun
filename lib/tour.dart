@@ -12,9 +12,7 @@ const _slides = <(String, double, String, String, bool)>[
   ('assets/tour/accueil.jpg', 720 / 1472, 'La radio sur l\u2019accueil \u{1F4FB}', 'Le bouton radio, à côté de « Parcours », te laisse choisir Fun Radio, Skyrock, Chérie FM, Mouv\u2019 ou n\u2019importe quelle autre station.', false),
   ('assets/tour/radio.jpg', 720 / 1473, 'Radio ou ta musique ?', 'Au départ d\u2019une sortie, on te demande si tu veux lancer une radio. Tu peux aussi garder ta propre musique.', false),
   ('assets/tour/parcours.jpg', 720 / 1474, 'Trace ton parcours \u270D\uFE0F', 'Dessine ton parcours au doigt ou aimanté aux chemins, avec la distance, le dénivelé et les surfaces en direct. Le bouton est en haut, à droite de « Parcours du village ».', false),
-  ('assets/tour/ecran_verrouille.jpg', 720 / 1564, 'Sortie en direct sur l\u2019écran verrouillé', 'Distance, temps et allure restent visibles téléphone verrouillé, avec ta fréquence cardiaque, ta glycémie et la flèche du prochain virage si tu suis un parcours.', true),
-  ('assets/tour/montre.jpg', 520 / 633, 'Apple Watch \u231A', 'La carte est plus lisible, avec la flèche du prochain virage tout en haut. Quand tu lances la sortie depuis le téléphone, la montre s\u2019ouvre aussi et tu peux la terminer depuis le poignet. Le GPS est plus fluide.', true),
-  ('assets/tour/prefs.jpg', 720 / 1459, 'Tes préférences', 'Thème, carte, voix, badges, confettis, radio, économie de batterie, floutage du départ… tout se règle ici, dans ton profil.', false),
+  ('assets/tour/prefs.jpg', 720 / 1459, 'Tes préférences', 'Thème, carte, voix, badges, confettis, radio, économie de batterie, floutage du départ… tout se règle ici, dans ton profil. Sur iPhone, tu as aussi la Sortie en direct sur l\u2019écran verrouillé et une Apple Watch plus lisible, avec la flèche du virage.', false),
 ];
 
 List<(String, double, String, String, bool)> get _list => [for (final s in _slides) if (!s.$5 || Platform.isIOS) s];
