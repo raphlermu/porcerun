@@ -29,13 +29,22 @@ class SettingsPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Préférences', style: TextStyle(fontWeight: FontWeight.w800))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        const SectionTitle('Course', Icons.directions_run),
+        const SectionTitle('Sortie', Icons.directions_run),
         const SizedBox(height: 8),
         Glass(
           padding: EdgeInsets.zero,
           child: Column(children: [
             sw('Guidage vocal', 'Annonce les kilomètres et les virages dès le départ', 'pf_voice', Prefs.voice),
             sw('Carte satellite', 'Sinon, plan clair façon Plans', 'pf_sat', Prefs.satellite),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        const SectionTitle('Vie privée', Icons.shield_outlined),
+        const SizedBox(height: 8),
+        Glass(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            sw('Flouter départ et arrivée', 'Les autres ne voient pas tes 200 premiers et derniers mètres (ton domicile). Désactive pour un départ public, comme le parking.', 'pf_blur', Prefs.blurEnds),
           ]),
         ),
         const SizedBox(height: 16),
@@ -61,7 +70,7 @@ class SettingsPage extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Column(children: [
             sw('Pop-up des badges', 'Une animation quand tu débloques un badge', 'pf_badges', Prefs.badgePopup),
-            sw('Photo de groupe', 'Proposée après une course à plusieurs', 'pf_group', Prefs.groupPhoto),
+            sw('Photo de groupe', 'Proposée après une sortie à plusieurs', 'pf_group', Prefs.groupPhoto),
           ]),
         ),
         const SizedBox(height: 16),

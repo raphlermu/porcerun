@@ -337,8 +337,8 @@ class _HomeShellState extends State<HomeShell> {
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: Icon(Icons.ios_share, color: kYellow), title: const Text('Partager une sortie', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Tracé, temps, un petit texte et une photo'), onTap: () => Navigator.pop(c, 0)),
-          ListTile(leading: Icon(Icons.event_available, color: kYellow), title: const Text('Programmer une course', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Propose une sortie de groupe'), onTap: () => Navigator.pop(c, 1)),
-          ListTile(leading: Icon(Icons.celebration, color: kYellow), title: const Text('Créer un événement', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Nocturne, course de Noël… préparé à l\u2019avance'), onTap: () => Navigator.pop(c, 3)),
+          ListTile(leading: Icon(Icons.event_available, color: kYellow), title: const Text('Programmer une sortie', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Propose une sortie de groupe'), onTap: () => Navigator.pop(c, 1)),
+          ListTile(leading: Icon(Icons.celebration, color: kYellow), title: const Text('Créer un événement', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Nocturne, sortie de Noël… préparé à l\u2019avance'), onTap: () => Navigator.pop(c, 3)),
           const SizedBox(height: 8),
         ]),
       ),
@@ -362,7 +362,7 @@ class _HomeShellState extends State<HomeShell> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: SegmentedButton<bool>(
-            segments: const [ButtonSegment(value: false, label: Text('Prochaines sorties')), ButtonSegment(value: true, label: Text('Mes inscriptions'))],
+            segments: const [ButtonSegment(value: false, label: Text('Groupe')), ButtonSegment(value: true, label: Text('Mes sorties'))],
             selected: {onlyMine},
             showSelectedIcon: false,
             onSelectionChanged: (v) => setState(() => onlyMine = v.first),
@@ -499,23 +499,23 @@ class _RunsListState extends State<RunsList> {
         ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),
-          const Text('Mes inscriptions', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+          const Text('Mes sorties', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          const Text('Les courses où tu es inscrit', style: TextStyle(color: kMuted)),
+          const Text('Les sorties où tu es inscrit', style: TextStyle(color: kMuted)),
         ],
         SizedBox(height: widget.onlyMine ? 18 : 10),
         if (!widget.onlyMine && list.isNotEmpty) FeaturedCard(run: list.first, onTap: () => open(list.first)),
         if (widget.onlyMine && list.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 40),
-            child: Center(child: Text("Tu n'es inscrit à aucune course.", style: TextStyle(color: kMuted))),
+            child: Center(child: Text("Tu n'es inscrit à aucune sortie.", style: TextStyle(color: kMuted))),
           ),
         SizedBox(height: widget.onlyMine ? 18 : 12),
         if (!widget.onlyMine && list.length > 1) const SectionTitle('À venir', Icons.event),
         if (!widget.onlyMine && list.length <= 1)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Text(list.isEmpty ? 'Aucune course du village prévue pour l\u2019instant. Lance-toi : onglet ⊕ pour en programmer une !' : 'Pas d\u2019autre course prévue pour l\u2019instant. Propose la tienne avec l\u2019onglet ⊕ !', style: TextStyle(color: kMuted)),
+            child: Text(list.isEmpty ? 'Aucune sortie du village prévue pour l\u2019instant. Lance-toi : onglet ⊕ pour en programmer une !' : 'Pas d\u2019autre sortie prévue pour l\u2019instant. Propose la tienne avec l\u2019onglet ⊕ !', style: TextStyle(color: kMuted)),
           ),
         const SizedBox(height: 8),
         for (final r in (widget.onlyMine ? list : list.skip(1)))
@@ -539,7 +539,7 @@ class _RunsListState extends State<RunsList> {
                     tileColor: Colors.transparent,
                     leading: const Icon(Icons.emoji_events_outlined, color: kOrange),
                     title: const Text('Trails, 10 km, semi-marathons…', style: TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: const Text('Calendrier des courses à moins de 50 km (Miles Republic)'),
+                    subtitle: const Text('Calendrier des sorties à moins de 50 km (Miles Republic)'),
                     trailing: const Icon(Icons.open_in_new),
                     onTap: () => launchUrl(Uri.parse('https://fr.milesrepublic.com/search?geoSearch=49.606230181862266%2C7.3426709892133015%2C48.70690981813773%2C5.967589010786698&geoLocation=Porcelette&radius=50&geoCenter=49.15657%2C6.65513'), mode: LaunchMode.externalApplication),
                   ),
@@ -816,7 +816,7 @@ class _WeatherCardState extends State<WeatherCard> {
         if (loading)
           const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator(color: Colors.white)))
         else if (d == null)
-          const Text('Prévision pas encore disponible (elle apparaît environ 15 jours avant la course).', style: TextStyle(color: Colors.white70))
+          const Text('Prévision pas encore disponible (elle apparaît environ 15 jours avant la sortie).', style: TextStyle(color: Colors.white70))
         else
           Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             for (final h in d)
@@ -1092,7 +1092,7 @@ class _RunDetailState extends State<RunDetail> {
                   final yes = await showDialog<bool>(
                     context: context,
                     builder: (c) => AlertDialog(
-                      title: const Text('Supprimer cette course ?'),
+                      title: const Text('Supprimer cette sortie ?'),
                       content: const Text('Les inscrits ne la verront plus et la discussion sera effacée.'),
                       actions: [
                         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
@@ -1187,7 +1187,7 @@ class _RunDetailState extends State<RunDetail> {
             style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RunChatScreen(run: r))),
             icon: const Icon(Icons.forum_outlined),
-            label: const Text('Discussion de la course', style: TextStyle(fontWeight: FontWeight.w700)),
+            label: const Text('Discussion de la sortie', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
           const SizedBox(height: 6),
         ],
@@ -1216,7 +1216,7 @@ class _RunDetailState extends State<RunDetail> {
             style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, startAt: DateTime.now().add(const Duration(seconds: 5))))),
             icon: const Icon(Icons.play_arrow),
-            label: const Text('Démarrer ma course', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            label: const Text('Démarrer ma sortie', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
           if (r.organizer == me?.id) ...[
           const SizedBox(height: 8),
@@ -1232,7 +1232,7 @@ class _RunDetailState extends State<RunDetail> {
             icon: const Icon(Icons.groups),
             label: const Text('Lancer pour tous (organisateur)', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
-          const Padding(padding: EdgeInsets.only(top: 4), child: Text('Le compte à rebours démarre en même temps chez tous les inscrits. Chacun peut arrêter sa propre course sans arrêter celle des autres.', style: TextStyle(fontSize: 12, color: kMuted))),
+          const Padding(padding: EdgeInsets.only(top: 4), child: Text('Le compte à rebours démarre en même temps chez tous les inscrits. Chacun peut arrêter sa propre sortie sans arrêter celle des autres.', style: TextStyle(fontSize: 12, color: kMuted))),
           ],
           TextButton(
             onPressed: () async {
@@ -1351,7 +1351,7 @@ class _LiveScreenState extends State<LiveScreen> {
       }
       if (!started) {
         started = true;
-        voice.say('C\u2019est parti ! Bonne course.');
+        voice.say('C\u2019est parti ! Bonne sortie.');
         startTracking();
         watchStart(guide?.route ?? const [], widget.title ?? '');
         initGlucoseLow();
@@ -1383,7 +1383,7 @@ class _LiveScreenState extends State<LiveScreen> {
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
       if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
-        if (mounted) setState(() => gpsError = 'Autorise la localisation dans les réglages du téléphone pour suivre ta course.');
+        if (mounted) setState(() => gpsError = 'Autorise la localisation dans les réglages du téléphone pour suivre ta sortie.');
         return;
       }
       sw.start();
@@ -1393,7 +1393,7 @@ class _LiveScreenState extends State<LiveScreen> {
               accuracy: LocationAccuracy.best,
               distanceFilter: 2,
               intervalDuration: const Duration(seconds: 1),
-              foregroundNotificationConfig: const ForegroundNotificationConfig(notificationTitle: 'Porce\u2019run', notificationText: 'Suivi de ta course en cours', enableWakeLock: true),
+              foregroundNotificationConfig: const ForegroundNotificationConfig(notificationTitle: 'Porce\u2019run', notificationText: 'Suivi de ta sortie en cours', enableWakeLock: true),
             );
       sub = Geolocator.getPositionStream(locationSettings: settings).listen(onPos, onError: (_) {
         if (mounted) setState(() => gpsError = 'Signal GPS perdu.');
@@ -1532,7 +1532,7 @@ class _LiveScreenState extends State<LiveScreen> {
     final others = widget.run.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id).toList();
     final here = last == null ? null : Pt(last!.latitude, last!.longitude);
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title ?? (solo ? 'Sortie libre' : 'Course en direct'), style: const TextStyle(fontWeight: FontWeight.w700)), actions: [
+      appBar: AppBar(title: Text(widget.title ?? (solo ? 'Sortie libre' : 'Sortie en direct'), style: const TextStyle(fontWeight: FontWeight.w700)), actions: [
         ValueListenableBuilder<String?>(
           valueListenable: RadioPlayer.I.now,
           builder: (_, n, __) => IconButton(tooltip: 'Radio', onPressed: () => showRadioSheet(context), icon: Icon(n == null ? Icons.radio_outlined : Icons.radio, color: n == null ? null : kOrange)),
@@ -1608,7 +1608,7 @@ class _LiveScreenState extends State<LiveScreen> {
                 if (gpsError != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(gpsError!, style: const TextStyle(color: kOrange))),
                 if (widget.startAt != null && others.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  const Text('Avec toi sur cette course', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const Text('Avec toi sur cette sortie', style: TextStyle(fontWeight: FontWeight.w700)),
                   for (final o in others) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Avatar(o, size: 30), title: Text(o.full), trailing: Text(o.niveau, style: const TextStyle(color: kMuted))),
                 ],
               ]),
@@ -1684,7 +1684,7 @@ class ResultScreen extends StatelessWidget {
                 context: context,
                 builder: (c) => AlertDialog(
                   title: const Text('Photo de groupe ? 📸'),
-                  content: const Text('Elle sera partagée dans la discussion de la course, avec tous les inscrits.'),
+                  content: const Text('Elle sera partagée dans la discussion de la sortie, avec tous les inscrits.'),
                   actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non merci')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Prendre la photo'))],
                 ),
               );
@@ -1901,19 +1901,19 @@ class _SchedulePageState extends State<SchedulePage> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
       const SizedBox(height: 12),
-      Text(widget.edit == null ? (isEvent ? 'Créer un événement' : 'Programmer une course') : 'Modifier la course', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+      Text(widget.edit == null ? (isEvent ? 'Créer un événement' : 'Programmer une sortie') : 'Modifier la sortie', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         value: isEvent,
         onChanged: (v) => setState(() => isEvent = v),
         title: const Text('🎉 C\u2019est un événement', style: TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: const Text('Course nocturne, run de Noël, sortie spéciale… mise en avant pour tout le monde'),
+        subtitle: const Text('Sortie nocturne, run de Noël, sortie spéciale… mise en avant pour tout le monde'),
       ),
       if (isEvent)
         TextField(
           controller: eventName,
           textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(prefixIcon: Icon(Icons.celebration, color: kYellow), labelText: 'Nom de l\u2019événement', hintText: 'Ex. Course nocturne à la frontale'),
+          decoration: InputDecoration(prefixIcon: Icon(Icons.celebration, color: kYellow), labelText: 'Nom de l\u2019événement', hintText: 'Ex. Sortie nocturne à la frontale'),
         ),
       const SizedBox(height: 16),
       ListTile(
@@ -2041,7 +2041,7 @@ class _SchedulePageState extends State<SchedulePage> {
               routeCache.remove(e.id);
               await loadAll();
               if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Course modifiée')));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sortie modifiée')));
               Navigator.pop(context, true);
               return;
             }
@@ -2064,7 +2064,7 @@ class _SchedulePageState extends State<SchedulePage> {
             }
             await loadAll();
             if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Course publiée !')));
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sortie publiée !')));
             setState(() {
               pts = [];
               gpxText = null;
@@ -2078,7 +2078,7 @@ class _SchedulePageState extends State<SchedulePage> {
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erreur : $e')));
           }
         },
-        child: Text(widget.edit == null ? 'Publier la course' : 'Enregistrer les modifications', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        child: Text(widget.edit == null ? 'Publier la sortie' : 'Enregistrer les modifications', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
       ),
     ]);
   }

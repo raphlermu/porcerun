@@ -28,7 +28,8 @@ List<Pt> hideEnds(List<Pt> p, {double meters = kHideMeters}) {
 }
 
 /// Tracé à afficher : le mien en entier, celui des autres sans départ ni arrivée
-List<Pt> shownTrace(List<Pt> t, String? ownerId) {
+List<Pt> shownTrace(List<Pt> t, String? ownerId, {bool showEnds = false}) {
   if (ownerId != null && ownerId == me?.id) return t;
+  if (showEnds) return t; // l'auteur a choisi de montrer son départ (ex. parking public)
   return hideEnds(t);
 }

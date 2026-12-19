@@ -108,3 +108,14 @@ grant execute on function public.delete_my_account() to authenticated;
 
 -- Vérification : les règles actuelles de la table profiles
 -- select policyname, cmd, roles, qual, with_check from pg_policies where tablename = 'profiles';
+
+-- 3. L'admin (et lui seul) peut lire âge et téléphone de tous : contrôle fait par la base, pas par l'appli ----
+
+drop policy if exists "profile_private_select_admin" on public.profile_private;
+create policy "profile_private_select_admin" on public.profile_private
+  for select to authenticated
+  using (exists (select 1 from public.profiles a where a.id = auth.uid() and a.admin));
+
+-- 4. Floutage : l'auteur d'une sortie peut choisir de montrer son départ (flou par défaut) --------------
+
+alter table public.activities add column if not exists show_ends boolean not null default false;

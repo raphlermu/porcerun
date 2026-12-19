@@ -166,7 +166,7 @@ class _FeedPageState extends State<FeedPage> {
                   ),
                 ],
                 if (live.isNotEmpty) ...[
-                  title(Icons.directions_run, 'En course maintenant'),
+                  title(Icons.directions_run, 'En sortie maintenant'),
                   for (final r in live)
                     if (people['${r['user_id']}'] != null)
                       Glass(
@@ -381,7 +381,7 @@ class _ActivityPageState extends State<ActivityPage> {
     final p = people['${x['user_id']}'];
     final km = (x['km'] as num?)?.toDouble() ?? 0, sec = (x['seconds'] as num?)?.toInt() ?? 0;
     final raw = [for (final q in (x['trace'] as List? ?? [])) [for (final v in q as List) (v as num).toDouble()]];
-    final trace = shownTrace([for (final q in raw) Pt(q[0], q[1])], '${x['user_id']}');
+    final trace = shownTrace([for (final q in raw) Pt(q[0], q[1])], '${x['user_id']}', showEnds: x['show_ends'] == true);
     final splits = [for (final v in (x['splits'] as List? ?? [])) (v as num).toInt()];
     final d = DateTime.tryParse('${x['created_at']}')?.toLocal();
     final start = (d ?? DateTime.now()).subtract(Duration(seconds: sec));
@@ -812,7 +812,7 @@ class ActivityCard extends StatelessWidget {
     final km = (a['km'] as num?)?.toDouble() ?? 0, sec = (a['seconds'] as num?)?.toInt() ?? 0;
     final end = DateTime.parse('${a['created_at']}').toLocal();
     final start = end.subtract(Duration(seconds: sec));
-    final trace = shownTrace([for (final q in (a['trace'] as List? ?? [])) Pt(((q as List)[0] as num).toDouble(), (q[1] as num).toDouble())], '${a['user_id']}');
+    final trace = shownTrace([for (final q in (a['trace'] as List? ?? [])) Pt(((q as List)[0] as num).toDouble(), (q[1] as num).toDouble())], '${a['user_id']}', showEnds: a['show_ends'] == true);
     final src = a['source'] == null ? 'Porce\u2019run' : (a['source'] == 'sante' ? 'Apple Santé' : 'Health Connect');
     return GestureDetector(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ActivityPage(id: '${a['id']}'))).then((_) => onBack?.call()),
@@ -928,7 +928,7 @@ Future<void> broadcast(BuildContext context) async {
     builder: (c) => AlertDialog(
       title: const Text('📣 Message à tout le monde'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: t, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Titre (facultatif)', hintText: 'Ex. Course nocturne samedi')),
+        TextField(controller: t, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Titre (facultatif)', hintText: 'Ex. Sortie nocturne samedi')),
         TextField(controller: b, minLines: 3, maxLines: 6, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Message')),
         const SizedBox(height: 8),
         const Text('Tous les membres reçoivent une notification, et le message reste en haut du Fil.', style: TextStyle(fontSize: 12, color: kMuted)),

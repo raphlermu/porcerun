@@ -105,7 +105,7 @@ Future<String> importSante({int days = 60}) async {
   }
   await backfillRoutes();
   if (rows.isNotEmpty) (await SharedPreferences.getInstance()).setString('santeSync', end.toIso8601String());
-  return rows.isEmpty ? 'Aucune séance de course trouvée sur $days jours' : '${rows.length} séances importées ✅';
+  return rows.isEmpty ? 'Aucune séance trouvée sur $days jours' : '${rows.length} séances importées ✅';
 }
 
 /// Synchro discrète au démarrage (si déjà autorisé), au plus 1 fois / 6 h
@@ -145,7 +145,7 @@ class _SanteTileState extends State<SanteTile> {
         tileColor: Colors.transparent,
         leading: const Icon(Icons.favorite, color: Color(0xFFE24B4A)),
         title: Text(Platform.isIOS ? 'Importer depuis Apple Santé' : 'Importer depuis Health Connect', style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(msg ?? 'Tes courses des 2 derniers mois (Apple Watch, Garmin…) avec la fréquence cardiaque'),
+        subtitle: Text(msg ?? 'Tes sorties des 2 derniers mois (Apple Watch, Garmin…) avec la fréquence cardiaque'),
         trailing: busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.download),
         onTap: busy
             ? null
@@ -195,8 +195,8 @@ Future<void> askSanteOnce(BuildContext context) async {
     builder: (c) => AlertDialog(
       title: const Text('Active Santé pour tout faire remonter 📲'),
       content: Text(Platform.isIOS
-          ? 'Porce\u2019run peut récupérer tes courses des 2 derniers mois depuis Apple Santé (Apple Watch, Garmin…), avec la fréquence cardiaque.'
-          : 'Porce\u2019run peut récupérer tes courses des 2 derniers mois depuis Health Connect (montre comprise), avec la fréquence cardiaque.'),
+          ? 'Porce\u2019run peut récupérer tes sorties des 2 derniers mois depuis Apple Santé (Apple Watch, Garmin…), avec la fréquence cardiaque.'
+          : 'Porce\u2019run peut récupérer tes sorties des 2 derniers mois depuis Health Connect (montre comprise), avec la fréquence cardiaque.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Plus tard')),
         FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Oui, importer')),

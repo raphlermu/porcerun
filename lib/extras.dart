@@ -232,7 +232,7 @@ class _OfficialSectionState extends State<OfficialSection> {
       Row(children: [
         const Expanded(child: SectionTitle('Sorties officielles', Icons.emoji_events_outlined)),
         IconButton(
-          tooltip: 'Ajouter une course officielle',
+          tooltip: 'Ajouter une sortie officielle',
           onPressed: () async {
             final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const AddOfficialPage()));
             if (ok == true) load();
@@ -245,7 +245,7 @@ class _OfficialSectionState extends State<OfficialSection> {
       if (list.isEmpty)
         const Padding(
           padding: EdgeInsets.only(bottom: 10),
-          child: Text('Touche ⊕ pour mettre une course officielle à la une (colle simplement son lien).', style: TextStyle(color: kMuted)),
+          child: Text('Touche ⊕ pour mettre une sortie officielle à la une (colle simplement son lien).', style: TextStyle(color: kMuted)),
         ),
     ]);
   }
@@ -266,7 +266,7 @@ class OfficialCard extends StatelessWidget {
             ? () async {
                 final yes = await showDialog<bool>(
                   context: context,
-                  builder: (c) => AlertDialog(title: const Text('Retirer cette course de la une ?'), actions: [
+                  builder: (c) => AlertDialog(title: const Text('Retirer cette sortie de la une ?'), actions: [
                     TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
                     FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Retirer')),
                   ]),
@@ -349,13 +349,13 @@ class _AddOfficialPageState extends State<AddOfficialPage> {
       loading = false;
       if (t != null && titre.text.isEmpty) titre.text = t;
       image = img;
-      if (t == null && img == null) error = 'Aperçu introuvable : écris le nom de la course toi-même.';
+      if (t == null && img == null) error = 'Aperçu introuvable : écris le nom de la sortie toi-même.';
     });
   }
 
   Future<void> save() async {
     if (!url.text.trim().startsWith('http') || titre.text.trim().isEmpty || date == null) {
-      setState(() => error = 'Il faut le lien, le nom et la date de la course.');
+      setState(() => error = 'Il faut le lien, le nom et la date de la sortie.');
       return;
     }
     setState(() => saving = true);
@@ -386,9 +386,9 @@ class _AddOfficialPageState extends State<AddOfficialPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Course officielle', style: TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: const Text('Sortie officielle', style: TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(padding: const EdgeInsets.all(20), children: [
-        const Text('Colle le lien de la page de la course (Miles Republic, site de l’organisateur, Facebook…).', style: TextStyle(color: kMuted)),
+        const Text('Colle le lien de la page de la sortie (Miles Republic, site de l’organisateur, Facebook…).', style: TextStyle(color: kMuted)),
         const SizedBox(height: 12),
         TextField(
           controller: url,
@@ -396,7 +396,7 @@ class _AddOfficialPageState extends State<AddOfficialPage> {
           autocorrect: false,
           onSubmitted: (_) => preview(),
           decoration: InputDecoration(
-            labelText: 'Lien de la course',
+            labelText: 'Lien de la sortie',
             prefixIcon: const Icon(Icons.link),
             suffixIcon: IconButton(icon: const Icon(Icons.download), tooltip: 'Récupérer l’aperçu', onPressed: preview),
             border: UnderlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
@@ -408,14 +408,14 @@ class _AddOfficialPageState extends State<AddOfficialPage> {
           ClipRRect(borderRadius: BorderRadius.circular(18), child: netImg(image, h: 180, w: double.infinity)),
         ],
         const SizedBox(height: 12),
-        TextField(controller: titre, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(labelText: 'Nom de la course', prefixIcon: const Icon(Icons.emoji_events_outlined), border: UnderlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none))),
+        TextField(controller: titre, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(labelText: 'Nom de la sortie', prefixIcon: const Icon(Icons.emoji_events_outlined), border: UnderlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none))),
         const SizedBox(height: 12),
         Glass(
           padding: EdgeInsets.zero,
           child: ListTile(
             tileColor: Colors.transparent,
             leading: const Icon(Icons.event, color: kOrange),
-            title: Text(date == null ? 'Choisir la date de la course' : niceDate(date!), style: const TextStyle(fontWeight: FontWeight.w700)),
+            title: Text(date == null ? 'Choisir la date de la sortie' : niceDate(date!), style: const TextStyle(fontWeight: FontWeight.w700)),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               final d = await pickDate(context, date ?? DateTime.now().add(const Duration(days: 14)));

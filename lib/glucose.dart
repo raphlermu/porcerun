@@ -113,7 +113,7 @@ class _GlucoseTileState extends State<GlucoseTile> {
               subtitle: const Text('Baisse de 0,20 g/L (20 mg/dL) ou plus d\u2019un coup', style: TextStyle(fontSize: 12)),
             ),
             const SizedBox(height: 8),
-            const Text('Affichage indicatif pendant la course : pour décider d\u2019une correction, garde ton appli habituelle.', style: TextStyle(fontSize: 12)),
+            const Text('Affichage indicatif pendant la sortie : pour décider d\u2019une correction, garde ton appli habituelle.', style: TextStyle(fontSize: 12)),
           ]),
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Enregistrer'))],
@@ -139,8 +139,8 @@ class _GlucoseTileState extends State<GlucoseTile> {
   Widget build(BuildContext context) => ListTile(
         tileColor: Colors.transparent,
         leading: const Icon(Icons.water_drop, color: Color(0xFFD42F2F)),
-        title: const Text('Glycémie pendant la course', style: TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(msg ?? (on ? 'Dexcom connecté · sur l\u2019écran de course et la montre' : 'Relier ton Dexcom (facultatif)')),
+        title: const Text('Glycémie pendant la sortie', style: TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(msg ?? (on ? 'Dexcom connecté · sur l\u2019écran de sortie et la montre' : 'Relier ton Dexcom (facultatif)')),
         trailing: on
             ? Switch(value: on, onChanged: (v) async {
                 await _store.write(key: 'dex_on', value: v ? '1' : '0');

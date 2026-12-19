@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'gpx.dart';
 import 'main.dart';
+import 'prefs.dart';
 import 'social.dart';
 
 const kSupaUrl = 'https://udvfkjmnnbpxbcmdvwzv.supabase.co';
@@ -92,6 +93,17 @@ Future<void> loadAll({bool light = false}) async {
       ..clear()
       ..addAll(map.values.where((p) => p.id != uid));
     await _loadPrivate(uid);
+    if (privateTable && (map[uid]?.admin ?? false)) {
+      // l'admin voit l'âge et le téléphone de tous (règle côté Supabase : voir security.sql)
+      try {
+        for (final r in await sb.from('profile_private').select()) {
+          final p = map['${r['id']}'];
+          if (p == null) continue;
+          p.age = ((r['age'] ?? 0) as num).toInt();
+          p.telephone = r['telephone'] as String?;
+        }
+      } catch (_) {}
+    }
     final rg = await sb.from('registrations').select();
     final regs0 = <String, Set<String>>{};
     final chk = <String>{};
@@ -160,7 +172,7 @@ Future<DateTime> startForAll(Run r) async {
 Future<void> saveActivity(double km, int seconds, String runId, {bool priv = false, List<Pt> trail = const [], List<List<num>> at = const [], List<int> splits = const [], List<int> hrs = const [], double elev = 0}) async {
   final row = <String, dynamic>{'km': double.parse(km.toStringAsFixed(2)), 'seconds': seconds};
   if (runId.isNotEmpty) row['run_id'] = runId;
-  final extra = <String, dynamic>{if (priv) 'private': true};
+  final extra = <String, dynamic>{if (priv) 'private': true, if (!Prefs.blurEnds.value) 'show_ends': true};
   if (trail.length > 1) {
     final step = (trail.length / 600).ceil().clamp(1, 1000);
     extra['trace'] = [for (var i = 0; i < trail.length; i += step) [double.parse(trail[i].lat.toStringAsFixed(5)), double.parse(trail[i].lon.toStringAsFixed(5)), if (at.length == trail.length) ...at[i]]];
@@ -305,7 +317,7 @@ Future<void> loadConvs() async {
       for (final x in runs) {
         if (x.id == rid) r = x;
       }
-      out[key] = Conv(key: key, runId: rid, title: r == null ? 'Course' : 'Course du ${r.long.toLowerCase()}', last: '${m['body']}', at: DateTime.parse('${m['created_at']}').toLocal(), lastFromMe: m['user_id'] == uid, lastSender: m['user_id'] as String?);
+      out[key] = Conv(key: key, runId: rid, title: r == null ? 'Sortie' : 'Sortie du ${r.long.toLowerCase()}', last: '${m['body']}', at: DateTime.parse('${m['created_at']}').toLocal(), lastFromMe: m['user_id'] == uid, lastSender: m['user_id'] as String?);
     }
   } catch (_) {}
   final list = out.values.toList()..sort((a, b) => b.at.compareTo(a.at));

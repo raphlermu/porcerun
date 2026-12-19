@@ -53,7 +53,7 @@ const badgeInfo = <String, String>{
   'Cap des 250 km': 'Tu as cumulé 250 km au total.',
   'Mode avion mental': 'Tu as fait une sortie d\u2019au moins 45 minutes.',
   'Pas pressé, mais là': 'Tu as fait 10 sorties à plus de 7\u2019 par km : l\u2019important, c\u2019est d\u2019y aller.',
-  'Fidèle au poste': 'Tu as participé à 3 courses du village.',
+  'Fidèle au poste': 'Tu as participé à 3 sorties du village.',
   'Édition d\u2019hiver': 'Tu as fait 5 sorties en décembre, janvier ou février.',
   'Oiseau de nuit': 'Tu as commencé une sortie après 21 h.',
   'Messe du dimanche': 'Tu as terminé 5 sorties un dimanche.',

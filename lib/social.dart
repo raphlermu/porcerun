@@ -206,7 +206,7 @@ class _SignupScreenState extends State<SignupScreen> {
           const SizedBox(height: 12),
           const Text('Porce’run', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          Text(login ? 'Content de te revoir !' : 'Crée ton profil pour t’inscrire aux courses du village.', style: const TextStyle(color: kMuted)),
+          Text(login ? 'Content de te revoir !' : 'Crée ton profil pour t’inscrire aux sorties du village.', style: const TextStyle(color: kMuted)),
           const SizedBox(height: 20),
           if (!login) ...[
             Center(
@@ -302,13 +302,13 @@ class _MessagesPageState extends State<MessagesPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('Relancer ${p.prenom} ?'),
-        content: const Text('Il recevra un message avec un bouton « Importer mes courses » pour relier sa montre (Garmin, Apple Watch…) ou Strava via Santé.'),
+        content: const Text('Il recevra un message avec un bouton « Importer mes sorties » pour relier sa montre (Garmin, Apple Watch…) ou Strava via Santé.'),
         actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Envoyer'))],
       ),
     );
     if (ok != true) return;
     try {
-      await sb.from('messages').insert({'from_id': me!.id, 'to_id': p.id, 'body': '📲 On ne voit pas encore tes sorties sur Porce\u2019run ! Touche le bouton ci-dessous pour importer tes courses (montre Garmin, Apple Watch, Strava… via ${p.platform == 'android' ? 'Health Connect' : 'Santé'}).'});
+      await sb.from('messages').insert({'from_id': me!.id, 'to_id': p.id, 'body': '📲 On ne voit pas encore tes sorties sur Porce\u2019run ! Touche le bouton ci-dessous pour importer tes sorties (montre Garmin, Apple Watch, Strava… via ${p.platform == 'android' ? 'Health Connect' : 'Santé'}).'});
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Relance envoyée à ${p.prenom}')));
     } catch (_) {}
   }
@@ -415,7 +415,7 @@ class _MessagesPageState extends State<MessagesPage> {
         child: Row(children: [
           const Icon(Icons.circle, size: 10, color: Color(0xFF38E08C)),
           const SizedBox(width: 6),
-          Expanded(child: Text('${people.length} membre${people.length > 1 ? 's' : ''} · $on en ligne', style: const TextStyle(fontWeight: FontWeight.w700))),
+          Expanded(child: Text('${people.length} membre${people.length > 1 ? 's' : ''}${on > 0 ? ' · $on en ligne' : ''}', style: const TextStyle(fontWeight: FontWeight.w700))),
           if (me?.admin ?? false) const Text('appui long = retirer', style: TextStyle(fontSize: 12, color: kMuted)),
         ]),
       ),
@@ -727,7 +727,7 @@ class BubbleList extends StatelessWidget {
                         }
                       },
                       icon: Icon(m.text.startsWith('📲 ') ? Icons.favorite : Icons.system_update),
-                      label: Text(m.text.startsWith('📲 ') ? 'Importer mes courses' : 'Mettre à jour'),
+                      label: Text(m.text.startsWith('📲 ') ? 'Importer mes sorties' : 'Mettre à jour'),
                     ),
                   ),
               ]),
@@ -1265,7 +1265,7 @@ class _ProfilePageState extends State<ProfilePage> {
       const SizedBox(height: 10),
       TextField(controller: ville, textCapitalization: TextCapitalization.words, decoration: deco('Ville ou quartier')),
       const SizedBox(height: 10),
-      TextField(controller: club, decoration: deco('Club ou groupe de course')),
+      TextField(controller: club, decoration: deco('Club ou groupe de sortie')),
       const SizedBox(height: 10),
       TextField(controller: bio, maxLines: 3, decoration: deco('Présentation')),
       if (msg != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(msg!, style: TextStyle(color: msg == 'Profil enregistré' || msg == 'Photo enregistrée' ? Colors.green.shade700 : kOrange))),
@@ -1419,7 +1419,7 @@ class _StatsCardState extends State<StatsCard> {
               ]),
               const SizedBox(height: 14),
               if (!has)
-                const Text('Fais ta première sortie avec « Courir seul » ou une course du village : tes statistiques se calculeront automatiquement.', style: TextStyle(color: kMuted))
+                const Text('Fais ta première sortie avec « Courir seul » ou une sortie du village : tes statistiques se calculeront automatiquement.', style: TextStyle(color: kMuted))
               else ...[
                 Row(children: [cell('${x.count}', 'sorties'), cell(km1(x.totalKm), 'km au total'), cell(fmtTime(x.totalSec), 'temps total')]),
                 const SizedBox(height: 14),
