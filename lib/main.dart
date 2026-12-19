@@ -612,7 +612,7 @@ class RunTile extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(14),
-          decoration: run.photo == null ? null : BoxDecoration(borderRadius: BorderRadius.circular(18), image: DecorationImage(image: NetworkImage(run.photo!), fit: BoxFit.cover, colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: .45), BlendMode.darken))),
+          decoration: run.photo == null ? null : BoxDecoration(borderRadius: BorderRadius.circular(18), image: DecorationImage(image: NetworkImage(run.photo!), fit: BoxFit.cover, colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: .68), BlendMode.darken))),
           constraints: BoxConstraints(minHeight: run.photo == null ? 0 : 110),
           child: Row(children: [
             Container(
@@ -641,9 +641,11 @@ class RunTile extends StatelessWidget {
                     decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(8)),
                     child: Text('🎉 ${run.event}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
                   ),
-                Text('${km1(run.km)} km · ${run.level}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: run.photo == null ? null : Colors.white)),
-                const SizedBox(height: 2),
-                Text('${run.slot} · ${run.count} inscrit${run.count > 1 ? 's' : ''}', style: TextStyle(color: run.photo == null ? kMuted : Colors.white70)),
+                Text('${km1(run.km)} km', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22, height: 1.1, color: run.photo == null ? null : Colors.white, shadows: run.photo == null ? null : const [Shadow(blurRadius: 6, color: Colors.black87)])),
+                const SizedBox(height: 3),
+                Text('${run.level} · ${run.slot}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: run.photo == null ? null : Colors.white, shadows: run.photo == null ? null : const [Shadow(blurRadius: 6, color: Colors.black87)])),
+                const SizedBox(height: 1),
+                Text('${run.count} inscrit${run.count > 1 ? 's' : ''}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: run.photo == null ? kMuted : Colors.white, shadows: run.photo == null ? null : const [Shadow(blurRadius: 6, color: Colors.black87)])),
               ]),
             ),
             if (run.joined) Icon(Icons.check_circle, color: run.photo == null ? kOrange : Colors.white) else Icon(Icons.chevron_right, color: run.photo == null ? kMuted : Colors.white70),
