@@ -721,7 +721,7 @@ class BubbleList extends StatelessWidget {
                       onPressed: () async {
                         if (m.text.startsWith('📲 ')) {
                           final r = await importSante().catchError((e) => 'Erreur : $e');
-                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
+                          if (context.mounted) await showSanteResult(context, r);
                         } else {
                           await launchUrl(Uri.parse(Platform.isIOS ? 'itms-beta://' : kApkUrl), mode: LaunchMode.externalApplication);
                         }

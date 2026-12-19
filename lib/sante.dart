@@ -165,6 +165,8 @@ class _SanteTileState extends State<SanteTile> {
                 if (r.contains('✅')) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
                   setState(() => done = true);
+                } else if (r.startsWith('Aucune séance')) {
+                  await showSanteResult(context, r);
                 }
               },
       );
@@ -179,6 +181,50 @@ Future<void> openSanteSettings() async {
       await launchUrl(Uri.parse('market://details?id=com.google.android.apps.healthdata'));
     }
   } catch (_) {}
+}
+
+/// Affiche le résultat d'un import ; s'il n'y a aucune séance, explique où autoriser l'envoi depuis la montre
+Future<void> showSanteResult(BuildContext context, String r) async {
+  if (!context.mounted) return;
+  if (!r.startsWith('Aucune séance')) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
+    return;
+  }
+  final ios = Platform.isIOS;
+  final hub = ios ? 'Santé' : 'Health Connect';
+  await showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Aucune séance trouvée'),
+      content: SingleChildScrollView(
+        child: Text(
+          'Porce\u2019run lit tes courses dans $hub, mais il n\u2019y en a pas encore.\n\n'
+          'Si tu as une montre Garmin, il faut activer l\u2019envoi vers $hub dans l\u2019app Garmin Connect :\n'
+          '1. Ouvre Garmin Connect › Plus › Paramètres › Apps connectées › $hub\n'
+          '2. Active le partage (séances, fréquence cardiaque, itinéraires)\n'
+          '3. Synchronise ta montre, puis refais une course\n'
+          '4. Reviens ici et relance l\u2019import\n\n'
+          'Les anciennes courses ne sont pas renvoyées : seules les nouvelles arrivent.\n\n'
+          'Vérifie aussi dans $hub que Porce\u2019run a bien accès à l\u2019exercice, à la fréquence cardiaque et à l\u2019itinéraire.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () async {
+            try {
+              await launchUrl(
+                Uri.parse(ios ? 'itms-apps://apps.apple.com/app/id583446403' : 'market://details?id=com.garmin.android.apps.connectmobile'),
+                mode: LaunchMode.externalApplication,
+              );
+            } catch (_) {}
+          },
+          child: const Text('Ouvrir Garmin Connect'),
+        ),
+        TextButton(onPressed: openSanteSettings, child: Text('Ouvrir $hub')),
+        FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Fermer')),
+      ],
+    ),
+  );
 }
 
 /// À la première ouverture : quelle montre ? puis « remonter tes données de santé ? » (oui / non)
@@ -218,7 +264,7 @@ Future<void> askSanteOnce(BuildContext context) async {
   await p.setBool('santeAnswered', true);
   if (yes != true) return;
   final r = await importSante(days: 60).catchError((e) => 'Erreur : $e');
-  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
+  if (context.mounted) await showSanteResult(context, r);
 }
 
 
