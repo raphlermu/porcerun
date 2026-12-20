@@ -445,10 +445,110 @@ class _ParcoursDetailState extends State<ParcoursDetail> {
   bool back = true;
   bool busy = false;
   int stars = 0, diff = 0;
+  // profil d'altitude du parcours (échantillonné) : dénivelé +/-, altitude max, montées et descentes
+  int? up, down, altMax, nbUp, nbDown;
+
+  Future<void> loadAlt() async {
+    try {
+      final pts = widget.p.pts;
+      if (pts.length < 2) return;
+      final step = math.max(1, (pts.length / 90).ceil());
+      final sample = [for (var i = 0; i < pts.length; i += step) pts[i]];
+      final lat = sample.map((x) => x.lat.toStringAsFixed(5)).join(',');
+      final lon = sample.map((x) => x.lon.toStringAsFixed(5)).join(',');
+      final c = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+      final r = await c.getUrl(Uri.parse('https://api.open-meteo.com/v1/elevation?latitude=$lat&longitude=$lon'));
+      final j = jsonDecode(await (await r.close()).transform(utf8.decoder).join()) as Map<String, dynamic>;
+      c.close();
+      final el = [for (final v in (j['elevation'] as List)) (v as num).toDouble()];
+      if (el.length < 2) return;
+      var u = 0.0, d = 0.0;
+      for (var i = 1; i < el.length; i++) {
+        final dd = el[i] - el[i - 1];
+        if (dd > 2) u += dd;
+        if (dd < -2) d -= dd;
+      }
+      // montées / descentes : variation continue d'au moins 8 m
+      var nu = 0, nd = 0, lo = el.first, hi = el.first, ext = el.first, dir = 0;
+      for (final a in el) {
+        if (dir == 0) {
+          if (a < lo) lo = a;
+          if (a > hi) hi = a;
+          if (a - lo >= 8) {
+            dir = 1;
+            ext = a;
+          } else if (hi - a >= 8) {
+            dir = -1;
+            ext = a;
+          }
+        } else if (dir == 1) {
+          if (a > ext) {
+            ext = a;
+          } else if (ext - a >= 8) {
+            nu++;
+            dir = -1;
+            ext = a;
+          }
+        } else {
+          if (a < ext) {
+            ext = a;
+          } else if (a - ext >= 8) {
+            nd++;
+            dir = 1;
+            ext = a;
+          }
+        }
+      }
+      if (dir == 1) nu++;
+      if (dir == -1) nd++;
+      if (!mounted) return;
+      setState(() {
+        up = u.round();
+        down = d.round();
+        altMax = el.reduce(math.max).round();
+        nbUp = nu;
+        nbDown = nd;
+      });
+    } catch (_) {}
+  }
+
+  Widget stat(IconData ic, String l, String v) => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(ic, size: 20, color: kOrange),
+        const SizedBox(height: 4),
+        Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kMuted, fontSize: 12)),
+        const SizedBox(height: 2),
+        FittedBox(fit: BoxFit.scaleDown, child: Text(v, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
+      ]);
+
+  Widget statsGrid(Parcours p) {
+    final pace = myPace;
+    final lo = pace == null ? null : (p.km * pace * .95 / 60).round(), hi = pace == null ? null : (p.km * pace * 1.08 / 60).round();
+    String hm(int m) => m >= 60 ? '${m ~/ 60}h${(m % 60).toString().padLeft(2, '0')}' : '$m min';
+    final plus = p.elev ?? up;
+    return GridView.count(
+      crossAxisCount: 3,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      childAspectRatio: 1.35,
+      children: [
+        stat(Icons.straighten, 'Distance', '${p.km.toStringAsFixed(1).replaceAll('.', ',')} km'),
+        if (plus != null) stat(Icons.trending_up, 'Dénivelé +', '$plus m'),
+        if (down != null) stat(Icons.trending_down, 'Dénivelé −', '$down m'),
+        if (lo != null && hi != null) stat(Icons.timer_outlined, 'Durée estimée', lo == hi ? hm(lo) : '${hm(lo)}–${hm(hi)}'),
+        if (pace != null) stat(Icons.speed, 'Vitesse estimée', '${(3600 / pace).toStringAsFixed(1).replaceAll('.', ',')} km/h'),
+        if (altMax != null) stat(Icons.terrain, 'Altitude max', '$altMax m'),
+        if (nbUp != null) stat(Icons.north_east, 'Montées', '$nbUp'),
+        if (nbDown != null) stat(Icons.south_east, 'Descentes', '$nbDown'),
+        stat(Icons.local_fire_department, 'Calories', '≈ ${(p.km * 70).round()} kcal'),
+        stat(Icons.directions_run, 'Foulées', '≈ ${(p.km * 1000 / 1.05).round()}'),
+      ],
+    );
+  }
 
   @override
   void initState() {
     super.initState();
+    loadAlt();
     loadVotes().then((_) => mounted ? setState(() {}) : null);
     sb.from('parcours_votes').select().eq('parcours_id', widget.p.id).eq('user_id', me?.id ?? '').maybeSingle().then((r) {
       if (r != null && mounted) setState(() {
@@ -501,6 +601,8 @@ class _ParcoursDetailState extends State<ParcoursDetail> {
         const SizedBox(height: 14),
         Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km${p.elev != null ? '  ·  ↗ ${p.elev} m' : ''}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
         if (estimate(p.km).isNotEmpty) Text('${estimate(p.km)} estimé pour toi', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        statsGrid(p),
         FutureBuilder<String?>(
           future: p.surface != null ? Future.value(p.surface) : computeSurface(p.pts).then((v) {
             if (v != null) {
