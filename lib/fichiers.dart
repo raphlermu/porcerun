@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
-import 'package:fit_tool/fit_tool.dart';
+import 'package:fit_tool/fit_tool.dart' hide FileType;
 import 'package:flutter/material.dart';
 import 'data.dart';
 import 'gpx.dart';
