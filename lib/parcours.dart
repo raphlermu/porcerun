@@ -539,8 +539,6 @@ class _ParcoursDetailState extends State<ParcoursDetail> {
         if (altMax != null) stat(Icons.terrain, 'Altitude max', '$altMax m'),
         if (nbUp != null) stat(Icons.north_east, 'Montées', '$nbUp'),
         if (nbDown != null) stat(Icons.south_east, 'Descentes', '$nbDown'),
-        stat(Icons.local_fire_department, 'Calories', '≈ ${(p.km * 70).round()} kcal'),
-        stat(Icons.directions_run, 'Foulées', '≈ ${(p.km * 1000 / 1.05).round()}'),
       ],
     );
   }
