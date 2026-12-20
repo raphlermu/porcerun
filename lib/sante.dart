@@ -48,6 +48,11 @@ Future<String> importSante({int days = 60}) async {
   try {
     hr = await h.getHealthDataFromTypes(types: [HealthDataType.HEART_RATE], startTime: start, endTime: end);
   } catch (_) {}
+  String permSeances = '?', permCardio = '?';
+  try {
+    permSeances = '${await h.hasPermissions([HealthDataType.WORKOUT], permissions: [HealthDataAccess.READ])}';
+    permCardio = '${await h.hasPermissions([HealthDataType.HEART_RATE], permissions: [HealthDataAccess.READ])}';
+  } catch (_) {}
   {
     final types = <String, int>{}, sources = <String>{};
     var valides = 0;
@@ -64,7 +69,9 @@ Future<String> importSante({int days = 60}) async {
         'Sources : ${sources.isEmpty ? 'aucune' : sources.join(', ')}\n'
         'Courses valables (course, 500 m et 1 min minimum) : $valides\n'
         'Points de fréquence cardiaque : ${hr.length}\n'
-        'Pas autorisés : $canSteps';
+        'Pas autorisés : $canSteps\n'
+        'Porce\u2019run peut lire les séances : $permSeances\n'
+        'Porce\u2019run peut lire le cardio : $permCardio';
   }
   final rows = <Map<String, dynamic>>[];
   for (final w in ws) {
