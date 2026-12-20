@@ -584,12 +584,13 @@ class _ActivityPageState extends State<ActivityPage> {
               Text(runTitle(start), style: TextStyle(color: fg, fontSize: 28, fontWeight: FontWeight.w800)),
               if ('${x['note'] ?? ''}'.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${x['note']}', style: TextStyle(color: fg, fontSize: 16, height: 1.35))),
               if (x['photo'] != null) Padding(padding: const EdgeInsets.only(top: 12), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network('${x['photo']}', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               GridView.count(
                 crossAxisCount: 3,
+                padding: EdgeInsets.zero,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 1.35,
+                childAspectRatio: 1.6,
                 children: [
                   cell(Icons.straighten, 'Distance', '${km2(km)} km'),
                   if (x['elev'] != null) cell(Icons.trending_up, 'Dénivelé +', '${x['elev']} m'),

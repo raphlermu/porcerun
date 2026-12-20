@@ -527,9 +527,10 @@ class _ParcoursDetailState extends State<ParcoursDetail> {
     final plus = p.elev ?? up;
     return GridView.count(
       crossAxisCount: 3,
+      padding: EdgeInsets.zero,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: 1.35,
+      childAspectRatio: 1.6,
       children: [
         stat(Icons.straighten, 'Distance', '${p.km.toStringAsFixed(1).replaceAll('.', ',')} km'),
         if (plus != null) stat(Icons.trending_up, 'Dénivelé +', '$plus m'),
