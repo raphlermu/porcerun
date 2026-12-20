@@ -419,7 +419,7 @@ class _ActivityPageState extends State<ActivityPage> {
     final splits = [for (final v in (x['splits'] as List? ?? [])) (v as num).toInt()];
     final d = DateTime.tryParse('${x['created_at']}')?.toLocal();
     final start = (d ?? DateTime.now()).subtract(Duration(seconds: sec));
-    final src = x['source'] == null ? 'Porce\u2019run' : (x['source'] == 'sante' ? 'Apple Santé' : 'Health Connect');
+    final src = x['source'] == null ? 'Porce\u2019run' : (x['source'] == 'sante' ? 'Apple Santé' : x['source'] == 'fichier' ? 'Fichier de montre' : 'Health Connect');
     final maxS = splits.isEmpty ? 1 : splits.reduce((a, b) => a > b ? a : b);
     // séries le long du parcours
     final dist = <double>[0];

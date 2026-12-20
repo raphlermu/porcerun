@@ -23,6 +23,7 @@ dependencies:
   firebase_core: any
   firebase_messaging: any
   health: any
+  fit_tool: any
   http: any
   flutter_secure_storage: ^9.2.2
   share_plus: ^10.1.4
