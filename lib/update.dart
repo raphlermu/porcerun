@@ -63,25 +63,10 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Carte façon Plans : tracé orange fluide, zoom, recentrage et suivi automatique',
-  'Apple Watch refaite : carte claire, flèche de virage, zoom à la couronne, stats jour/nuit, glycémie en g/L',
-  'Mes chaussures : les kilomètres de chaque paire',
-  'Photo de groupe après une sortie à plusieurs',
-  'Nouvelle barre du bas et accueil allégé',
-  'Pop-up animée quand tu débloques un badge',
-  'Nouvel écran Préférences (voix, carte, badges, thème)',
-  'Départ et arrivée de tes sorties masqués aux autres coureurs',
-  'Radio pendant la sortie : Fun Radio, Skyrock, Chérie FM, Mouv\u2019 ou n\u2019importe quelle autre (bouton radio en haut de l\u2019écran de sortie)',
-  'Tracer ton parcours au doigt ou aimanté aux chemins, avec distance, dénivelé et surfaces en direct',
-  'Nouvelles préférences : confettis, retour tactile, son, économie de batterie, position en direct, flou du départ',
-  'Une cinquantaine de badges, rangés par packs, avec description au toucher',
-  'Badges « Rues de Porcelette » : combien de rues du village tu as déjà parcourues (ex. 100 sur 380)',
-  'Tu peux supprimer une de tes sorties (corbeille en haut de sa page)',
-  'Signalements du village (boue, verglas, arbre tombé, chasse) visibles 48 h',
-  'Première ouverture : on te demande ta montre (Apple Watch, Garmin…) et si tu veux remonter tes données de santé (2 derniers mois)',
-  'Sortie en direct sur l\u2019écran verrouillé et dans la Dynamic Island, avec cœur, glycémie et flèche de virage (iPhone)',
-  'Âge et téléphone désormais privés',
-  'Suppression de ton compte possible dans les Préférences',
+  'Fiche d\u2019une sortie : calories, foulées, nombre de montées et de descentes',
+  'Une sortie que tu supprimes n\u2019est plus réimportée depuis Santé',
+  'Import Santé : si aucune course n\u2019est trouvée, l\u2019appli t\u2019explique où autoriser ta montre Garmin',
+  'La plus grande ascension ne dépasse plus le dénivelé total',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {
@@ -89,8 +74,12 @@ Future<void> showWhatsNew(BuildContext context) async {
   try {
     final p = await SharedPreferences.getInstance();
     final seen = p.getInt('seenBuild') ?? 0;
+    // les nouveautés ne s'affichent qu'une fois par contenu (et non à chaque numéro de build)
+    final id = kWhatsNew.join('|').codeUnits.fold<int>(0, (a, c) => (a * 31 + c) & 0x7fffffff).toString();
+    final lastId = p.getString('seenWhatsNew');
     await p.setInt('seenBuild', kBuild);
-    if (seen == 0 || seen >= kBuild || !context.mounted) return;
+    await p.setString('seenWhatsNew', id);
+    if (seen == 0 || lastId == id || !context.mounted) return;
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
