@@ -500,10 +500,12 @@ class _ActivityPageState extends State<ActivityPage> {
     final vMax = spd.isEmpty ? null : spd.reduce((a, b) => a > b ? a : b);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final fg = dark ? Colors.white : const Color(0xFF1B1B1B), mu = kMuted, bg = dark ? const Color(0xFF141414) : const Color(0xFFF6F4F1);
-    Widget cell(String l, String v) => Column(children: [
-          Text(l, style: TextStyle(color: mu, fontSize: 14)),
+    Widget cell(IconData ic, String l, String v) => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(ic, size: 20, color: kOrange),
+          const SizedBox(height: 4),
+          Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mu, fontSize: 12)),
           const SizedBox(height: 2),
-          Text(v, style: TextStyle(color: fg, fontSize: 24, fontWeight: FontWeight.w800)),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(v, style: TextStyle(color: fg, fontSize: 19, fontWeight: FontWeight.w800))),
         ]);
     Widget line(String l, String v) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 9),
@@ -584,23 +586,23 @@ class _ActivityPageState extends State<ActivityPage> {
               if (x['photo'] != null) Padding(padding: const EdgeInsets.only(top: 12), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network('${x['photo']}', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))),
               const SizedBox(height: 20),
               GridView.count(
-                crossAxisCount: 2,
+                crossAxisCount: 3,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 2.2,
+                childAspectRatio: 1.35,
                 children: [
-                  cell('Distance', '${km2(km)} km'),
-                  if (x['elev'] != null) cell('Dénivelé positif', '${x['elev']} m'),
-                  cell('Durée', fmtTime(sec)),
-                  cell('Allure moy.', km > 0 ? '${fmtPace(sec / km)} /km' : '—'),
-                  if (altMax != null) cell('Altitude max', '${altMax.round()} m'),
-                  if (vMax != null) cell('Vitesse max.', '${vMax.toStringAsFixed(1).replaceAll('.', ',')} km/h'),
-                  if (x['bpm'] != null) cell('Cardio moy.', '${x['bpm']} bpm'),
-                  if (x['bpm_max'] != null) cell('Cardio max', '${x['bpm_max']} bpm'),
-                  if (kcalTxt != null) cell('Calories', kcalTxt),
-                  if (stepsTxt != null) cell('Foulées', stepsTxt),
-                  if (ups + downs > 0) cell('Montées', '$ups'),
-                  if (ups + downs > 0) cell('Descentes', '$downs'),
+                  cell(Icons.straighten, 'Distance', '${km2(km)} km'),
+                  if (x['elev'] != null) cell(Icons.trending_up, 'Dénivelé +', '${x['elev']} m'),
+                  cell(Icons.timer_outlined, 'Durée', fmtTime(sec)),
+                  cell(Icons.speed, 'Allure moy.', km > 0 ? '${fmtPace(sec / km)} /km' : '—'),
+                  if (altMax != null) cell(Icons.terrain, 'Altitude max', '${altMax.round()} m'),
+                  if (vMax != null) cell(Icons.bolt, 'Vitesse max.', '${vMax.toStringAsFixed(1).replaceAll('.', ',')} km/h'),
+                  if (x['bpm'] != null) cell(Icons.favorite_border, 'Cardio moy.', '${x['bpm']} bpm'),
+                  if (x['bpm_max'] != null) cell(Icons.favorite, 'Cardio max', '${x['bpm_max']} bpm'),
+                  if (kcalTxt != null) cell(Icons.local_fire_department, 'Calories', kcalTxt),
+                  if (stepsTxt != null) cell(Icons.directions_run, 'Foulées', stepsTxt),
+                  if (ups + downs > 0) cell(Icons.north_east, 'Montées', '$ups'),
+                  if (ups + downs > 0) cell(Icons.south_east, 'Descentes', '$downs'),
                 ],
               ),
               if (climb >= 1) ...[
