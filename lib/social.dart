@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'look.dart';
 import 'sante.dart';
+import 'strava.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
@@ -1162,6 +1163,7 @@ class _ProfilePageState extends State<ProfilePage> {
       const BadgesRow(),
       const SizedBox(height: 10),
       const SanteTile(),
+      const StravaTile(),
       const Glass(padding: EdgeInsets.zero, child: GlucoseTile()),
       const SizedBox(height: 10),
       Glass(

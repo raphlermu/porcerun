@@ -105,12 +105,20 @@ Future<String> importSante({int days = 60}) async {
       if (b.isNotEmpty) 'bpm': (b.reduce((a, c) => a + c) / b.length).round(),
     });
   }
+  await enregistrerSeances(rows, start);
+  await backfillRoutes();
+  if (rows.isNotEmpty) (await SharedPreferences.getInstance()).setString('santeSync', end.toIso8601String());
+  return rows.isEmpty ? 'Aucune séance trouvée sur $days jours' : '${rows.length} séances importées ✅';
+}
+
+/// Enregistre des séances importées (Santé, Health Connect, Strava…) : sans doublon, sans ressusciter une sortie supprimée
+Future<void> enregistrerSeances(List<Map<String, dynamic>> rows, DateTime start) async {
   // ne pas réimporter une sortie que tu as supprimée toi-même
   final oubliees = await santeOubliees();
   rows.removeWhere((r) => oubliees.contains('${r['ext_id']}'));
   // ne pas réimporter une sortie déjà présente (Porce'run, autre source)
   try {
-    final have = await sb.from('activities').select('id,created_at,trace,bpm,elev,kcal,steps').eq('user_id', sb.auth.currentUser!.id).gte('created_at', start.toUtc().toIso8601String());
+    final have = await sb.from('activities').select('id,created_at,trace,bpm,bpm_max,elev,kcal,steps').eq('user_id', sb.auth.currentUser!.id).gte('created_at', start.toUtc().toIso8601String());
     final ends = [for (final h in have) DateTime.tryParse('${h['created_at']}')].whereType<DateTime>().toList();
     final seen = <DateTime>[];
     final merges = <(dynamic, Map<String, dynamic>)>[];
@@ -126,6 +134,7 @@ Future<String> importSante({int days = 60}) async {
           if (h['elev'] == null && r['elev'] != null) 'elev': r['elev'],
           if (h['kcal'] == null && r['kcal'] != null) 'kcal': r['kcal'],
           if (h['steps'] == null && r['steps'] != null) 'steps': r['steps'],
+          if (h['bpm_max'] == null && r['bpm_max'] != null) 'bpm_max': r['bpm_max'],
         };
         if (up.isNotEmpty) merges.add((h['id'], up));
       }
@@ -152,9 +161,6 @@ Future<String> importSante({int days = 60}) async {
       await sb.from('activities').upsert(rows, onConflict: 'ext_id', ignoreDuplicates: true);
     }
   }
-  await backfillRoutes();
-  if (rows.isNotEmpty) (await SharedPreferences.getInstance()).setString('santeSync', end.toIso8601String());
-  return rows.isEmpty ? 'Aucune séance trouvée sur $days jours' : '${rows.length} séances importées ✅';
 }
 
 /// Sorties supprimées par l'utilisateur : on ne les réimporte plus depuis Santé / Health Connect
