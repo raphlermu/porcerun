@@ -8,6 +8,9 @@ import 'main.dart' show Glass;
 import 'package:url_launcher/url_launcher.dart';
 
 /// Import des séances de course depuis Apple Santé / Health Connect (60 jours)
+/// Détail technique du dernier import (affiché quand aucune séance n'est trouvée)
+String santeDiag = '';
+
 Future<String> importSante({int days = 60}) async {
   final h = Health();
   await h.configure();
@@ -45,6 +48,24 @@ Future<String> importSante({int days = 60}) async {
   try {
     hr = await h.getHealthDataFromTypes(types: [HealthDataType.HEART_RATE], startTime: start, endTime: end);
   } catch (_) {}
+  {
+    final types = <String, int>{}, sources = <String>{};
+    var valides = 0;
+    for (final w in ws) {
+      final v = w.value;
+      final t = v is WorkoutHealthValue ? v.workoutActivityType.name : w.type.name;
+      types[t] = (types[t] ?? 0) + 1;
+      sources.add(w.sourceName);
+      if (v is WorkoutHealthValue && t.toUpperCase().contains('RUNNING') && (v.totalDistance ?? 0) >= 500 && w.dateTo.difference(w.dateFrom).inSeconds >= 60) valides++;
+    }
+    santeDiag = 'Plateforme : ${Platform.isIOS ? 'iOS' : 'Android'}\n'
+        'Séances lues sur $days jours : ${ws.length}\n'
+        'Types : ${types.isEmpty ? 'aucun' : types.entries.map((e) => '${e.key} x${e.value}').join(', ')}\n'
+        'Sources : ${sources.isEmpty ? 'aucune' : sources.join(', ')}\n'
+        'Courses valables (course, 500 m et 1 min minimum) : $valides\n'
+        'Points de fréquence cardiaque : ${hr.length}\n'
+        'Pas autorisés : $canSteps';
+  }
   final rows = <Map<String, dynamic>>[];
   for (final w in ws) {
     final v = w.value;
@@ -236,6 +257,7 @@ Future<void> showSanteResult(BuildContext context, String r) async {
       title: const Text('Aucune séance trouvée'),
       content: SingleChildScrollView(
         child: Text(
+          '${santeDiag.isEmpty ? '' : 'DÉTAIL TECHNIQUE\n$santeDiag\n\n'}'
           'Porce\u2019run lit tes courses dans $hub, mais il n\u2019y en a pas encore.\n\n'
           'Si tu as une montre Garmin, il faut activer l\u2019envoi vers $hub dans l\u2019app Garmin Connect :\n'
           '1. Ouvre Garmin Connect › Plus › Paramètres › Apps connectées › $hub\n'
@@ -258,6 +280,14 @@ Future<void> showSanteResult(BuildContext context, String r) async {
           },
           child: const Text('Ouvrir Garmin Connect'),
         ),
+        if (santeDiag.isNotEmpty)
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: santeDiag));
+              if (c.mounted) ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content: Text('Détail copié')));
+            },
+            child: const Text('Copier le détail'),
+          ),
         TextButton(onPressed: openSanteSettings, child: Text('Ouvrir $hub')),
         FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Fermer')),
       ],
