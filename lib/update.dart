@@ -69,6 +69,8 @@ const kWhatsNew = <String>[
   'La plus grande ascension ne dépasse plus le dénivelé total',
   'Pause automatique : le chrono s\u2019arrête tout seul quand tu t\u2019arrêtes (feu rouge, lacet) et repart quand tu reprends (désactivable dans Préférences)',
   'Boucles autour de chez moi : choisis une distance ou une durée, l\u2019appli propose des boucles notées A, B ou C selon le trafic (bouton « Créer mon parcours automatiquement » sur l\u2019accueil), avec les sentiers balisés et fréquentés mis en avant, à regarder en grand sur la carte avant de partir',
+  'Boucles : choisis une fourchette (de 6 à 9 km par exemple) ; difficulté, dénivelé, durée et part de chemins et de routes affichés pour chaque boucle',
+  'Mode nuit : automatique le soir, ou à ton choix dans Préférences',
   'Une courte vidéo de présentation de l\u2019appli au premier démarrage',
   'Animation de lancement de 4 secondes à l\u2019ouverture (touche l\u2019écran pour la passer)',
 ];

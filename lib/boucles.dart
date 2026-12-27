@@ -180,7 +180,7 @@ bool _off(Map t) {
 Future<void> _elev(List<Boucle> l) async {
   await Future.wait(l.map((b) async {
     try {
-      final s = _sample(b.pts, 60);
+      final s = _sample(b.pts, math.max(60.0, b.km * 1000 / 90)).take(100).toList(); // 100 points maximum par requête
       if (s.length < 3) return;
       final c = HttpClient()..connectionTimeout = const Duration(seconds: 8);
       final la = s.map((p) => p.lat.toStringAsFixed(5)).join(',');
@@ -214,7 +214,7 @@ String? _diff(Boucle b) {
 /// Sentier probablement très fréquenté (balisé, dédié aux piétons / coureurs)
 bool _pop(Map t) {
   final sp = '${t['sport']}';
-  return '${t['foot']}' == 'designated' || sp.contains('running') || sp.contains('jogging') || sp.contains('fitness') || '${t['route']}'.isNotEmpty || t['trailblazed'] != null || (t['name'] != null && const {'path', 'track', 'footway', 'cycleway'}.contains('${t['highway']}'));
+  return '${t['foot']}' == 'designated' || sp.contains('running') || sp.contains('jogging') || sp.contains('fitness') || t['trailblazed'] != null || (t['name'] != null && const {'path', 'track', 'footway', 'cycleway'}.contains('${t['highway']}'));
 }
 
 /// Donne une note A / B / C à chaque boucle d'après les routes empruntées
