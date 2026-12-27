@@ -20,6 +20,7 @@ import 'sante.dart';
 import 'watch.dart';
 import 'tour.dart';
 import 'intro.dart';
+import 'boucles.dart';
 import 'splash.dart';
 import 'village.dart';
 import 'glucose.dart';
@@ -503,6 +504,27 @@ class _RunsListState extends State<RunsList> {
               ),
             ),
           ]),
+          const SizedBox(height: 10),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage())),
+              child: Ink(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), gradient: const LinearGradient(colors: [Color(0xFFEC6A33), Color(0xFFF59A4A)])),
+                child: const Row(children: [
+                  Icon(Icons.auto_awesome, color: Colors.white),
+                  SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Créer mon parcours automatiquement', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15.5)),
+                    Text('Choisis une distance : on te propose des boucles depuis chez toi', style: TextStyle(color: Colors.white, fontSize: 12.5, height: 1.25)),
+                  ])),
+                  Icon(Icons.chevron_right, color: Colors.white),
+                ]),
+              ),
+            ),
+          ),
         ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),

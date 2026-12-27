@@ -383,7 +383,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
     final l = list;
     return Scaffold(
       appBar: AppBar(title: const Text('Parcours du village', style: TextStyle(fontWeight: FontWeight.w700)), actions: [
-        IconButton(tooltip: 'Boucles autour de chez moi', icon: const Icon(Icons.loop), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage()))),
+        IconButton(tooltip: 'Créer mon parcours automatiquement', icon: const Icon(Icons.auto_awesome), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage()))),
         IconButton(tooltip: 'Tracer un parcours', icon: const Icon(Icons.draw_outlined), onPressed: () async {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => const DrawRoutePage()));
           load();
@@ -398,6 +398,26 @@ class _ParcoursPageState extends State<ParcoursPage> {
               : RefreshIndicator(
                   onRefresh: load,
                   child: ListView(padding: const EdgeInsets.all(16), children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage())),
+                          child: Ink(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), gradient: const LinearGradient(colors: [Color(0xFFEC6A33), Color(0xFFF59A4A)])),
+                            child: const Row(children: [
+                              Icon(Icons.auto_awesome, color: Colors.white),
+                              SizedBox(width: 12),
+                              Expanded(child: Text('Créer mon parcours automatiquement', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15.5))),
+                              Icon(Icons.chevron_right, color: Colors.white),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
                     filters(),
                     if (filtered(l).isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('Aucun parcours ne correspond.', textAlign: TextAlign.center, style: TextStyle(color: kMuted))),
                     if (carte) mapAll(filtered(l)),

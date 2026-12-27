@@ -68,7 +68,7 @@ const kWhatsNew = <String>[
   'Import Santé : si aucune course n\u2019est trouvée, l\u2019appli t\u2019explique où autoriser ta montre Garmin',
   'La plus grande ascension ne dépasse plus le dénivelé total',
   'Pause automatique : le chrono s\u2019arrête tout seul quand tu t\u2019arrêtes (feu rouge, lacet) et repart quand tu reprends (désactivable dans Préférences)',
-  'Boucles autour de chez moi : choisis une distance ou une durée, l\u2019appli propose des boucles notées A, B ou C selon le trafic (bouton \u21bb dans Parcours), à regarder en grand sur la carte avant de partir',
+  'Boucles autour de chez moi : choisis une distance ou une durée, l\u2019appli propose des boucles notées A, B ou C selon le trafic (bouton « Créer mon parcours automatiquement » sur l\u2019accueil), à regarder en grand sur la carte avant de partir',
   'Une courte vidéo de présentation de l\u2019appli au premier démarrage',
   'Animation de lancement de 4 secondes à l\u2019ouverture (touche l\u2019écran pour la passer)',
 ];
