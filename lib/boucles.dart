@@ -26,6 +26,7 @@ class Boucle {
   String? grade;
   double chemins = 0; // part du trajet sur chemins / voies piétonnes
   double passantes = 0; // part du trajet sur routes passantes
+  double nature = 0; // part du trajet sur chemins non goudronnés
 }
 
 double _m(Pt a, Pt b) => Geolocator.distanceBetween(a.lat, a.lon, b.lat, b.lon);
@@ -161,6 +162,13 @@ double _score(Map t) {
   return v;
 }
 
+/// Chemin non goudronné (terre, gravier, sentier) ?
+bool _off(Map t) {
+  const h = {'track', 'path', 'bridleway'};
+  const sf = {'unpaved', 'gravel', 'dirt', 'ground', 'grass', 'sand', 'mud', 'earth', 'fine_gravel', 'compacted', 'pebblestone', 'woodchips'};
+  return h.contains('${t['highway']}') || sf.contains('${t['surface']}');
+}
+
 /// Donne une note A / B / C à chaque boucle d'après les routes empruntées
 Future<void> _rate(List<Boucle> l) async {
   if (l.isEmpty) return;
@@ -182,6 +190,7 @@ Future<void> _rate(List<Boucle> l) async {
     final g = el['geometry'];
     if (tags is! Map || g is! List || g.length < 2) continue;
     final sc = _score(tags);
+    final off = _off(tags) ? 1.0 : 0.0;
     for (var i = 1; i < g.length; i++) {
       final a = g[i - 1] as Map, b = g[i] as Map;
       final la = (a['lat'] as num).toDouble(), lo = (a['lon'] as num).toDouble();
@@ -191,15 +200,15 @@ Future<void> _rate(List<Boucle> l) async {
       for (var k = 0; k <= steps; k++) {
         final t = k / steps;
         final la2 = la + (lb - la) * t, lo2 = lo + (ob - lo) * t;
-        grid.putIfAbsent(_key(la2, lo2), () => []).add([la2, lo2, sc]);
+        grid.putIfAbsent(_key(la2, lo2), () => []).add([la2, lo2, sc, off]);
       }
     }
   }
   for (final b in l) {
-    var sum = 0.0, cnt = 0, busy = 0, paths = 0;
+    var sum = 0.0, cnt = 0, busy = 0, paths = 0, nat = 0;
     for (final p in _sample(b.pts, 25)) {
       final cy = (p.lat * 4453).floor(), cx = (p.lon * 2900).floor();
-      var best = 25.0, sc = 1.0;
+      var best = 25.0, sc = 1.0, of = 0.0;
       for (var dy = -1; dy <= 1; dy++) {
         for (var dx = -1; dx <= 1; dx++) {
           final c = grid[(cy + dy) * 100000 + (cx + dx)];
@@ -209,6 +218,7 @@ Future<void> _rate(List<Boucle> l) async {
             if (d < best) {
               best = d;
               sc = q[2];
+              of = q[3];
             }
           }
         }
@@ -217,11 +227,13 @@ Future<void> _rate(List<Boucle> l) async {
       cnt++;
       if (sc >= 5) busy++;
       if (sc <= .5) paths++;
+      if (of > 0) nat++;
     }
     if (cnt == 0) continue;
     final avg = sum / cnt;
     b.passantes = busy / cnt;
     b.chemins = paths / cnt;
+    b.nature = nat / cnt;
     b.grade = (avg < 1.6 && b.passantes < .03) ? 'A' : (avg < 2.6 && b.passantes < .12) ? 'B' : 'C';
   }
 }
@@ -236,11 +248,13 @@ class _BouclesPageState extends State<BouclesPage> {
   Pt? home;
   bool useHome = true;
   bool byTime = false;
+  int terrain = 0; // 0 peu importe, 1 routes seulement, 2 chemins
   double km = 6;
   double min = 40;
   bool busy = false;
   bool searched = false;
   String status = '';
+  String warn = '';
   List<Boucle> res = [];
 
   @override
@@ -306,12 +320,13 @@ class _BouclesPageState extends State<BouclesPage> {
       busy = true;
       searched = true;
       res = [];
+      warn = '';
       status = 'Recherche des boucles…';
     });
     final base = math.Random().nextDouble() * math.pi * 2;
     final found = <Boucle>[];
-    for (var k = 0; k < 4; k++) {
-      final out = await Future.wait([for (var j = 0; j < 2; j++) _loop(s, t, base + (k * 2 + j) * math.pi / 4)]);
+    for (var k = 0; k < 6; k++) {
+      final out = await Future.wait([for (var j = 0; j < 2; j++) _loop(s, t, base + (k * 2 + j) * math.pi / 6)]);
       for (final b in out) {
         if (b != null && b.backtrack < .3 && !_similar(found, b)) found.add(b);
       }
@@ -326,14 +341,29 @@ class _BouclesPageState extends State<BouclesPage> {
     try {
       await _rate(found);
     } catch (_) {}
-    found.sort((a, b) {
+    var keep = found;
+    var note = '';
+    if (terrain == 1) {
+      final r = found.where((b) => b.grade == null || b.nature < .06).toList();
+      if (r.isNotEmpty) {
+        keep = r;
+      } else if (found.isNotEmpty) {
+        note = 'Aucune boucle 100 % route ici : ce sont les moins boisées.';
+        keep = [...found]..sort((a, b) => a.nature.compareTo(b.nature));
+      }
+    } else if (terrain == 2) {
+      keep = [...found]..sort((a, b) => b.nature.compareTo(a.nature));
+    }
+    if (terrain != 2) keep.sort((a, b) {
       final ga = a.grade ?? 'Z', gb = b.grade ?? 'Z';
       final c = ga.compareTo(gb);
       return c != 0 ? c : (a.km - t).abs().compareTo((b.km - t).abs());
     });
+    final fin = List<Boucle>.of(keep);
+    warn = note;
     if (!mounted) return;
     setState(() {
-      res = found;
+      res = fin;
       busy = false;
       status = '';
     });
@@ -381,7 +411,7 @@ class _BouclesPageState extends State<BouclesPage> {
               ]),
               const SizedBox(height: 4),
               Text(
-                '${gradeText(g)}${g == null ? '' : ' · ${(b.chemins * 100).round()} % de chemins · ${(b.passantes * 100).round()} % de routes passantes'}${estimate(b.km).isEmpty ? '' : '\n${estimate(b.km)} pour toi'}',
+                '${gradeText(g)}${g == null ? '' : ' · ${(b.nature * 100).round()} % de chemins non goudronnés · ${(b.passantes * 100).round()} % de routes passantes'}${estimate(b.km).isEmpty ? '' : '\n${estimate(b.km)} pour toi'}',
                 style: const TextStyle(color: kMuted, height: 1.3),
               ),
               const SizedBox(height: 10),
@@ -416,6 +446,14 @@ class _BouclesPageState extends State<BouclesPage> {
                 ActionChip(label: const Text('Changer mon domicile'), onPressed: setHome),
               ]),
             const SizedBox(height: 14),
+            const Text('Terrain', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [
+              ChoiceChip(label: const Text('🛣 Routes seulement'), selected: terrain == 1, onSelected: (_) => setState(() => terrain = 1)),
+              ChoiceChip(label: const Text('🌳 Chemins'), selected: terrain == 2, onSelected: (_) => setState(() => terrain = 2)),
+              ChoiceChip(label: const Text('Peu importe'), selected: terrain == 0, onSelected: (_) => setState(() => terrain = 0)),
+            ]),
+            const SizedBox(height: 14),
             Row(children: [
               ChoiceChip(label: const Text('Distance'), selected: !byTime, onSelected: (_) => setState(() => byTime = false)),
               const SizedBox(width: 8),
@@ -433,6 +471,7 @@ class _BouclesPageState extends State<BouclesPage> {
         const SizedBox(height: 12),
         if (busy)
           Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 10), Expanded(child: Text(status, style: const TextStyle(color: kMuted)))])),
+        if (warn.isNotEmpty && !busy) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(warn, style: const TextStyle(color: kMuted))),
         for (var i = 0; i < res.length; i++) card(res[i], i + 1),
         if (searched && !busy && res.isEmpty)
           const Padding(padding: EdgeInsets.all(20), child: Text('Aucune boucle trouvée. Essaie une autre distance, ou vérifie ta connexion.', textAlign: TextAlign.center, style: TextStyle(color: kMuted))),
