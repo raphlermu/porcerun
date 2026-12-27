@@ -35,6 +35,7 @@ class SettingsPage extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Column(children: [
             sw('Guidage vocal', 'Annonce les kilomètres et les virages dès le départ', 'pf_voice', Prefs.voice),
+            sw('Pause automatique', 'Le chrono se met en pause quand tu t\u2019arrêtes (feu rouge, lacet…) et repart quand tu reprends', 'pf_autopause', Prefs.autoPause),
             sw('Carte satellite', 'Sinon, plan clair façon Plans', 'pf_sat', Prefs.satellite),
             sw('Économie de batterie', 'GPS moins précis et moins fréquent : la distance peut être un peu moins exacte', 'pf_saver', Prefs.batterySaver),
             sw('Partager ma position en direct', 'Les autres inscrits te voient avancer. Désactivé : mode fantôme', 'pf_live', Prefs.liveShare),

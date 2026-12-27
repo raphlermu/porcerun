@@ -1311,6 +1311,10 @@ class _LiveScreenState extends State<LiveScreen> {
   double meters = 0;
   double speed = 0;
   bool paused = false;
+  bool autoPaused = false;
+  DateTime? lastFixAt;
+  DateTime? slowSince;
+  int fastFixes = 0;
   bool started = false;
   String? gpsError;
   Position? last;
@@ -1386,6 +1390,9 @@ class _LiveScreenState extends State<LiveScreen> {
         liveActStart(widget.title ?? (widget.run.km <= 0 ? 'Sortie libre' : 'Sortie en direct'));
         initGlucoseLow();
       }
+      if (Prefs.autoPause.value && !paused && lastFixAt != null && DateTime.now().difference(lastFixAt!).inSeconds >= 8) {
+        togglePause(auto: true);
+      }
       setState(() => sec = sw.elapsed.inSeconds);
       watchLive(meters / 1000, sec);
       liveActUpdate(meters / 1000, sec, paused: paused, elev: elevGain.round());
@@ -1434,8 +1441,31 @@ class _LiveScreenState extends State<LiveScreen> {
     }
   }
 
+  void autoPauseCheck(Position p) {
+    if (!Prefs.autoPause.value) return;
+    final v = p.speed < 0 ? 0.0 : p.speed;
+    if (!paused) {
+      if (v < 0.7) {
+        slowSince ??= DateTime.now();
+        if (DateTime.now().difference(slowSince!).inSeconds >= 6) togglePause(auto: true);
+      } else {
+        slowSince = null;
+      }
+    } else if (autoPaused) {
+      if (v > 1.2) {
+        fastFixes++;
+        if (fastFixes >= 2) togglePause(auto: true);
+      } else {
+        fastFixes = 0;
+      }
+    }
+  }
+
   void onPos(Position p) {
-    if (paused || p.accuracy > 35) return;
+    if (p.accuracy > 35) return;
+    if (started) autoPauseCheck(p);
+    if (paused) return;
+    lastFixAt = DateTime.now();
     final l = last;
     if (l != null) {
       final d = Geolocator.distanceBetween(l.latitude, l.longitude, p.latitude, p.longitude);
@@ -1493,9 +1523,14 @@ class _LiveScreenState extends State<LiveScreen> {
     }
   }
 
-  void togglePause() {
+  void togglePause({bool auto = false}) {
     setState(() {
       paused = !paused;
+      autoPaused = auto && paused;
+      slowSince = null;
+      fastFixes = 0;
+      lastFixAt = DateTime.now();
+      if (auto) voice.say(paused ? 'Pause automatique' : 'C\u2019est reparti');
       if (paused) {
         sw.stop();
         last = null;
@@ -1653,7 +1688,7 @@ class _LiveScreenState extends State<LiveScreen> {
               IconButton.filled(
                 style: IconButton.styleFrom(backgroundColor: kYellow, foregroundColor: kAsphalt, minimumSize: const Size(72, 72)),
                 iconSize: 36,
-                onPressed: togglePause,
+                onPressed: () => togglePause(),
                 icon: Icon(paused ? Icons.play_arrow : Icons.pause),
               ),
               const SizedBox(width: 20),
