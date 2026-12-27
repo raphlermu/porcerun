@@ -475,29 +475,18 @@ class _RunsListState extends State<RunsList> {
           const SizedBox(height: 14),
           Row(children: [
             Expanded(
-              flex: 3,
               child: FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5))))),
                 icon: const Icon(Icons.play_arrow),
-                label: const Text('Courir seul', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 2,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage())),
-                icon: const Icon(Icons.route),
-                label: const Text('Parcours', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                label: const Text('Courir seul', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
               ),
             ),
             const SizedBox(width: 8),
             ValueListenableBuilder<String?>(
               valueListenable: RadioPlayer.I.now,
               builder: (_, n, __) => IconButton.outlined(
-                style: IconButton.styleFrom(side: BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, minimumSize: const Size(48, 48)),
+                style: IconButton.styleFrom(side: BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, minimumSize: const Size(52, 52)),
                 tooltip: 'Radio',
                 onPressed: () => showRadioSheet(context),
                 icon: Icon(n == null ? Icons.radio_outlined : Icons.radio, color: kYellow),
@@ -505,26 +494,47 @@ class _RunsListState extends State<RunsList> {
             ),
           ]),
           const SizedBox(height: 10),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage())),
-              child: Ink(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), gradient: const LinearGradient(colors: [Color(0xFFEC6A33), Color(0xFFF59A4A)])),
-                child: const Row(children: [
-                  Icon(Icons.auto_awesome, color: Colors.white),
-                  SizedBox(width: 12),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Créer mon parcours automatiquement', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15.5)),
-                    Text('Choisis une distance : on te propose des boucles depuis chez toi', style: TextStyle(color: Colors.white, fontSize: 12.5, height: 1.25)),
-                  ])),
-                  Icon(Icons.chevron_right, color: Colors.white),
-                ]),
+          Row(children: [
+            Expanded(
+              flex: 3,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage())),
+                  child: Ink(
+                    height: 88,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFEC6A33), Color(0xFFF59A4A)])),
+                    child: const Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Icon(Icons.auto_awesome, color: Colors.white),
+                      Text('Créer mon parcours\nautomatiquement', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14.5, height: 1.15)),
+                    ]),
+                  ),
+                ),
               ),
             ),
-          ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage())),
+                  child: Ink(
+                    height: 88,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: Colors.white, border: Border.all(color: kYellow, width: 1.4)),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Icon(Icons.route, color: kYellow),
+                      Text('Parcours du village', style: TextStyle(color: kYellow, fontWeight: FontWeight.w800, fontSize: 14.5, height: 1.15)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ]),
         ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),

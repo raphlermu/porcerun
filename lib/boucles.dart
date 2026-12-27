@@ -27,6 +27,7 @@ class Boucle {
   double chemins = 0; // part du trajet sur chemins / voies piétonnes
   double passantes = 0; // part du trajet sur routes passantes
   double nature = 0; // part du trajet sur chemins non goudronnés
+  double pop = 0; // part du trajet sur sentiers balisés / très fréquentés par les coureurs et randonneurs
 }
 
 double _m(Pt a, Pt b) => Geolocator.distanceBetween(a.lat, a.lon, b.lat, b.lon);
@@ -169,6 +170,12 @@ bool _off(Map t) {
   return h.contains('${t['highway']}') || sf.contains('${t['surface']}');
 }
 
+/// Sentier probablement très fréquenté (balisé, dédié aux piétons / coureurs)
+bool _pop(Map t) {
+  final sp = '${t['sport']}';
+  return '${t['foot']}' == 'designated' || sp.contains('running') || sp.contains('jogging') || sp.contains('fitness') || '${t['route']}'.isNotEmpty || t['trailblazed'] != null || (t['name'] != null && const {'path', 'track', 'footway', 'cycleway'}.contains('${t['highway']}'));
+}
+
 /// Donne une note A / B / C à chaque boucle d'après les routes empruntées
 Future<void> _rate(List<Boucle> l) async {
   if (l.isEmpty) return;
@@ -183,6 +190,12 @@ Future<void> _rate(List<Boucle> l) async {
   }
   final els = await _overpass('[out:json][timeout:40];way["highway"](${s - .0006},${w - .0009},${n + .0006},${e + .0009});out tags geom;');
   if (els.isEmpty) return;
+  // itinéraires de randonnée / course balisés (données OpenStreetMap, utilisées par de nombreux coureurs)
+  var rels = <Map>[];
+  try {
+    rels = await _overpass('[out:json][timeout:40];rel["route"~"^(hiking|foot|running|fitness_trail|walking)\$"](${s - .0006},${w - .0009},${n + .0006},${e + .0009});way(r);out tags geom;');
+  } catch (_) {}
+  final relIds = <Object?>{for (final r in rels) r['id']};
   // grille : chaque case contient des points de route avec leur note
   final grid = <int, List<List<double>>>{};
   for (final el in els) {
@@ -191,6 +204,7 @@ Future<void> _rate(List<Boucle> l) async {
     if (tags is! Map || g is! List || g.length < 2) continue;
     final sc = _score(tags);
     final off = _off(tags) ? 1.0 : 0.0;
+    final pp = (_pop(tags) || relIds.contains(el['id'])) ? 1.0 : 0.0;
     for (var i = 1; i < g.length; i++) {
       final a = g[i - 1] as Map, b = g[i] as Map;
       final la = (a['lat'] as num).toDouble(), lo = (a['lon'] as num).toDouble();
@@ -200,15 +214,15 @@ Future<void> _rate(List<Boucle> l) async {
       for (var k = 0; k <= steps; k++) {
         final t = k / steps;
         final la2 = la + (lb - la) * t, lo2 = lo + (ob - lo) * t;
-        grid.putIfAbsent(_key(la2, lo2), () => []).add([la2, lo2, sc, off]);
+        grid.putIfAbsent(_key(la2, lo2), () => []).add([la2, lo2, sc, off, pp]);
       }
     }
   }
   for (final b in l) {
-    var sum = 0.0, cnt = 0, busy = 0, paths = 0, nat = 0;
+    var sum = 0.0, cnt = 0, busy = 0, paths = 0, nat = 0, popn = 0;
     for (final p in _sample(b.pts, 25)) {
       final cy = (p.lat * 4453).floor(), cx = (p.lon * 2900).floor();
-      var best = 25.0, sc = 1.0, of = 0.0;
+      var best = 25.0, sc = 1.0, of = 0.0, pq = 0.0;
       for (var dy = -1; dy <= 1; dy++) {
         for (var dx = -1; dx <= 1; dx++) {
           final c = grid[(cy + dy) * 100000 + (cx + dx)];
@@ -219,6 +233,7 @@ Future<void> _rate(List<Boucle> l) async {
               best = d;
               sc = q[2];
               of = q[3];
+              pq = q[4];
             }
           }
         }
@@ -228,12 +243,14 @@ Future<void> _rate(List<Boucle> l) async {
       if (sc >= 5) busy++;
       if (sc <= .5) paths++;
       if (of > 0) nat++;
+      if (pq > 0) popn++;
     }
     if (cnt == 0) continue;
     final avg = sum / cnt;
     b.passantes = busy / cnt;
     b.chemins = paths / cnt;
     b.nature = nat / cnt;
+    b.pop = popn / cnt;
     b.grade = (avg < 1.6 && b.passantes < .03) ? 'A' : (avg < 2.6 && b.passantes < .12) ? 'B' : 'C';
   }
 }
@@ -352,7 +369,7 @@ class _BouclesPageState extends State<BouclesPage> {
         keep = [...found]..sort((a, b) => a.nature.compareTo(b.nature));
       }
     } else if (terrain == 2) {
-      keep = [...found]..sort((a, b) => b.nature.compareTo(a.nature));
+      keep = [...found]..sort((a, b) => (b.pop + b.nature * .6).compareTo(a.pop + a.nature * .6));
     }
     if (terrain != 2) keep.sort((a, b) {
       final ga = a.grade ?? 'Z', gb = b.grade ?? 'Z';
@@ -388,7 +405,7 @@ class _BouclesPageState extends State<BouclesPage> {
 
   String info(Boucle b) {
     final g = b.grade;
-    return '${gradeText(g)}${g == null ? '' : ' · ${(b.nature * 100).round()} % de chemins non goudronnés · ${(b.passantes * 100).round()} % de routes passantes'}${estimate(b.km).isEmpty ? '' : '\n${estimate(b.km)} pour toi'}';
+    return '${gradeText(g)}${g == null ? '' : ' · ${(b.nature * 100).round()} % de chemins non goudronnés${b.pop >= .15 ? ' · ${(b.pop * 100).round()} % sur sentiers balisés / fréquentés' : ''} · ${(b.passantes * 100).round()} % de routes passantes'}${estimate(b.km).isEmpty ? '' : '\n${estimate(b.km)} pour toi'}';
   }
 
   void open(Boucle b, int n) {
