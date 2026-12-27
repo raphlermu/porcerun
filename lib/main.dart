@@ -20,6 +20,7 @@ import 'sante.dart';
 import 'watch.dart';
 import 'tour.dart';
 import 'intro.dart';
+import 'splash.dart';
 import 'village.dart';
 import 'glucose.dart';
 import 'places.dart';
@@ -110,7 +111,7 @@ class PorceRunApp extends StatelessWidget {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       builder: (context, child) => Stack(children: [const Positioned.fill(child: StripesBackdrop()), if (child != null) Positioned.fill(child: child)]),
-      home: const Root(),
+      home: const SplashGate(child: Root()),
     ));
   }
 }
