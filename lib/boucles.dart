@@ -442,11 +442,6 @@ class _BouclesPageState extends State<BouclesPage> {
         )));
   }
 
-  String info(Boucle b) {
-    final g = b.grade;
-    return '${gradeText(g)}${g == null ? '' : ' · ${(b.nature * 100).round()} % de chemins non goudronnés${b.pop >= .15 ? ' · ${(b.pop * 100).round()} % sur sentiers balisés / fréquentés' : ''} · ${(b.passantes * 100).round()} % de routes passantes'}';
-  }
-
   void open(Boucle b, int n) {
     final g = b.grade;
     Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
@@ -469,8 +464,10 @@ class _BouclesPageState extends State<BouclesPage> {
                   ]),
                   const SizedBox(height: 8),
                   stats(b),
+                  const SizedBox(height: 10),
+                  repart(b),
                   const SizedBox(height: 6),
-                  Text(info(b), style: const TextStyle(color: kMuted, height: 1.3)),
+                  Text(gradeText(g), style: const TextStyle(color: kMuted, height: 1.3)),
                   const SizedBox(height: 10),
                   SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => go(b, n), icon: const Icon(Icons.directions_run), label: const Text('Courir cette boucle'))),
                 ]),
@@ -497,6 +494,39 @@ class _BouclesPageState extends State<BouclesPage> {
       if (df != null) chip(Icons.speed, df, col),
       if (b.dplus != null) chip(Icons.terrain, '+${b.dplus!.round()} m', kMuted),
       if (est.isNotEmpty) chip(Icons.timer_outlined, est.replaceAll('⏱ ', ''), kMuted),
+    ]);
+  }
+
+  /// Répartition du trajet : chemins / routes calmes / routes passantes
+  Widget repart(Boucle b) {
+    if (b.grade == null) return const SizedBox();
+    final ch = b.nature.clamp(0.0, 1.0).toDouble();
+    final pa = b.passantes.clamp(0.0, 1.0 - ch).toDouble();
+    final ca = (1 - ch - pa).clamp(0.0, 1.0).toDouble();
+    const cc = Color(0xFF2E9E5B), cr = Color(0xFF8E9AAF), cp = Color(0xFFE0483C);
+    int pc(double v) => (v * 100).round();
+    Widget leg(Color c, String t) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 10, height: 10, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(3))),
+          const SizedBox(width: 5),
+          Text(t, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+        ]);
+    int fx(double v) => math.max(1, (v * 1000).round());
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: SizedBox(height: 10, child: Row(children: [
+          if (ch > 0) Expanded(flex: fx(ch), child: Container(color: cc)),
+          if (ca > 0) Expanded(flex: fx(ca), child: Container(color: cr)),
+          if (pa > 0) Expanded(flex: fx(pa), child: Container(color: cp)),
+        ])),
+      ),
+      const SizedBox(height: 6),
+      Wrap(spacing: 12, runSpacing: 4, children: [
+        leg(cc, 'Chemins ${pc(ch)} %'),
+        leg(cr, 'Routes calmes ${pc(ca)} %'),
+        leg(cp, 'Routes passantes ${pc(pa)} %'),
+        if (b.pop >= .15) leg(const Color(0xFFEC6A33), 'Sentiers fréquentés ${pc(b.pop)} %'),
+      ]),
     ]);
   }
 
@@ -528,8 +558,10 @@ class _BouclesPageState extends State<BouclesPage> {
               ]),
               const SizedBox(height: 8),
               stats(b),
+              const SizedBox(height: 10),
+              repart(b),
               const SizedBox(height: 8),
-              Text(info(b), style: const TextStyle(color: kMuted, height: 1.3)),
+              Text(gradeText(g), style: const TextStyle(color: kMuted, height: 1.3)),
               const SizedBox(height: 10),
               SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => go(b, n), icon: const Icon(Icons.directions_run), label: const Text('Courir cette boucle'))),
             ]),
