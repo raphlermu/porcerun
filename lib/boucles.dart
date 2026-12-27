@@ -386,6 +386,42 @@ class _BouclesPageState extends State<BouclesPage> {
         )));
   }
 
+  String info(Boucle b) {
+    final g = b.grade;
+    return '${gradeText(g)}${g == null ? '' : ' · ${(b.nature * 100).round()} % de chemins non goudronnés · ${(b.passantes * 100).round()} % de routes passantes'}${estimate(b.km).isEmpty ? '' : '\n${estimate(b.km)} pour toi'}';
+  }
+
+  void open(Boucle b, int n) {
+    final g = b.grade;
+    Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
+          appBar: AppBar(title: Text('Boucle $n · ${b.km.toStringAsFixed(1).replaceAll('.', ',')} km', style: const TextStyle(fontWeight: FontWeight.w700))),
+          body: Column(children: [
+            Expanded(child: LayoutBuilder(builder: (c, k) => SatMap(points: b.pts, height: k.maxHeight, start: b.pts.first))),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(color: gradeColor(g), borderRadius: BorderRadius.circular(999)),
+                      child: Text(g == null ? '?' : 'Note $g', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(child: Text('Zoome et déplace la carte avec les doigts pour voir le parcours.', style: TextStyle(color: kMuted, fontSize: 12.5))),
+                  ]),
+                  const SizedBox(height: 8),
+                  Text(info(b), style: const TextStyle(color: kMuted, height: 1.3)),
+                  const SizedBox(height: 10),
+                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => go(b, n), icon: const Icon(Icons.directions_run), label: const Text('Courir cette boucle'))),
+                ]),
+              ),
+            ),
+          ]),
+        )));
+  }
+
   Color gradeColor(String? g) => g == 'A' ? const Color(0xFF2E9E4F) : g == 'B' ? kOrange : g == 'C' ? const Color(0xFFD13B2E) : kMuted;
 
   String gradeText(String? g) => g == 'A' ? 'Très calme' : g == 'B' ? 'Quelques routes' : g == 'C' ? 'Routes passantes' : 'Note indisponible';
@@ -397,7 +433,14 @@ class _BouclesPageState extends State<BouclesPage> {
       child: Glass(
         padding: EdgeInsets.zero,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          IgnorePointer(child: SatMap(points: b.pts, height: 150)),
+          InkWell(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            onTap: () => open(b, n),
+            child: Stack(children: [
+              IgnorePointer(child: SatMap(points: b.pts, height: 150)),
+              Positioned(right: 10, bottom: 10, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(999)), child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.zoom_out_map, size: 14, color: Colors.white), SizedBox(width: 5), Text('Voir en grand', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700))]))),
+            ]),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -410,10 +453,7 @@ class _BouclesPageState extends State<BouclesPage> {
                 ),
               ]),
               const SizedBox(height: 4),
-              Text(
-                '${gradeText(g)}${g == null ? '' : ' · ${(b.nature * 100).round()} % de chemins non goudronnés · ${(b.passantes * 100).round()} % de routes passantes'}${estimate(b.km).isEmpty ? '' : '\n${estimate(b.km)} pour toi'}',
-                style: const TextStyle(color: kMuted, height: 1.3),
-              ),
+              Text(info(b), style: const TextStyle(color: kMuted, height: 1.3)),
               const SizedBox(height: 10),
               SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => go(b, n), icon: const Icon(Icons.directions_run), label: const Text('Courir cette boucle'))),
             ]),
