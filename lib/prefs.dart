@@ -21,6 +21,9 @@ class Prefs {
   /// Pause automatique quand on s'arrête
   static final autoPause = ValueNotifier<bool>(true);
 
+  /// Apparence : 0 auto (nuit le soir), 1 comme le téléphone, 2 clair, 3 sombre
+  static final darkMode = ValueNotifier<int>(0);
+
   /// Retour tactile (badge débloqué, fin de sortie)
   static final haptics = ValueNotifier<bool>(true);
 
@@ -58,6 +61,7 @@ class Prefs {
       blurEnds.value = p.getBool('pf_blur') ?? true;
       radioAuto.value = p.getBool('pf_radio_auto') ?? true;
       autoPause.value = p.getBool('pf_autopause') ?? true;
+      darkMode.value = p.getInt('pf_dark') ?? 0;
     } catch (_) {}
   }
 

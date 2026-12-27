@@ -9,15 +9,16 @@ class StripesBackdrop extends StatelessWidget {
   const StripesBackdrop({super.key});
   @override
   Widget build(BuildContext context) {
-    return const RepaintBoundary(child: CustomPaint(painter: _TopoPainter(), child: SizedBox.expand()));
+    return RepaintBoundary(child: CustomPaint(painter: _TopoPainter(Theme.of(context).brightness == Brightness.dark), child: const SizedBox.expand()));
   }
 }
 
 class _TopoPainter extends CustomPainter {
-  const _TopoPainter();
+  const _TopoPainter(this.dark);
+  final bool dark;
   @override
   void paint(Canvas canvas, Size s) {
-    canvas.drawRect(Offset.zero & s, Paint()..color = const Color(0xFFF2F2F0));
+    canvas.drawRect(Offset.zero & s, Paint()..color = dark ? const Color(0xFF121418) : const Color(0xFFF2F2F0));
     // lueurs
     void glow(Offset c, double r, Color col) {
       canvas.drawCircle(c, r, Paint()..shader = RadialGradient(colors: [col, col.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: c, radius: r)));
@@ -43,13 +44,13 @@ class _TopoPainter extends CustomPainter {
         canvas.drawPath(path, p);
       }
     }
-    topo(Offset(s.width * .78, s.height * .22), s.width * .07, 11, .4, const Color(0x0D000000));
-    topo(Offset(s.width * .15, s.height * .72), s.width * .08, 9, 1.3, const Color(0x0B000000));
+    topo(Offset(s.width * .78, s.height * .22), s.width * .07, 11, .4, dark ? const Color(0x0DFFFFFF) : const Color(0x0D000000));
+    topo(Offset(s.width * .15, s.height * .72), s.width * .08, 9, 1.3, dark ? const Color(0x0BFFFFFF) : const Color(0x0B000000));
     topo(Offset(s.width * .78, s.height * .22), s.width * .07, 2, .4, _yellow.withValues(alpha: .18));
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
+  bool shouldRepaint(covariant _TopoPainter old) => old.dark != dark;
 }
 
 /// Traces de pas qui traversent l'écran à chaque changement d'onglet.

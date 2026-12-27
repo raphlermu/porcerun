@@ -85,6 +85,30 @@ class SettingsPage extends StatelessWidget {
         const SizedBox(height: 8),
         Glass(
           child: ValueListenableBuilder<int>(
+            valueListenable: Prefs.darkMode,
+            builder: (_, m, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('🌙 Apparence', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                for (final (i, t) in [(0, 'Auto (nuit le soir)'), (1, 'Comme le téléphone'), (2, 'Clair'), (3, 'Sombre')])
+                  ChoiceChip(
+                    label: Text(t),
+                    selected: m == i,
+                    onSelected: (_) async {
+                      Prefs.darkMode.value = i;
+                      try {
+                        (await SharedPreferences.getInstance()).setInt('pf_dark', i);
+                      } catch (_) {}
+                    },
+                  ),
+              ]),
+              if (m == 0) const Padding(padding: EdgeInsets.only(top: 6), child: Text('Sombre de 19 h à 7 h, clair le reste du temps.', style: TextStyle(color: kMuted, fontSize: 12.5))),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Glass(
+          child: ValueListenableBuilder<int>(
             valueListenable: themeIdx,
             builder: (_, cur, __) => Row(children: [
               const Text('🎄 Thème', style: TextStyle(fontWeight: FontWeight.w700)),

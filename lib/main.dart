@@ -98,22 +98,50 @@ Future<void> main() async {
   runApp(const PorceRunApp());
 }
 
-class PorceRunApp extends StatelessWidget {
+class PorceRunApp extends StatefulWidget {
   const PorceRunApp({super.key});
   @override
+  State<PorceRunApp> createState() => _PorceRunAppState();
+}
+
+class _PorceRunAppState extends State<PorceRunApp> {
+  Timer? _tick;
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted && Prefs.darkMode.value == 0) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  ThemeMode _mode(int m) {
+    if (m == 1) return ThemeMode.system;
+    if (m == 2) return ThemeMode.light;
+    if (m == 3) return ThemeMode.dark;
+    final h = DateTime.now().hour;
+    return (h >= 19 || h < 7) ? ThemeMode.dark : ThemeMode.light;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, ti, __) => MaterialApp(
+    return ValueListenableBuilder<int>(valueListenable: Prefs.darkMode, builder: (_, dm, __) => ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, ti, __) => MaterialApp(
       title: "Porce'run",
       locale: const Locale('fr', 'FR'),
       supportedLocales: const [Locale('fr', 'FR')],
       localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.light,
+      themeMode: _mode(dm),
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       builder: (context, child) => Stack(children: [const Positioned.fill(child: StripesBackdrop()), if (child != null) Positioned.fill(child: child)]),
       home: const SplashGate(child: Root()),
-    ));
+    )));
   }
 }
 
