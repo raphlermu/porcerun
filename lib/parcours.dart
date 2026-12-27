@@ -17,6 +17,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'weather.dart' show wLat, wLon;
 import 'draw.dart';
+import 'boucles.dart';
 
 // ---------------------------------------------------------------------------
 // Parcours du village : parcours enregistrés et partagés entre coureurs
@@ -382,6 +383,7 @@ class _ParcoursPageState extends State<ParcoursPage> {
     final l = list;
     return Scaffold(
       appBar: AppBar(title: const Text('Parcours du village', style: TextStyle(fontWeight: FontWeight.w700)), actions: [
+        IconButton(tooltip: 'Boucles autour de chez moi', icon: const Icon(Icons.loop), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage()))),
         IconButton(tooltip: 'Tracer un parcours', icon: const Icon(Icons.draw_outlined), onPressed: () async {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => const DrawRoutePage()));
           load();

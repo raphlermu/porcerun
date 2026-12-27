@@ -1,0 +1,447 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'look.dart';
+import 'gpx.dart';
+import 'main.dart';
+import 'map.dart';
+import 'parcours.dart';
+
+// ---------------------------------------------------------------------------
+// Boucles autour de chez moi : distance ou durée -> boucles notées A, B ou C
+// selon le type de routes (estimation OpenStreetMap, pas le trafic en direct)
+// ---------------------------------------------------------------------------
+
+class Boucle {
+  Boucle(this.pts, this.km, this.backtrack) {
+    cells = _cells(pts);
+  }
+  final List<Pt> pts;
+  final double km;
+  final double backtrack;
+  late final Set<int> cells;
+  String? grade;
+  double chemins = 0; // part du trajet sur chemins / voies piétonnes
+  double passantes = 0; // part du trajet sur routes passantes
+}
+
+double _m(Pt a, Pt b) => Geolocator.distanceBetween(a.lat, a.lon, b.lat, b.lon);
+
+Pt _dest(Pt p, double b, double meters) {
+  const r = 6371000.0;
+  final d = meters / r;
+  final la1 = p.lat * math.pi / 180, lo1 = p.lon * math.pi / 180;
+  final la2 = math.asin(math.sin(la1) * math.cos(d) + math.cos(la1) * math.sin(d) * math.cos(b));
+  final lo2 = lo1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(la1), math.cos(d) - math.sin(la1) * math.sin(la2));
+  return Pt(la2 * 180 / math.pi, lo2 * 180 / math.pi);
+}
+
+/// Points régulièrement espacés le long du tracé
+List<Pt> _sample(List<Pt> pts, double step) {
+  final out = <Pt>[];
+  if (pts.length < 2) return pts;
+  out.add(pts.first);
+  var carry = 0.0;
+  for (var i = 1; i < pts.length; i++) {
+    final a = pts[i - 1], b = pts[i];
+    final len = _m(a, b);
+    if (len <= 0) continue;
+    var pos = step - carry;
+    while (pos <= len) {
+      final t = pos / len;
+      out.add(Pt(a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t));
+      pos += step;
+    }
+    carry = len - (pos - step);
+  }
+  return out;
+}
+
+int _key(double lat, double lon) => (lat * 4453).floor() * 100000 + (lon * 2900).floor();
+
+Set<int> _cells(List<Pt> pts) => {for (final p in _sample(pts, 20)) _key(p.lat, p.lon)};
+
+/// Part du trajet qui repasse au même endroit (aller-retour sur la même rue)
+double _backtrack(List<Pt> pts) {
+  final s = _sample(pts, 20);
+  final seen = <int, int>{};
+  var rev = 0;
+  for (var i = 0; i < s.length; i++) {
+    final cy = (s[i].lat * 4453).floor(), cx = (s[i].lon * 2900).floor();
+    var hit = false;
+    for (var dy = -1; dy <= 1 && !hit; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        final j = seen[(cy + dy) * 100000 + (cx + dx)];
+        if (j != null && i - j > 15) {
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (hit) rev++;
+    seen.putIfAbsent(cy * 100000 + cx, () => i);
+  }
+  return s.isEmpty ? 0 : rev / s.length;
+}
+
+bool _similar(List<Boucle> l, Boucle b) {
+  for (final o in l) {
+    final inter = b.cells.where(o.cells.contains).length;
+    if (b.cells.isNotEmpty && inter / b.cells.length > .7) return true;
+  }
+  return false;
+}
+
+/// Itinéraire à pied passant par plusieurs points
+Future<(List<Pt>, double)?> _foot(List<Pt> w) async {
+  for (var t = 0; t < 2; t++) {
+    try {
+      final c = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+      final q = w.map((p) => '${p.lon.toStringAsFixed(6)},${p.lat.toStringAsFixed(6)}').join(';');
+      final r = await c.getUrl(Uri.parse('https://routing.openstreetmap.de/routed-foot/route/v1/driving/$q?overview=full&geometries=geojson'));
+      r.headers.set('User-Agent', 'Porcerun/1.0 (fr.raphael.runapp)');
+      final res = await r.close().timeout(const Duration(seconds: 15));
+      final j = jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
+      c.close();
+      final rt = (j['routes'] as List).first as Map;
+      final co = (rt['geometry'] as Map)['coordinates'] as List;
+      return ([for (final x in co) Pt(((x as List)[1] as num).toDouble(), (x[0] as num).toDouble())], (rt['distance'] as num).toDouble());
+    } catch (_) {}
+  }
+  return null;
+}
+
+/// Une boucle en triangle au départ de [home], dans la direction [bearing]
+Future<Boucle?> _loop(Pt home, double targetKm, double bearing) async {
+  var r = targetKm * 1000 / (3 * 1.35);
+  for (var it = 0; it < 2; it++) {
+    final w = [home, _dest(home, bearing - math.pi / 6, r), _dest(home, bearing + math.pi / 6, r), home];
+    final x = await _foot(w);
+    if (x == null) return null;
+    final km = x.$2 / 1000;
+    final err = (km - targetKm).abs() / targetKm;
+    if (err < .12 || it == 1) {
+      if (err > .3) return null;
+      return Boucle(x.$1, km, _backtrack(x.$1));
+    }
+    r *= (targetKm / km).clamp(0.5, 2.0).toDouble();
+  }
+  return null;
+}
+
+Future<List<Map>> _overpass(String q) async {
+  try {
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    final rq = await c.postUrl(Uri.parse('https://overpass-api.de/api/interpreter'));
+    rq.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
+    rq.write('data=${Uri.encodeQueryComponent(q)}');
+    final j = jsonDecode(await (await rq.close()).transform(utf8.decoder).join()) as Map<String, dynamic>;
+    c.close();
+    return [for (final x in (j['elements'] as List? ?? [])) x as Map];
+  } catch (_) {
+    return [];
+  }
+}
+
+/// Note de circulation d'un type de route : 0 = chemin, 9 = route très passante
+double _score(Map t) {
+  const s = <String, double>{
+    'motorway': 9, 'motorway_link': 9, 'trunk': 9, 'trunk_link': 8, 'primary': 7, 'primary_link': 6,
+    'secondary': 5, 'secondary_link': 4.5, 'tertiary': 3, 'tertiary_link': 2.5, 'unclassified': 1.5,
+    'residential': 1.2, 'living_street': .4, 'service': .5, 'track': 0, 'path': 0, 'footway': 0,
+    'cycleway': 0, 'pedestrian': 0, 'bridleway': 0, 'steps': 0,
+  };
+  var v = s['${t['highway']}'] ?? 1.0;
+  final ms = int.tryParse('${t['maxspeed']}'.replaceAll(RegExp(r'[^0-9]'), ''));
+  if (ms != null && ms >= 70 && v < 5 && v > .5) v += 1.5;
+  if (ms != null && ms <= 30 && v > .5) v *= .6;
+  return v;
+}
+
+/// Donne une note A / B / C à chaque boucle d'après les routes empruntées
+Future<void> _rate(List<Boucle> l) async {
+  if (l.isEmpty) return;
+  var s = 90.0, n = -90.0, w = 180.0, e = -180.0;
+  for (final b in l) {
+    for (final p in b.pts) {
+      if (p.lat < s) s = p.lat;
+      if (p.lat > n) n = p.lat;
+      if (p.lon < w) w = p.lon;
+      if (p.lon > e) e = p.lon;
+    }
+  }
+  final els = await _overpass('[out:json][timeout:40];way["highway"](${s - .0006},${w - .0009},${n + .0006},${e + .0009});out tags geom;');
+  if (els.isEmpty) return;
+  // grille : chaque case contient des points de route avec leur note
+  final grid = <int, List<List<double>>>{};
+  for (final el in els) {
+    final tags = el['tags'];
+    final g = el['geometry'];
+    if (tags is! Map || g is! List || g.length < 2) continue;
+    final sc = _score(tags);
+    for (var i = 1; i < g.length; i++) {
+      final a = g[i - 1] as Map, b = g[i] as Map;
+      final la = (a['lat'] as num).toDouble(), lo = (a['lon'] as num).toDouble();
+      final lb = (b['lat'] as num).toDouble(), ob = (b['lon'] as num).toDouble();
+      final len = _m(Pt(la, lo), Pt(lb, ob));
+      final steps = math.max(1, (len / 10).ceil());
+      for (var k = 0; k <= steps; k++) {
+        final t = k / steps;
+        final la2 = la + (lb - la) * t, lo2 = lo + (ob - lo) * t;
+        grid.putIfAbsent(_key(la2, lo2), () => []).add([la2, lo2, sc]);
+      }
+    }
+  }
+  for (final b in l) {
+    var sum = 0.0, cnt = 0, busy = 0, paths = 0;
+    for (final p in _sample(b.pts, 25)) {
+      final cy = (p.lat * 4453).floor(), cx = (p.lon * 2900).floor();
+      var best = 25.0, sc = 1.0;
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          final c = grid[(cy + dy) * 100000 + (cx + dx)];
+          if (c == null) continue;
+          for (final q in c) {
+            final d = _m(p, Pt(q[0], q[1]));
+            if (d < best) {
+              best = d;
+              sc = q[2];
+            }
+          }
+        }
+      }
+      sum += sc;
+      cnt++;
+      if (sc >= 5) busy++;
+      if (sc <= .5) paths++;
+    }
+    if (cnt == 0) continue;
+    final avg = sum / cnt;
+    b.passantes = busy / cnt;
+    b.chemins = paths / cnt;
+    b.grade = (avg < 1.6 && b.passantes < .03) ? 'A' : (avg < 2.6 && b.passantes < .12) ? 'B' : 'C';
+  }
+}
+
+class BouclesPage extends StatefulWidget {
+  const BouclesPage({super.key});
+  @override
+  State<BouclesPage> createState() => _BouclesPageState();
+}
+
+class _BouclesPageState extends State<BouclesPage> {
+  Pt? home;
+  bool useHome = true;
+  bool byTime = false;
+  double km = 6;
+  double min = 40;
+  bool busy = false;
+  bool searched = false;
+  String status = '';
+  List<Boucle> res = [];
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final la = p.getDouble('home_lat'), lo = p.getDouble('home_lon');
+      if (la != null && lo != null && mounted) setState(() => home = Pt(la, lo));
+    } catch (_) {}
+    if (myPace == null) {
+      await loadMyPace();
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<Pt?> here() async {
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12)));
+      return Pt(pos.latitude, pos.longitude);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void snack(String t) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+  }
+
+  Future<void> setHome() async {
+    final h = await here();
+    if (h == null) {
+      snack('Position introuvable. Active la localisation.');
+      return;
+    }
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setDouble('home_lat', h.lat);
+      await p.setDouble('home_lon', h.lon);
+    } catch (_) {}
+    if (mounted) setState(() {
+          home = h;
+          useHome = true;
+        });
+  }
+
+  double get target => byTime ? (min * 60 / (myPace ?? 390)).clamp(1.5, 30.0).toDouble() : km;
+
+  Future<void> search() async {
+    final Pt? s = useHome ? home : await here();
+    if (s == null) {
+      snack(useHome ? 'Définis d’abord ton domicile.' : 'Position introuvable. Active la localisation.');
+      return;
+    }
+    final t = target;
+    setState(() {
+      busy = true;
+      searched = true;
+      res = [];
+      status = 'Recherche des boucles…';
+    });
+    final base = math.Random().nextDouble() * math.pi * 2;
+    final found = <Boucle>[];
+    for (var k = 0; k < 4; k++) {
+      final out = await Future.wait([for (var j = 0; j < 2; j++) _loop(s, t, base + (k * 2 + j) * math.pi / 4)]);
+      for (final b in out) {
+        if (b != null && b.backtrack < .3 && !_similar(found, b)) found.add(b);
+      }
+      if (!mounted) return;
+      setState(() {
+        res = List.of(found);
+        status = 'Recherche des boucles… ${found.length} trouvée${found.length > 1 ? 's' : ''}';
+      });
+    }
+    if (!mounted) return;
+    setState(() => status = 'Calcul de la note de trafic…');
+    try {
+      await _rate(found);
+    } catch (_) {}
+    found.sort((a, b) {
+      final ga = a.grade ?? 'Z', gb = b.grade ?? 'Z';
+      final c = ga.compareTo(gb);
+      return c != 0 ? c : (a.km - t).abs().compareTo((b.km - t).abs());
+    });
+    if (!mounted) return;
+    setState(() {
+      res = found;
+      busy = false;
+      status = '';
+    });
+  }
+
+  Future<void> go(Boucle b, int n) async {
+    var pts = b.pts;
+    final me = await here();
+    if (me != null) {
+      try {
+        pts = await routeFromHere(b.pts, me);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(
+          run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: lengthKm(pts), level: '', ids: <String>{}, joined: true),
+          startAt: DateTime.now().add(const Duration(seconds: 5)),
+          preset: pts,
+          title: 'Boucle $n',
+        )));
+  }
+
+  Color gradeColor(String? g) => g == 'A' ? const Color(0xFF2E9E4F) : g == 'B' ? kOrange : g == 'C' ? const Color(0xFFD13B2E) : kMuted;
+
+  String gradeText(String? g) => g == 'A' ? 'Très calme' : g == 'B' ? 'Quelques routes' : g == 'C' ? 'Routes passantes' : 'Note indisponible';
+
+  Widget card(Boucle b, int n) {
+    final g = b.grade;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Glass(
+        padding: EdgeInsets.zero,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          IgnorePointer(child: SatMap(points: b.pts, height: 150)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text('Boucle $n · ${b.km.toStringAsFixed(1).replaceAll('.', ',')} km', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: gradeColor(g), borderRadius: BorderRadius.circular(999)),
+                  child: Text(g == null ? '?' : 'Note $g', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+                ),
+              ]),
+              const SizedBox(height: 4),
+              Text(
+                '${gradeText(g)}${g == null ? '' : ' · ${(b.chemins * 100).round()} % de chemins · ${(b.passantes * 100).round()} % de routes passantes'}${estimate(b.km).isEmpty ? '' : '\n${estimate(b.km)} pour toi'}',
+                style: const TextStyle(color: kMuted, height: 1.3),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => go(b, n), icon: const Icon(Icons.directions_run), label: const Text('Courir cette boucle'))),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = byTime ? '${min.round()} min  (≈ ${target.toStringAsFixed(1).replaceAll('.', ',')} km)' : '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+    return Scaffold(
+      appBar: AppBar(title: const Text('Boucles autour de chez moi', style: TextStyle(fontWeight: FontWeight.w700))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Glass(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Départ', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            if (home == null)
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Place-toi devant chez toi, puis touche le bouton. Ton domicile reste sur ce téléphone, il n’est jamais partagé.', style: TextStyle(color: kMuted, height: 1.3)),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(onPressed: setHome, icon: const Icon(Icons.home_outlined), label: const Text('Mon domicile = ma position')),
+              ])
+            else
+              Wrap(spacing: 8, children: [
+                ChoiceChip(label: const Text('🏠 Chez moi'), selected: useHome, onSelected: (_) => setState(() => useHome = true)),
+                ChoiceChip(label: const Text('📍 Ma position'), selected: !useHome, onSelected: (_) => setState(() => useHome = false)),
+                ActionChip(label: const Text('Changer mon domicile'), onPressed: setHome),
+              ]),
+            const SizedBox(height: 14),
+            Row(children: [
+              ChoiceChip(label: const Text('Distance'), selected: !byTime, onSelected: (_) => setState(() => byTime = false)),
+              const SizedBox(width: 8),
+              ChoiceChip(label: const Text('Durée'), selected: byTime, onSelected: (_) => setState(() => byTime = true)),
+              const Spacer(),
+              Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+            ]),
+            if (!byTime) Slider(value: km, min: 2, max: 20, divisions: 36, onChanged: (v) => setState(() => km = v)),
+            if (byTime) Slider(value: min, min: 15, max: 120, divisions: 21, onChanged: (v) => setState(() => min = v)),
+            if (byTime) Text(myPace == null ? 'Calculé avec une allure de 6’30 /km.' : 'Calculé avec ton allure récente.', style: const TextStyle(color: kMuted, fontSize: 12)),
+            const SizedBox(height: 8),
+            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : search, icon: const Icon(Icons.loop), label: const Text('Chercher des boucles'))),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        if (busy)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 10), Expanded(child: Text(status, style: const TextStyle(color: kMuted)))])),
+        for (var i = 0; i < res.length; i++) card(res[i], i + 1),
+        if (searched && !busy && res.isEmpty)
+          const Padding(padding: EdgeInsets.all(20), child: Text('Aucune boucle trouvée. Essaie une autre distance, ou vérifie ta connexion.', textAlign: TextAlign.center, style: TextStyle(color: kMuted))),
+        if (res.isNotEmpty && !busy)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 4, 4, 20),
+            child: Text('A : très calme · B : quelques routes · C : routes passantes.\nLa note est une estimation d’après le type de routes (OpenStreetMap), pas le trafic en direct. Garde l’œil ouvert sur place, et porte une frontale ou du réfléchissant de nuit.', style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.35)),
+          ),
+      ]),
+    );
+  }
+}
