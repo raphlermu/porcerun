@@ -18,6 +18,9 @@ class Prefs {
   /// Relancer la dernière radio au départ d'une sortie
   static final radioAuto = ValueNotifier<bool>(true);
 
+  /// Pause automatique quand on s'arrête
+  static final autoPause = ValueNotifier<bool>(true);
+
   /// Retour tactile (badge débloqué, fin de sortie)
   static final haptics = ValueNotifier<bool>(true);
 
@@ -54,6 +57,7 @@ class Prefs {
       batterySaver.value = p.getBool('pf_saver') ?? false;
       blurEnds.value = p.getBool('pf_blur') ?? true;
       radioAuto.value = p.getBool('pf_radio_auto') ?? true;
+      autoPause.value = p.getBool('pf_autopause') ?? true;
     } catch (_) {}
   }
 

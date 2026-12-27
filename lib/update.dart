@@ -67,6 +67,7 @@ const kWhatsNew = <String>[
   'Une sortie que tu supprimes n\u2019est plus réimportée depuis Santé',
   'Import Santé : si aucune course n\u2019est trouvée, l\u2019appli t\u2019explique où autoriser ta montre Garmin',
   'La plus grande ascension ne dépasse plus le dénivelé total',
+  'Pause automatique : le chrono s\u2019arrête tout seul quand tu t\u2019arrêtes (feu rouge, lacet) et repart quand tu reprends (désactivable dans Préférences)',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {
