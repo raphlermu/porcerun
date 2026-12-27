@@ -70,7 +70,7 @@ const kWhatsNew = <String>[
   'Pause automatique : le chrono s\u2019arrête tout seul quand tu t\u2019arrêtes (feu rouge, lacet) et repart quand tu reprends (désactivable dans Préférences)',
   'Boucles autour de chez moi : choisis une distance ou une durée, l\u2019appli propose des boucles notées A, B ou C selon le trafic (bouton \u21bb dans Parcours)',
   'Une courte vidéo de présentation de l\u2019appli au premier démarrage',
-  'Animation de lancement : un coureur qui file dans le village (touche l\u2019écran pour la passer)',
+  'Animation de lancement de 4 secondes à l\u2019ouverture (touche l\u2019écran pour la passer)',
 ];
 
 Future<void> showWhatsNew(BuildContext context) async {
