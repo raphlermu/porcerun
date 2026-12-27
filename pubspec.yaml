@@ -29,6 +29,7 @@ dependencies:
   share_plus: ^10.1.4
   flutter_local_notifications: ^17.2.4
   just_audio: ^0.9.40
+  video_player: ^2.9.2
 
 dev_dependencies:
   flutter_launcher_icons: any
