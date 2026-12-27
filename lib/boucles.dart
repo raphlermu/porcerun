@@ -27,6 +27,7 @@ class Boucle {
   double chemins = 0; // part du trajet sur chemins / voies piétonnes
   double passantes = 0; // part du trajet sur routes passantes
   double nature = 0; // part du trajet sur chemins non goudronnés
+  double? dplus; // dénivelé positif en mètres (null = indisponible)
   double pop = 0; // part du trajet sur sentiers balisés / très fréquentés par les coureurs et randonneurs
 }
 
@@ -168,6 +169,41 @@ bool _off(Map t) {
   const h = {'track', 'path', 'bridleway'};
   const sf = {'unpaved', 'gravel', 'dirt', 'ground', 'grass', 'sand', 'mud', 'earth', 'fine_gravel', 'compacted', 'pebblestone', 'woodchips'};
   return h.contains('${t['highway']}') || sf.contains('${t['surface']}');
+}
+
+/// Dénivelé de chaque boucle (altitudes Open-Meteo)
+Future<void> _elev(List<Boucle> l) async {
+  await Future.wait(l.map((b) async {
+    try {
+      final s = _sample(b.pts, 60);
+      if (s.length < 3) return;
+      final c = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+      final la = s.map((p) => p.lat.toStringAsFixed(5)).join(',');
+      final lo = s.map((p) => p.lon.toStringAsFixed(5)).join(',');
+      final rq = await c.getUrl(Uri.parse('https://api.open-meteo.com/v1/elevation?latitude=$la&longitude=$lo'));
+      final rs = await rq.close().timeout(const Duration(seconds: 12));
+      final body = await rs.transform(utf8.decoder).join();
+      c.close();
+      final el = (jsonDecode(body)['elevation'] as List).map((e) => (e as num).toDouble()).toList();
+      if (el.length < 3) return;
+      // lissage léger pour ne pas compter le bruit
+      final sm = <double>[for (var i = 0; i < el.length; i++) (el[math.max(0, i - 1)] + el[i] + el[math.min(el.length - 1, i + 1)]) / 3];
+      var up = 0.0;
+      for (var i = 1; i < sm.length; i++) {
+        final d = sm[i] - sm[i - 1];
+        if (d > 0) up += d;
+      }
+      b.dplus = up;
+    } catch (_) {}
+  }));
+}
+
+/// Facile / Moyen / Difficile selon distance et dénivelé
+String? _diff(Boucle b) {
+  final d = b.dplus;
+  if (d == null) return null;
+  final e = b.km + d / 80;
+  return e < 8 ? 'Facile' : e < 13 ? 'Moyen' : 'Difficile';
 }
 
 /// Sentier probablement très fréquenté (balisé, dédié aux piétons / coureurs)
@@ -358,6 +394,9 @@ class _BouclesPageState extends State<BouclesPage> {
     try {
       await _rate(found);
     } catch (_) {}
+    try {
+      await _elev(found);
+    } catch (_) {}
     var keep = found;
     var note = '';
     if (terrain == 1) {
@@ -405,7 +444,7 @@ class _BouclesPageState extends State<BouclesPage> {
 
   String info(Boucle b) {
     final g = b.grade;
-    return '${gradeText(g)}${g == null ? '' : ' · ${(b.nature * 100).round()} % de chemins non goudronnés${b.pop >= .15 ? ' · ${(b.pop * 100).round()} % sur sentiers balisés / fréquentés' : ''} · ${(b.passantes * 100).round()} % de routes passantes'}${estimate(b.km).isEmpty ? '' : '\n${estimate(b.km)} pour toi'}';
+    return '${gradeText(g)}${g == null ? '' : ' · ${(b.nature * 100).round()} % de chemins non goudronnés${b.pop >= .15 ? ' · ${(b.pop * 100).round()} % sur sentiers balisés / fréquentés' : ''} · ${(b.passantes * 100).round()} % de routes passantes'}';
   }
 
   void open(Boucle b, int n) {
@@ -429,6 +468,8 @@ class _BouclesPageState extends State<BouclesPage> {
                     const Expanded(child: Text('Zoome et déplace la carte avec les doigts pour voir le parcours.', style: TextStyle(color: kMuted, fontSize: 12.5))),
                   ]),
                   const SizedBox(height: 8),
+                  stats(b),
+                  const SizedBox(height: 6),
                   Text(info(b), style: const TextStyle(color: kMuted, height: 1.3)),
                   const SizedBox(height: 10),
                   SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => go(b, n), icon: const Icon(Icons.directions_run), label: const Text('Courir cette boucle'))),
@@ -442,6 +483,22 @@ class _BouclesPageState extends State<BouclesPage> {
   Color gradeColor(String? g) => g == 'A' ? const Color(0xFF2E9E4F) : g == 'B' ? kOrange : g == 'C' ? const Color(0xFFD13B2E) : kMuted;
 
   String gradeText(String? g) => g == 'A' ? 'Très calme' : g == 'B' ? 'Quelques routes' : g == 'C' ? 'Routes passantes' : 'Note indisponible';
+
+  Widget stats(Boucle b) {
+    final df = _diff(b);
+    final col = df == 'Facile' ? Colors.green : df == 'Moyen' ? Colors.orange : Colors.red;
+    Widget chip(IconData i, String t, Color c) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          decoration: BoxDecoration(color: c.withOpacity(.12), borderRadius: BorderRadius.circular(999)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(i, size: 15, color: c), const SizedBox(width: 4), Text(t, style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 13))]),
+        );
+    final est = estimate(b.km);
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      if (df != null) chip(Icons.speed, df, col),
+      if (b.dplus != null) chip(Icons.terrain, '+${b.dplus!.round()} m', kMuted),
+      if (est.isNotEmpty) chip(Icons.timer_outlined, est.replaceAll('⏱ ', ''), kMuted),
+    ]);
+  }
 
   Widget card(Boucle b, int n) {
     final g = b.grade;
@@ -469,7 +526,9 @@ class _BouclesPageState extends State<BouclesPage> {
                   child: Text(g == null ? '?' : 'Note $g', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
                 ),
               ]),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
+              stats(b),
+              const SizedBox(height: 8),
               Text(info(b), style: const TextStyle(color: kMuted, height: 1.3)),
               const SizedBox(height: 10),
               SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => go(b, n), icon: const Icon(Icons.directions_run), label: const Text('Courir cette boucle'))),
