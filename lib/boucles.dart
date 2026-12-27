@@ -136,17 +136,22 @@ Future<Boucle?> _loop(Pt home, double targetKm, double bearing) async {
 }
 
 Future<List<Map>> _overpass(String q) async {
-  try {
-    final c = HttpClient()..connectionTimeout = const Duration(seconds: 12);
-    final rq = await c.postUrl(Uri.parse('https://overpass-api.de/api/interpreter'));
-    rq.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
-    rq.write('data=${Uri.encodeQueryComponent(q)}');
-    final j = jsonDecode(await (await rq.close()).transform(utf8.decoder).join()) as Map<String, dynamic>;
-    c.close();
-    return [for (final x in (j['elements'] as List? ?? [])) x as Map];
-  } catch (_) {
-    return [];
+  const hosts = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+  for (final h in hosts) {
+    try {
+      final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+      final rq = await c.postUrl(Uri.parse(h));
+      rq.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
+      rq.write('data=${Uri.encodeQueryComponent(q)}');
+      final rs = await rq.close().timeout(const Duration(seconds: 50));
+      final body = await rs.transform(utf8.decoder).join();
+      c.close();
+      if (rs.statusCode != 200 || !body.trimLeft().startsWith('{')) continue;
+      final j = jsonDecode(body) as Map<String, dynamic>;
+      return [for (final x in (j['elements'] as List? ?? [])) x as Map];
+    } catch (_) {}
   }
+  return [];
 }
 
 /// Note de circulation d'un type de route : 0 = chemin, 9 = route très passante
@@ -213,7 +218,7 @@ bool _pop(Map t) {
 }
 
 /// Donne une note A / B / C à chaque boucle d'après les routes empruntées
-Future<void> _rate(List<Boucle> l) async {
+Future<void> _rate(List<Boucle> l, {bool solo = false}) async {
   if (l.isEmpty) return;
   var s = 90.0, n = -90.0, w = 180.0, e = -180.0;
   for (final b in l) {
@@ -225,7 +230,15 @@ Future<void> _rate(List<Boucle> l) async {
     }
   }
   final els = await _overpass('[out:json][timeout:40];way["highway"](${s - .0006},${w - .0009},${n + .0006},${e + .0009});out tags geom;');
-  if (els.isEmpty) return;
+  if (els.isEmpty) {
+    // requête trop lourde ou serveur occupé : on note chaque boucle séparément
+    if (!solo && l.length > 1) {
+      for (final b in l) {
+        await _rate([b], solo: true);
+      }
+    }
+    return;
+  }
   // itinéraires de randonnée / course balisés (données OpenStreetMap, utilisées par de nombreux coureurs)
   var rels = <Map>[];
   try {
@@ -481,7 +494,7 @@ class _BouclesPageState extends State<BouclesPage> {
 
   Color gradeColor(String? g) => g == 'A' ? const Color(0xFF2E9E4F) : g == 'B' ? kOrange : g == 'C' ? const Color(0xFFD13B2E) : kMuted;
 
-  String gradeText(String? g) => g == 'A' ? 'Très calme' : g == 'B' ? 'Quelques routes' : g == 'C' ? 'Routes passantes' : 'Note indisponible';
+  String gradeText(String? g) => g == 'A' ? 'Très calme' : g == 'B' ? 'Quelques routes' : g == 'C' ? 'Routes passantes' : 'Trafic indisponible (serveur occupé) : relance la recherche';
 
   Widget stats(Boucle b) {
     final df = _diff(b);
