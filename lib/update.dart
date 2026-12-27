@@ -73,7 +73,7 @@ const kWhatsNew = <String>[
   'Animation de lancement de 4 secondes à l\u2019ouverture (touche l\u2019écran pour la passer)',
 ];
 
-Future<void> showWhatsNew(BuildContext context) async {
+Future<void> showWhatsNew(BuildContext context, {bool silent = false}) async {
   if (kBuild == 0) return;
   try {
     final p = await SharedPreferences.getInstance();
@@ -83,7 +83,7 @@ Future<void> showWhatsNew(BuildContext context) async {
     final lastId = p.getString('seenWhatsNew');
     await p.setInt('seenBuild', kBuild);
     await p.setString('seenWhatsNew', id);
-    if (seen == 0 || lastId == id || !context.mounted) return;
+    if (silent || seen == 0 || lastId == id || !context.mounted) return;
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,

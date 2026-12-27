@@ -5,19 +5,22 @@ import 'main.dart' show kOrange;
 import 'tour.dart';
 
 /// Vidéo de présentation, vue en entier au premier démarrage (obligatoire jusqu'au bout)
-Future<void> showIntroOnce(BuildContext context) async {
+/// Renvoie true si la vidéo vient d'être vue en entier
+Future<bool> showIntroOnce(BuildContext context) async {
   try {
     final p = await SharedPreferences.getInstance();
-    if (p.getString('intro_seen') == 'v1') return;
-    if (!context.mounted) return;
+    if (p.getString('intro_seen') == 'v1') return false;
+    if (!context.mounted) return false;
     final ok = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => const IntroVideoPage()));
     if (ok == true) {
       await p.setString('intro_seen', 'v1');
+      return true;
     } else if (context.mounted) {
       // lecture impossible : on montre le diaporama
       await showTourOnce(context);
     }
   } catch (_) {}
+  return false;
 }
 
 class IntroVideoPage extends StatefulWidget {

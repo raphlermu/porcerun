@@ -238,15 +238,16 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     Future.delayed(const Duration(seconds: 5), () async {
       if (!mounted) return;
-      await showIntroOnce(context);
+      // une seule chose à la fois : vidéo de présentation, puis nouveautés (déjà dans la vidéo si elle vient de passer)
+      final intro = await showIntroOnce(context);
+      if (!mounted) return;
+      await showWhatsNew(context, silent: intro);
+      if (!mounted) return;
+      await checkUpdate(context);
       if (!mounted) return;
       await askSanteOnce(context);
       await Future.delayed(const Duration(seconds: 2));
       if (mounted) askInviteOnce(context);
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await showWhatsNew(context);
-      if (mounted) checkUpdate(context);
     });
     registerPush();
     pushOpen.addListener(openFromPush);
