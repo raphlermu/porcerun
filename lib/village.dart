@@ -134,7 +134,7 @@ class _FeedPageState extends State<FeedPage> {
       backgroundColor: widget.inTab ? Colors.transparent : null,
       appBar: AppBar(
         backgroundColor: widget.inTab ? Colors.transparent : null,
-        title: Text(widget.inTab ? 'Fil d\u2019actu' : 'Fil du village', style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: Text(widget.inTab ? 'Actus' : 'Fil du village', style: const TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           if (me?.admin == true) IconButton(tooltip: 'Message à tout le monde', icon: const Icon(Icons.campaign_outlined), onPressed: () => broadcast(context).then((_) => load())),
           IconButton(tooltip: 'Partager une sortie', icon: const Icon(Icons.add_circle_outline), onPressed: () => sharePost(context).then((_) => load()))],

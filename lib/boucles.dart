@@ -591,7 +591,7 @@ class _BouclesPageState extends State<BouclesPage> {
     String f1(double v) => v.toStringAsFixed(1).replaceAll('.', ',').replaceAll(',0', '');
     final label = byTime ? '${minR.start.round()} à ${minR.end.round()} min (≈ ${f1(kLo)}–${f1(kHi)} km)' : '${f1(kmR.start)} à ${f1(kmR.end)} km';
     return Scaffold(
-      appBar: AppBar(title: const Text('Boucles autour de chez moi', style: TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: const Text('Créer ma boucle', style: TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Glass(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -642,7 +642,7 @@ class _BouclesPageState extends State<BouclesPage> {
         if (res.isNotEmpty && !busy)
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 4, 4, 20),
-            child: Text('A : très calme · B : quelques routes · C : routes passantes.\nLa note est une estimation d’après le type de routes (OpenStreetMap), pas le trafic en direct. Garde l’œil ouvert sur place, et porte une frontale ou du réfléchissant de nuit.', style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.35)),
+            child: Text('Le niveau de trafic est une estimation d’après le type de routes (OpenStreetMap), pas le trafic en direct. Garde l’œil ouvert sur place, et porte une frontale ou du réfléchissant de nuit.', style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.35)),
           ),
       ]),
     );

@@ -281,7 +281,8 @@ String shortTime(DateTime t) {
 }
 
 class MessagesPage extends StatefulWidget {
-  const MessagesPage({super.key, required this.onReset});
+  const MessagesPage({super.key, required this.onReset, this.members = false});
+  final bool members;
   final VoidCallback onReset;
   @override
   State<MessagesPage> createState() => _MessagesPageState();
@@ -290,7 +291,7 @@ class MessagesPage extends StatefulWidget {
 class _MessagesPageState extends State<MessagesPage> {
   String q = '';
   String? g;
-  bool members = false;
+  late bool members = widget.members;
   bool showSearch = false;
   bool okG(Profile? p) => g == null || p?.genre == g;
   Timer? poll;

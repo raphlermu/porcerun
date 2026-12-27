@@ -43,7 +43,7 @@ const kAsphalt = Color(0xFF2A2D32);
 const kCream = Color(0xFFF2F2F0);
 const kLight = Color(0xFFFFF3C4);
 const kMap = Color(0xFFEDE8D8);
-const kMuted = Color(0xFF8E9197);
+const kMuted = Color(0xFF70777F);
 
 bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 Color cardColor(BuildContext c) => isDark(c) ? const Color(0xE61E2126) : const Color(0xF2FFFFFF);
@@ -79,8 +79,9 @@ ThemeData buildTheme(Brightness b) {
     appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0),
     iconTheme: IconThemeData(color: ink),
     navigationBarTheme: NavigationBarThemeData(
-      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? Colors.white : const Color(0xFF55524C))),
-      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: s.contains(WidgetState.selected) ? kYellow : const Color(0xFF55524C))),
+      height: 78,
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(size: 28, color: s.contains(WidgetState.selected) ? Colors.white : (dark ? const Color(0xFFC6CBD1) : const Color(0xFF4A5057)))),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: s.contains(WidgetState.selected) ? kYellow : (dark ? const Color(0xFFC6CBD1) : const Color(0xFF4A5057)))),
     ),
   );
 }
@@ -366,6 +367,53 @@ class _HomeShellState extends State<HomeShell> {
 
   bool onlyMine = false;
 
+  bool openMembers = false;
+
+  void goMembers() => setState(() {
+        stepsFwd = true;
+        openMembers = true;
+        tab = 3;
+      });
+
+  /// Bouton central : tout ce qui sert à partir courir
+  Future<void> runMenu() async {
+    Widget line(BuildContext c, IconData i, String t, String s, int v) => ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+          tileColor: Colors.transparent,
+          leading: Icon(i, color: kYellow, size: 30),
+          title: Text(t, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+          subtitle: Text(s, style: const TextStyle(fontSize: 14.5)),
+          onTap: () => Navigator.pop(c, v),
+        );
+    final c = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            line(c, Icons.directions_run, 'Sortie libre', 'Je pars maintenant, où je veux', 0),
+            line(c, Icons.auto_awesome, 'Créer ma boucle', 'L\u2019appli trace un parcours depuis chez moi', 1),
+            line(c, Icons.map, 'Suivre un parcours', 'Ceux du village, ou les miens', 2),
+            const Divider(height: 16),
+            line(c, Icons.event_available, 'Proposer ou partager', 'Une sortie de groupe, un événement, une course déjà faite', 3),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || c == null) return;
+    if (c == 0) {
+      startAlone(context);
+    } else if (c == 1) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage()));
+    } else if (c == 2) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage()));
+    } else {
+      plusMenu();
+    }
+  }
+
   Future<void> plusMenu() async {
     final c = await showModalBottomSheet<int>(
       context: context,
@@ -404,11 +452,11 @@ class _HomeShellState extends State<HomeShell> {
             onSelectionChanged: (v) => setState(() => onlyMine = v.first),
           ),
         ),
-        Expanded(child: RunsList(key: ValueKey(onlyMine), onChanged: () => setState(() {}), onlyMine: onlyMine)),
+        Expanded(child: RunsList(key: ValueKey(onlyMine), onChanged: () => setState(() {}), onlyMine: onlyMine, onMembers: goMembers, onPropose: plusMenu)),
       ]),
       const FeedPage(inTab: true),
       const SizedBox(),
-      MessagesPage(onReset: widget.onReset),
+      MessagesPage(key: ValueKey('msg$openMembers'), onReset: widget.onReset, members: openMembers),
       ProfilePage(onReset: widget.onReset),
     ];
     if (tab >= pages.length) tab = 0;
@@ -435,13 +483,13 @@ class _HomeShellState extends State<HomeShell> {
           child: DecoratedBox(
             decoration: BoxDecoration(border: Border(top: BorderSide(color: isDark(context) ? const Color(0x33FFFFFF) : const Color(0x22000000)))),
             child: NavigationBar(
-        labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         backgroundColor: isDark(context) ? const Color(0xF21A1D22) : Colors.white,
         indicatorColor: kYellow,
         selectedIndex: tab,
         onDestinationSelected: (i) async {
           if (i == 2) {
-            plusMenu();
+            runMenu();
             return;
           }
           if (tab == 4 && i != 4 && profileDirty.value && profileSaveHook != null) {
@@ -451,20 +499,18 @@ class _HomeShellState extends State<HomeShell> {
           setState(() {
             stepsFwd = i >= tab;
             tab = i;
+            openMembers = false;
           });
         },
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.directions_run), label: 'Mes sorties'),
-          const NavigationDestination(icon: Icon(Icons.dynamic_feed_outlined), selectedIcon: Icon(Icons.dynamic_feed), label: 'Fil'),
+          const NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Accueil'),
+          const NavigationDestination(icon: Icon(Icons.newspaper), label: 'Actus'),
           NavigationDestination(
-            icon: Transform.translate(
-              offset: const Offset(0, -4),
-              child: Container(width: 52, height: 52, decoration: BoxDecoration(color: kYellow, shape: BoxShape.circle), child: const Icon(Icons.add, color: Colors.white, size: 30)),
-            ),
-            label: 'Partager',
+            icon: Container(width: 62, height: 42, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.directions_run, color: Colors.white, size: 32)),
+            label: 'Courir',
           ),
-          NavigationDestination(icon: Badge(isLabelVisible: unreadCount > 0, label: Text('$unreadCount'), child: const Icon(Icons.chat_bubble_outline)), label: 'Messages'),
-          const NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profil'),
+          NavigationDestination(icon: Badge(isLabelVisible: unreadCount > 0, label: Text('$unreadCount'), child: const Icon(Icons.chat_bubble)), label: 'Messages'),
+          const NavigationDestination(icon: Icon(Icons.person), label: 'Profil'),
         ],
             ),
           ),
@@ -474,8 +520,43 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
+void startAlone(BuildContext context) => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5)))));
+
+/// Gros bouton de l'accueil : une icône, un titre, une phrase
+class HomeTile extends StatelessWidget {
+  const HomeTile({super.key, required this.icon, required this.title, required this.sub, required this.onTap, this.main = false});
+  final IconData icon;
+  final String title, sub;
+  final VoidCallback onTap;
+  final bool main;
+  @override
+  Widget build(BuildContext context) {
+    final fg = main ? Colors.white : (isDark(context) ? const Color(0xFFF2F2F4) : kAsphalt);
+    return Material(
+      color: main ? kYellow : (isDark(context) ? const Color(0xFF1E2126) : Colors.white),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, size: 30, color: main ? Colors.white : kYellow),
+            const SizedBox(height: 8),
+            Text(title, style: TextStyle(color: fg, fontSize: 17.5, height: 1.15, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 3),
+            Text(sub, style: TextStyle(color: main ? Colors.white : kMuted, fontSize: 14, height: 1.2)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class RunsList extends StatefulWidget {
-  const RunsList({super.key, required this.onChanged, required this.onlyMine});
+  const RunsList({super.key, required this.onChanged, required this.onlyMine, required this.onMembers, required this.onPropose});
+  final VoidCallback onMembers;
+  final VoidCallback onPropose;
   final VoidCallback onChanged;
   final bool onlyMine;
   @override
@@ -501,68 +582,58 @@ class _RunsListState extends State<RunsList> {
             GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
           ]),
           const SizedBox(height: 14),
-          Row(children: [
-            Expanded(
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5))))),
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Courir seul', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-              ),
-            ),
-            const SizedBox(width: 8),
-            ValueListenableBuilder<String?>(
-              valueListenable: RadioPlayer.I.now,
-              builder: (_, n, __) => IconButton.outlined(
-                style: IconButton.styleFrom(side: BorderSide(color: kYellow, width: 1.4), backgroundColor: Colors.white, minimumSize: const Size(52, 52)),
-                tooltip: 'Radio',
-                onPressed: () => showRadioSheet(context),
-                icon: Icon(n == null ? Icons.radio_outlined : Icons.radio, color: kYellow),
-              ),
-            ),
-          ]),
+          if (list.isNotEmpty) ...[FeaturedCard(run: list.first, onTap: () => open(list.first)), const SizedBox(height: 12)],
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: HomeTile(main: true, icon: Icons.directions_run, title: 'Courir seul', sub: 'Je pars maintenant', onTap: () => startAlone(context))),
+              const SizedBox(width: 10),
+              Expanded(child: HomeTile(icon: Icons.auto_awesome, title: 'Créer ma boucle', sub: 'Depuis chez moi', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage())))),
+            ]),
+          ),
+          const SizedBox(height: 10),
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: HomeTile(icon: Icons.map, title: 'Parcours', sub: 'Du village et les miens', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage())))),
+              const SizedBox(width: 10),
+              Expanded(child: HomeTile(icon: Icons.groups, title: 'Membres', sub: '${people.length} coureurs', onTap: widget.onMembers)),
+            ]),
+          ),
           const SizedBox(height: 10),
           Row(children: [
             Expanded(
-              flex: 3,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage())),
-                  child: Ink(
-                    height: 88,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFEC6A33), Color(0xFFF59A4A)])),
-                    child: const Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      Icon(Icons.auto_awesome, color: Colors.white),
-                      Text('Créer mon parcours\nautomatiquement', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14.5, height: 1.15)),
-                    ]),
-                  ),
-                ),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: isDark(context) ? Colors.white : kAsphalt, side: BorderSide(color: isDark(context) ? Colors.white54 : kAsphalt, width: 1.6), minimumSize: const Size(0, 52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                onPressed: widget.onPropose,
+                icon: const Icon(Icons.event_available),
+                label: const Text('Proposer une sortie', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 2,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage())),
-                  child: Ink(
-                    height: 88,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: Colors.white, border: Border.all(color: kYellow, width: 1.4)),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      Icon(Icons.route, color: kYellow),
-                      Text('Parcours du village', style: TextStyle(color: kYellow, fontWeight: FontWeight.w800, fontSize: 14.5, height: 1.15)),
-                    ]),
-                  ),
-                ),
+            const SizedBox(width: 10),
+            ValueListenableBuilder<String?>(
+              valueListenable: RadioPlayer.I.now,
+              builder: (_, n, __) => OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: isDark(context) ? Colors.white : kAsphalt, side: BorderSide(color: isDark(context) ? Colors.white54 : kAsphalt, width: 1.6), minimumSize: const Size(0, 52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                onPressed: () => showRadioSheet(context),
+                icon: Icon(n == null ? Icons.radio_outlined : Icons.radio),
+                label: const Text('Radio', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
               ),
             ),
           ]),
+          if (me?.admin == true) ...[
+            const SizedBox(height: 12),
+            Glass(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Admin (visible par toi seul)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                for (final (i, t, f) in <(IconData, String, VoidCallback)>[
+                  (Icons.campaign, 'Message à tout le monde', () => broadcast(context)),
+                  (Icons.manage_accounts, 'Gérer les membres', widget.onMembers),
+                  (Icons.emoji_events, 'Ajouter une sortie officielle', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddOfficialPage()))),
+                ])
+                  ListTile(contentPadding: EdgeInsets.zero, tileColor: Colors.transparent, leading: Icon(i, color: kYellow), title: Text(t, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)), trailing: const Icon(Icons.chevron_right), onTap: f),
+              ]),
+            ),
+          ],
         ] else ...[
           Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),
@@ -571,7 +642,6 @@ class _RunsListState extends State<RunsList> {
           const Text('Les sorties où tu es inscrit', style: TextStyle(color: kMuted)),
         ],
         SizedBox(height: widget.onlyMine ? 18 : 10),
-        if (!widget.onlyMine && list.isNotEmpty) FeaturedCard(run: list.first, onTap: () => open(list.first)),
         if (widget.onlyMine && list.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 40),
@@ -582,7 +652,7 @@ class _RunsListState extends State<RunsList> {
         if (!widget.onlyMine && list.length <= 1)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Text(list.isEmpty ? 'Aucune sortie du village prévue pour l\u2019instant. Lance-toi : onglet ⊕ pour en programmer une !' : 'Pas d\u2019autre sortie prévue pour l\u2019instant. Propose la tienne avec l\u2019onglet ⊕ !', style: TextStyle(color: kMuted)),
+            child: Text(list.isEmpty ? 'Aucune sortie du village prévue pour l\u2019instant. Lance-toi avec « Proposer une sortie » !' : 'Pas d\u2019autre sortie prévue pour l\u2019instant. Propose la tienne !', style: TextStyle(color: kMuted)),
           ),
         const SizedBox(height: 8),
         for (final r in (widget.onlyMine ? list : list.skip(1)))
