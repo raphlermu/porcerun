@@ -405,7 +405,7 @@ class _BouclesPageState extends State<BouclesPage> {
       });
     }
     if (!mounted) return;
-    setState(() => status = 'Calcul de la note de trafic…');
+    setState(() => status = 'Calcul des chemins, du trafic et du dénivelé…');
     try {
       await _rate(found);
     } catch (_) {}
@@ -472,7 +472,7 @@ class _BouclesPageState extends State<BouclesPage> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(color: gradeColor(g), borderRadius: BorderRadius.circular(999)),
-                      child: Text(g == null ? '?' : 'Note $g', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+                      child: Text(gradeText(g), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
                     ),
                     const SizedBox(width: 10),
                     const Expanded(child: Text('Zoome et déplace la carte avec les doigts pour voir le parcours.', style: TextStyle(color: kMuted, fontSize: 12.5))),
@@ -482,7 +482,7 @@ class _BouclesPageState extends State<BouclesPage> {
                   const SizedBox(height: 10),
                   repart(b),
                   const SizedBox(height: 6),
-                  Text(gradeText(g), style: const TextStyle(color: kMuted, height: 1.3)),
+                  if (g == null) const Text('Le serveur des routes est occupé : relance la recherche pour voir les chemins et le trafic.', style: TextStyle(color: kMuted, height: 1.3)),
                   const SizedBox(height: 10),
                   SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => go(b, n), icon: const Icon(Icons.directions_run), label: const Text('Courir cette boucle'))),
                 ]),
@@ -494,7 +494,7 @@ class _BouclesPageState extends State<BouclesPage> {
 
   Color gradeColor(String? g) => g == 'A' ? const Color(0xFF2E9E4F) : g == 'B' ? kOrange : g == 'C' ? const Color(0xFFD13B2E) : kMuted;
 
-  String gradeText(String? g) => g == 'A' ? 'Très calme' : g == 'B' ? 'Quelques routes' : g == 'C' ? 'Routes passantes' : 'Trafic indisponible (serveur occupé) : relance la recherche';
+  String gradeText(String? g) => g == 'A' ? 'Très calme' : g == 'B' ? 'Plutôt calme' : g == 'C' ? 'Routes passantes' : 'Trafic inconnu';
 
   Widget stats(Boucle b) {
     final df = _diff(b);
@@ -568,7 +568,7 @@ class _BouclesPageState extends State<BouclesPage> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(color: gradeColor(g), borderRadius: BorderRadius.circular(999)),
-                  child: Text(g == null ? '?' : 'Note $g', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+                  child: Text(gradeText(g), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
                 ),
               ]),
               const SizedBox(height: 8),
@@ -576,7 +576,7 @@ class _BouclesPageState extends State<BouclesPage> {
               const SizedBox(height: 10),
               repart(b),
               const SizedBox(height: 8),
-              Text(gradeText(g), style: const TextStyle(color: kMuted, height: 1.3)),
+              if (g == null) const Text('Le serveur des routes est occupé : relance la recherche pour voir les chemins et le trafic.', style: TextStyle(color: kMuted, height: 1.3)),
               const SizedBox(height: 10),
               SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => go(b, n), icon: const Icon(Icons.directions_run), label: const Text('Courir cette boucle'))),
             ]),
