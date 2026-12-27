@@ -302,8 +302,8 @@ class _BouclesPageState extends State<BouclesPage> {
   bool useHome = true;
   bool byTime = false;
   int terrain = 0; // 0 peu importe, 1 routes seulement, 2 chemins
-  double km = 6;
-  double min = 40;
+  RangeValues kmR = const RangeValues(6, 9);
+  RangeValues minR = const RangeValues(35, 55);
   bool busy = false;
   bool searched = false;
   String status = '';
@@ -360,7 +360,9 @@ class _BouclesPageState extends State<BouclesPage> {
         });
   }
 
-  double get target => byTime ? (min * 60 / (myPace ?? 390)).clamp(1.5, 30.0).toDouble() : km;
+  double _k(double m) => (m * 60 / (myPace ?? 390)).clamp(1.5, 30.0).toDouble();
+  double get kLo => byTime ? _k(minR.start) : kmR.start;
+  double get kHi => byTime ? _k(minR.end) : kmR.end;
 
   Future<void> search() async {
     final Pt? s = useHome ? home : await here();
@@ -368,7 +370,7 @@ class _BouclesPageState extends State<BouclesPage> {
       snack(useHome ? 'Définis d’abord ton domicile.' : 'Position introuvable. Active la localisation.');
       return;
     }
-    final t = target;
+    final lo = kLo, hi = kHi;
     setState(() {
       busy = true;
       searched = true;
@@ -379,9 +381,9 @@ class _BouclesPageState extends State<BouclesPage> {
     final base = math.Random().nextDouble() * math.pi * 2;
     final found = <Boucle>[];
     for (var k = 0; k < 6; k++) {
-      final out = await Future.wait([for (var j = 0; j < 2; j++) _loop(s, t, base + (k * 2 + j) * math.pi / 6)]);
+      final out = await Future.wait([for (var j = 0; j < 2; j++) _loop(s, lo + (hi - lo) * ((k * 2 + j) / 11), base + (k * 2 + j) * math.pi / 6)]);
       for (final b in out) {
-        if (b != null && b.backtrack < .3 && !_similar(found, b)) found.add(b);
+        if (b != null && b.backtrack < .3 && b.km >= lo * .93 && b.km <= hi * 1.07 && !_similar(found, b)) found.add(b);
       }
       if (!mounted) return;
       setState(() {
@@ -413,7 +415,7 @@ class _BouclesPageState extends State<BouclesPage> {
     if (terrain != 2) keep.sort((a, b) {
       final ga = a.grade ?? 'Z', gb = b.grade ?? 'Z';
       final c = ga.compareTo(gb);
-      return c != 0 ? c : (a.km - t).abs().compareTo((b.km - t).abs());
+      return c != 0 ? c : ((a.km - (lo + hi) / 2).abs()).compareTo((b.km - (lo + hi) / 2).abs());
     });
     final fin = List<Boucle>.of(keep);
     warn = note;
@@ -573,7 +575,8 @@ class _BouclesPageState extends State<BouclesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final label = byTime ? '${min.round()} min  (≈ ${target.toStringAsFixed(1).replaceAll('.', ',')} km)' : '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+    String f1(double v) => v.toStringAsFixed(1).replaceAll('.', ',').replaceAll(',0', '');
+    final label = byTime ? '${minR.start.round()} à ${minR.end.round()} min (≈ ${f1(kLo)}–${f1(kHi)} km)' : '${f1(kmR.start)} à ${f1(kmR.end)} km';
     return Scaffold(
       appBar: AppBar(title: const Text('Boucles autour de chez moi', style: TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
@@ -609,8 +612,8 @@ class _BouclesPageState extends State<BouclesPage> {
               const Spacer(),
               Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
             ]),
-            if (!byTime) Slider(value: km, min: 2, max: 20, divisions: 36, onChanged: (v) => setState(() => km = v)),
-            if (byTime) Slider(value: min, min: 15, max: 120, divisions: 21, onChanged: (v) => setState(() => min = v)),
+            if (!byTime) RangeSlider(values: kmR, min: 2, max: 20, divisions: 36, labels: RangeLabels(f1(kmR.start), f1(kmR.end)), onChanged: (v) => setState(() => kmR = v)),
+            if (byTime) RangeSlider(values: minR, min: 15, max: 120, divisions: 21, labels: RangeLabels('${minR.start.round()} min', '${minR.end.round()} min'), onChanged: (v) => setState(() => minR = v)),
             if (byTime) Text(myPace == null ? 'Calculé avec une allure de 6’30 /km.' : 'Calculé avec ton allure récente.', style: const TextStyle(color: kMuted, fontSize: 12)),
             const SizedBox(height: 8),
             SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : search, icon: const Icon(Icons.loop), label: const Text('Chercher des boucles'))),
