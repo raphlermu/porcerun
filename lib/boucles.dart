@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'look.dart';
 import 'gpx.dart';
+import 'home_address.dart';
 import 'main.dart';
 import 'map.dart';
 import 'parcours.dart';
@@ -312,6 +313,7 @@ class BouclesPage extends StatefulWidget {
 
 class _BouclesPageState extends State<BouclesPage> {
   Pt? home;
+  String? homeLabel;
   bool useHome = true;
   bool byTime = false;
   int terrain = 0; // 0 peu importe, 1 routes seulement, 2 chemins
@@ -333,7 +335,12 @@ class _BouclesPageState extends State<BouclesPage> {
     try {
       final p = await SharedPreferences.getInstance();
       final la = p.getDouble('home_lat'), lo = p.getDouble('home_lon');
-      if (la != null && lo != null && mounted) setState(() => home = Pt(la, lo));
+      if (la != null && lo != null && mounted) {
+        setState(() {
+          home = Pt(la, lo);
+          homeLabel = p.getString('home_label');
+        });
+      }
     } catch (_) {}
     if (myPace == null) {
       await loadMyPace();
@@ -356,21 +363,50 @@ class _BouclesPageState extends State<BouclesPage> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
   }
 
-  Future<void> setHome() async {
-    final h = await here();
-    if (h == null) {
-      snack('Position introuvable. Active la localisation.');
-      return;
-    }
+  /// Ouvre l'écran d'adresse ; rien n'est remplacé tant qu'on n'a pas enregistré
+  Future<void> editHome() async {
+    final a = await Navigator.push<FoundAddress>(context, MaterialPageRoute(builder: (_) => HomeAddressPage(current: homeLabel, currentAt: home)));
+    if (a == null) return;
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setDouble('home_lat', h.lat);
-      await p.setDouble('home_lon', h.lon);
+      await p.setDouble('home_lat', a.at.lat);
+      await p.setDouble('home_lon', a.at.lon);
+      await p.setString('home_label', a.label);
     } catch (_) {}
-    if (mounted) setState(() {
-          home = h;
-          useHome = true;
-        });
+    if (mounted) {
+      setState(() {
+        home = a.at;
+        homeLabel = a.label;
+        useHome = true;
+      });
+    }
+  }
+
+  /// Un choix de départ : toute la ligne se touche
+  Widget startChoice({required bool on, required IconData icon, required String title, required String sub, required VoidCallback onTap, Widget? trailing}) {
+    return Material(
+      color: on ? kYellow.withValues(alpha: .12) : Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: on ? kYellow : const Color(0x558E9197), width: on ? 2 : 1.2)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+          child: Row(children: [
+            Icon(icon, size: 28, color: on ? kYellow : kMuted),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kMuted, fontSize: 14, height: 1.25)),
+              ]),
+            ),
+            if (trailing != null) trailing,
+          ]),
+        ),
+      ),
+    );
   }
 
   double _k(double m) => (m * 60 / (myPace ?? 390)).clamp(1.5, 30.0).toDouble();
@@ -378,9 +414,14 @@ class _BouclesPageState extends State<BouclesPage> {
   double get kHi => byTime ? _k(minR.end) : kmR.end;
 
   Future<void> search() async {
+    if (useHome && home == null) {
+      await editHome();
+      if (!mounted || home == null) return;
+    }
     final Pt? s = useHome ? home : await here();
+    if (!mounted) return;
     if (s == null) {
-      snack(useHome ? 'Définis d’abord ton domicile.' : 'Position introuvable. Active la localisation.');
+      snack('Position introuvable. Active la localisation.');
       return;
     }
     final lo = kLo, hi = kHi;
@@ -597,18 +638,22 @@ class _BouclesPageState extends State<BouclesPage> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Départ', style: TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
-            if (home == null)
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Place-toi devant chez toi, puis touche le bouton. Ton domicile reste sur ce téléphone, il n’est jamais partagé.', style: TextStyle(color: kMuted, height: 1.3)),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(onPressed: setHome, icon: const Icon(Icons.home_outlined), label: const Text('Mon domicile = ma position')),
-              ])
-            else
-              Wrap(spacing: 8, children: [
-                ChoiceChip(label: const Text('🏠 Chez moi'), selected: useHome, onSelected: (_) => setState(() => useHome = true)),
-                ChoiceChip(label: const Text('📍 Ma position'), selected: !useHome, onSelected: (_) => setState(() => useHome = false)),
-                ActionChip(label: const Text('Changer mon domicile'), onPressed: setHome),
-              ]),
+            startChoice(
+              on: useHome,
+              icon: Icons.home,
+              title: 'Chez moi',
+              sub: home == null ? 'Touche ici pour taper ton adresse' : (homeLabel ?? 'Position enregistrée, sans adresse'),
+              onTap: () => home == null ? editHome() : setState(() => useHome = true),
+              trailing: home == null ? const Icon(Icons.chevron_right) : TextButton(onPressed: editHome, child: Text(homeLabel == null ? 'Taper' : 'Modifier', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+            ),
+            const SizedBox(height: 8),
+            startChoice(
+              on: !useHome,
+              icon: Icons.my_location,
+              title: 'Là où je suis',
+              sub: 'Ma position GPS au moment de chercher',
+              onTap: () => setState(() => useHome = false),
+            ),
             const SizedBox(height: 14),
             const Text('Terrain', style: TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),

@@ -70,6 +70,7 @@ const kWhatsNew = <String>[
   'Pause automatique : le chrono s\u2019arrête tout seul quand tu t\u2019arrêtes (feu rouge, lacet) et repart quand tu reprends (désactivable dans Préférences)',
   'Boucles autour de chez moi : choisis une distance ou une durée, l\u2019appli propose des boucles avec leur trafic (très calme, plutôt calme, routes passantes) (bouton « Créer ma boucle » sur l\u2019accueil), avec les sentiers balisés et fréquentés mis en avant, à regarder en grand sur la carte avant de partir',
   'Boucles : choisis une fourchette (de 6 à 9 km par exemple) ; difficulté, dénivelé, durée et part de chemins et de routes affichés pour chaque boucle',
+  'Créer ma boucle : tape ton adresse pour partir de chez toi, ou pars de là où tu es',
   'Nouvelle mise en page : gros boutons sur l\u2019accueil, noms sous les icônes du bas, bouton Courir au centre',
   'Mode nuit : automatique le soir, ou à ton choix dans Préférences',
   'Une courte vidéo de présentation de l\u2019appli au premier démarrage',
