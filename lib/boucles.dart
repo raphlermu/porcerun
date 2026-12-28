@@ -30,6 +30,7 @@ class Boucle {
   double passantes = 0; // part du trajet sur routes passantes
   double nature = 0; // part du trajet sur chemins non goudronnés
   double? dplus; // dénivelé positif en mètres (null = indisponible)
+  double prive = 0; // mètres sur des voies signalées privées ou des allées de propriété (hors départ et arrivée)
   double pop = 0; // part du trajet sur sentiers balisés / très fréquentés par les coureurs et randonneurs
 }
 
@@ -215,7 +216,7 @@ Future<void> _rateTrace(Boucle b) async {
       _mapErr = '${_mapErr.split(' ').first} V${rs.statusCode}';
       return;
     }
-    var tot = 0.0, sum = 0.0, busy = 0.0, paths = 0.0, nat = 0.0;
+    var tot = 0.0, sum = 0.0, busy = 0.0, paths = 0.0, nat = 0.0, priv = 0.0;
     for (final x in ((jsonDecode(body) as Map)['edges'] as List? ?? [])) {
       final m = x as Map;
       final len = (m['length'] as num?)?.toDouble() ?? 0;
@@ -232,6 +233,7 @@ Future<void> _rateTrace(Boucle b) async {
       final sf = '${m['surface']}';
       final sc = _score({'highway': way, 'maxspeed': m['speed_limit']});
       tot += len;
+      if (use == 'driveway' || use == 'parking_aisle') priv += len * 1000; // longueurs en km
       sum += sc * len;
       if (sc >= 5) busy += len;
       if (sc <= .5) paths += len;
@@ -242,6 +244,7 @@ Future<void> _rateTrace(Boucle b) async {
     b.passantes = busy / tot;
     b.chemins = paths / tot;
     b.nature = nat / tot;
+    b.prive = priv;
     b.grade = _gradeOf(sum / tot, b.passantes);
   } catch (_) {
     _mapErr = '${_mapErr.split(' ').first} V0';
@@ -271,6 +274,20 @@ bool _off(Map t) {
   const sf = {'unpaved', 'gravel', 'dirt', 'ground', 'grass', 'sand', 'mud', 'earth', 'fine_gravel', 'compacted', 'pebblestone', 'woodchips'};
   return h.contains('${t['highway']}') || sf.contains('${t['surface']}');
 }
+
+/// Voie sans accès public d'après OpenStreetMap, ou allée de propriété / parking
+bool _prive(Map t) {
+  const non = {'private', 'no', 'customers', 'residents', 'permit', 'agricultural', 'forestry', 'delivery', 'military'};
+  const oui = {'yes', 'designated', 'permissive', 'public', 'official'};
+  final foot = '${t['foot']}', access = '${t['access']}';
+  if (oui.contains(foot)) return false;
+  if (non.contains(foot) || non.contains(access)) return true;
+  if (oui.contains(access)) return false;
+  return const {'driveway', 'parking_aisle', 'drive-through'}.contains('${t['service']}');
+}
+
+/// Au-delà, la boucle est écartée (en dessous : simple croisement d'une allée)
+const _maxPrive = 50.0;
 
 /// Dénivelé de chaque boucle (altitudes Open-Meteo)
 Future<void> _elev(List<Boucle> l) async {
@@ -347,6 +364,7 @@ Future<void> _rate(List<Boucle> l) async {
     if (tags is! Map || g is! List || g.length < 2) continue;
     final sc = _score(tags);
     final off = _off(tags) ? 1.0 : 0.0;
+    final pv = _prive(tags) ? 1.0 : 0.0;
     final pp = (_pop(tags) || relIds.contains(el['id'])) ? 1.0 : 0.0;
     for (var i = 1; i < g.length; i++) {
       final a = g[i - 1] as Map, b = g[i] as Map;
@@ -357,15 +375,17 @@ Future<void> _rate(List<Boucle> l) async {
       for (var k = 0; k <= steps; k++) {
         final t = k / steps;
         final la2 = la + (lb - la) * t, lo2 = lo + (ob - lo) * t;
-        grid.putIfAbsent(_key(la2, lo2), () => []).add([la2, lo2, sc, off, pp]);
+        grid.putIfAbsent(_key(la2, lo2), () => []).add([la2, lo2, sc, off, pp, pv]);
       }
     }
   }
   for (final b in l) {
-    var sum = 0.0, cnt = 0, busy = 0, paths = 0, nat = 0, popn = 0;
-    for (final p in _sample(b.pts, 25)) {
+    var sum = 0.0, cnt = 0, busy = 0, paths = 0, nat = 0, popn = 0, priv = 0;
+    final sm = _sample(b.pts, 25);
+    for (var i = 0; i < sm.length; i++) {
+      final p = sm[i];
       final cy = (p.lat * 4453).floor(), cx = (p.lon * 2900).floor();
-      var best = 25.0, sc = 1.0, of = 0.0, pq = 0.0;
+      var best = 25.0, sc = 1.0, of = 0.0, pq = 0.0, pv = 0.0;
       for (var dy = -1; dy <= 1; dy++) {
         for (var dx = -1; dx <= 1; dx++) {
           final c = grid[(cy + dy) * 100000 + (cx + dx)];
@@ -377,6 +397,7 @@ Future<void> _rate(List<Boucle> l) async {
               sc = q[2];
               of = q[3];
               pq = q[4];
+              pv = q[5];
             }
           }
         }
@@ -387,6 +408,8 @@ Future<void> _rate(List<Boucle> l) async {
       if (sc <= .5) paths++;
       if (of > 0) nat++;
       if (pq > 0) popn++;
+      // les 150 premiers et derniers mètres ne comptent pas : c'est peut-être l'allée de la maison
+      if (pv > 0 && i >= 6 && i < sm.length - 6) priv++;
     }
     if (cnt == 0) continue;
     final avg = sum / cnt;
@@ -394,6 +417,7 @@ Future<void> _rate(List<Boucle> l) async {
     b.chemins = paths / cnt;
     b.nature = nat / cnt;
     b.pop = popn / cnt;
+    b.prive = priv * 25.0;
     b.grade = _gradeOf(avg, b.passantes);
   }
 }
@@ -547,18 +571,24 @@ class _BouclesPageState extends State<BouclesPage> {
     try {
       await _elev(found);
     } catch (_) {}
-    var keep = found;
+    // on écarte les boucles qui passent par des voies privées
+    final ok = found.where((b) => b.prive <= _maxPrive).toList();
     var note = '';
+    if (ok.isEmpty && found.isNotEmpty) {
+      note = 'Toutes ces boucles passent par une voie signalée privée. Essaie une autre distance ou un autre départ.';
+      ok.addAll(found);
+    }
+    var keep = ok;
     if (terrain == 1) {
-      final r = found.where((b) => b.grade == null || b.nature < .06).toList();
+      final r = ok.where((b) => b.grade == null || b.nature < .06).toList();
       if (r.isNotEmpty) {
         keep = r;
-      } else if (found.isNotEmpty) {
-        note = 'Aucune boucle 100 % route ici : ce sont les moins boisées.';
-        keep = [...found]..sort((a, b) => a.nature.compareTo(b.nature));
+      } else if (ok.isNotEmpty) {
+        note = '${note.isEmpty ? '' : '$note '}Aucune boucle 100 % route ici : ce sont les moins boisées.';
+        keep = [...ok]..sort((a, b) => a.nature.compareTo(b.nature));
       }
     } else if (terrain == 2) {
-      keep = [...found]..sort((a, b) => (b.pop + b.nature * .6).compareTo(a.pop + a.nature * .6));
+      keep = [...ok]..sort((a, b) => (b.pop + b.nature * .6).compareTo(a.pop + a.nature * .6));
     }
     if (terrain != 2) keep.sort((a, b) {
       final ga = a.grade ?? 'Z', gb = b.grade ?? 'Z';
@@ -678,6 +708,7 @@ class _BouclesPageState extends State<BouclesPage> {
         leg(cc, 'Chemins ${pc(ch)} %'),
         leg(cr, 'Routes calmes ${pc(ca)} %'),
         leg(cp, 'Routes passantes ${pc(pa)} %'),
+        if (b.prive > _maxPrive) leg(const Color(0xFF6B4BA3), 'Voie privée possible ${b.prive.round()} m'),
         if (b.pop >= .15) leg(const Color(0xFFEC6A33), 'Sentiers fréquentés ${pc(b.pop)} %'),
       ]),
     ]);
@@ -785,7 +816,7 @@ class _BouclesPageState extends State<BouclesPage> {
         if (res.isNotEmpty && !busy)
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 4, 4, 20),
-            child: Text('Le niveau de trafic est une estimation d’après le type de routes (OpenStreetMap), pas le trafic en direct. Garde l’œil ouvert sur place, et porte une frontale ou du réfléchissant de nuit.', style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.35)),
+            child: Text('Le niveau de trafic est une estimation d’après le type de routes (OpenStreetMap), pas le trafic en direct. Les voies signalées privées sont évitées, mais la carte ne les connaît pas toutes : si tu vois un panneau ou une barrière, fais demi-tour. Garde l’œil ouvert sur place, et porte une frontale ou du réfléchissant de nuit.', style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.35)),
           ),
       ]),
     );
