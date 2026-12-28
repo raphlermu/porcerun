@@ -49,13 +49,20 @@ jobs:
           else:
               raise SystemExit("Build pas encore traité")
           bid = b["id"]
-          r = requests.post(f"{API}/betaGroups/{gid}/relationships/builds", headers=h(), json={"data": [{"type": "builds", "id": bid}]})
-          print("ajout au groupe", r.status_code, r.text[:300])
+          # juste après le traitement, Apple peut répondre 404 pendant quelques minutes
+          for _ in range(20):
+              r = requests.post(f"{API}/betaGroups/{gid}/relationships/builds", headers=h(), json={"data": [{"type": "builds", "id": bid}]})
+              print("ajout au groupe", r.status_code, r.text[:300], flush=True)
+              if r.status_code < 300 or r.status_code == 409:
+                  break
+              time.sleep(30)
+          else:
+              raise SystemExit("Ajout au groupe impossible")
           # une seule build à la fois peut être vérifiée par Apple : on réessaie si une autre est en cours
           for _ in range(40):
               r = requests.post(f"{API}/betaAppReviewSubmissions", headers=h(), json={"data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": bid}}}}})
               print("soumission Apple", r.status_code, r.text[:400], flush=True)
-              if r.status_code < 300 or r.status_code == 409:
+              if r.status_code < 300 or r.status_code == 409 or "ALREADY" in r.text.upper():
                   break
               time.sleep(60)
           PY
