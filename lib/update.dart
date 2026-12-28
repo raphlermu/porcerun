@@ -63,6 +63,8 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Actus : publie des photos, des vidéos ou un mot, même sans avoir couru',
+  'Une sortie de groupe reste affichée jusqu\u2019à 22 h au moins, et se partage dans les Actus',
   'Voir une boucle avant de partir : Play montre le sens du parcours, et la barre se glisse au doigt',
   'Créer ma boucle : choisis « De jour » (forêt possible) ou « De nuit » (rues seulement)',
   'Créer ma boucle : « Rues du village » reste dans le village, bien pour une nocturne',

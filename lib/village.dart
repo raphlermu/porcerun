@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 import 'look.dart';
+import 'posts.dart';
 import 'main.dart';
 import 'social.dart';
 import 'gpx.dart';
@@ -25,6 +26,8 @@ class _FeedPageState extends State<FeedPage> {
   List<Map<String, dynamic>> acts = [], month = [], live = [];
   List<String> news = [];
   Map<String, dynamic>? annonce;
+  List<Post> posts = [];
+  bool tousPosts = false;
   Map<String, Set<String>> kudos = {};
   Map<String, List<Map<String, dynamic>>> coms = {};
   bool loading = true;
@@ -62,6 +65,9 @@ class _FeedPageState extends State<FeedPage> {
         final an = await sb.from('announcements').select().order('created_at', ascending: false).limit(1);
         annonce = an.isEmpty ? null : Map<String, dynamic>.from(an.first);
       } catch (_) {}
+      try {
+        posts = await loadPosts();
+      } catch (_) {} // pas encore activé sur le serveur
       final tot = <String, double>{};
       for (final r in b) {
         if (r['sport'] == 'marche') continue;
@@ -123,6 +129,11 @@ class _FeedPageState extends State<FeedPage> {
     } catch (_) {}
   }
 
+  Future<void> publier() async {
+    final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const NewPostPage()));
+    if (ok == true) load();
+  }
+
   Widget title(IconData i, String t) => Padding(
         padding: const EdgeInsets.only(top: 18, bottom: 8),
         child: Row(children: [Icon(i, color: kYellow), const SizedBox(width: 8), Text(t, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800))]),
@@ -158,6 +169,16 @@ class _FeedPageState extends State<FeedPage> {
                       ])),
                     ]),
                   ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, minimumSize: const Size(0, 54), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                  onPressed: publier,
+                  icon: const Icon(Icons.add_a_photo),
+                  label: const Text('Publier une photo, une vidéo, un mot', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                ),
+                for (final p in posts.take(tousPosts ? posts.length : 4))
+                  Padding(padding: const EdgeInsets.only(top: 12), child: PostCard(key: ValueKey(p.id), p: p, onDeleted: load)),
+                if (!tousPosts && posts.length > 4) TextButton(onPressed: () => setState(() => tousPosts = true), child: Text('Voir les ${posts.length - 4} autres publications', style: const TextStyle(fontWeight: FontWeight.w800))),
                 if (news.isNotEmpty) ...[
                   title(Icons.campaign, 'Les nouvelles du village'),
                   Glass(

@@ -132,21 +132,23 @@ Future<void> loadAll({bool light = false}) async {
     }
   }
   final now = DateTime.now();
-  final list = <Run>[];
+  final list = <Run>[], finies = <Run>[]; // les finies passent après celles à venir
   for (final r in rr) {
     final run = Run.fromRow(r, regs[r['id'] as String] ?? <String>{}, uid);
-    // une course disparaît 2 h après son heure de départ
+    // une course reste affichée jusqu'à 22 h le jour même, et au moins 4 h après le départ
     var start = run.startAt;
     if (start == null) {
       final m = RegExp(r'(\d{1,2})\s*[hH:]\s*(\d{0,2})').firstMatch(run.slot);
       final d = DateTime(run.date.year, run.date.month, run.date.day);
       start = m == null ? d.add(const Duration(hours: 22)) : d.add(Duration(hours: int.parse(m.group(1)!), minutes: int.tryParse(m.group(2) ?? '') ?? 0));
     }
-    if (start.add(const Duration(hours: 2)).isAfter(now)) list.add(run);
+    final soir = DateTime(start.year, start.month, start.day, 22), apres = start.add(const Duration(hours: 4));
+    if ((apres.isAfter(soir) ? apres : soir).isAfter(now)) (start.add(const Duration(hours: 2)).isAfter(now) ? list : finies).add(run);
   }
   runs
     ..clear()
-    ..addAll(list);
+    ..addAll(list)
+    ..addAll(finies);
 }
 
 Future<void> joinRun(Run r) async {

@@ -20,6 +20,7 @@ import 'sante.dart';
 import 'watch.dart';
 import 'tour.dart';
 import 'intro.dart';
+import 'posts.dart';
 import 'boucles.dart';
 import 'splash.dart';
 import 'village.dart';
@@ -423,6 +424,7 @@ class _HomeShellState extends State<HomeShell> {
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: Icon(Icons.add_a_photo, color: kYellow), title: const Text('Publier dans les Actus', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Photos, vidéos ou juste un mot'), onTap: () => Navigator.pop(c, 5)),
           ListTile(leading: Icon(Icons.ios_share, color: kYellow), title: const Text('Partager une sortie', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Tracé, temps, un petit texte et une photo'), onTap: () => Navigator.pop(c, 0)),
           ListTile(leading: Icon(Icons.event_available, color: kYellow), title: const Text('Programmer une sortie', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Propose une sortie de groupe'), onTap: () => Navigator.pop(c, 1)),
           ListTile(leading: Icon(Icons.celebration, color: kYellow), title: const Text('Créer un événement', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Nocturne, sortie de Noël… préparé à l\u2019avance'), onTap: () => Navigator.pop(c, 3)),
@@ -431,7 +433,10 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
     if (!mounted || c == null) return;
-    if (c == 0) {
+    if (c == 5) {
+      await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const NewPostPage()));
+      if (mounted) setState(() => tab = 1);
+    } else if (c == 0) {
       await sharePost(context);
       if (mounted) setState(() => tab = 1);
     } else if (c == 1 || c == 3) {
@@ -1223,6 +1228,13 @@ class _RunDetailState extends State<RunDetail> {
         Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SizedBox(height: 14),
         WeatherCard(date: r.date, slot: r.slot),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, minimumSize: const Size(0, 52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NewPostPage(runLabel: '${r.event ?? 'Sortie de groupe'} · ${r.long}'))),
+          icon: const Icon(Icons.add_a_photo),
+          label: const Text('Partager dans les Actus', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        ),
         const SizedBox(height: 16),
         if (r.organizer.isNotEmpty && r.organizer == me?.id) ...[
           Row(children: [
