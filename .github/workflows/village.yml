@@ -1,6 +1,10 @@
 name: Envoyer au groupe Village
 on:
   workflow_dispatch:
+    inputs:
+      build:
+        description: Numéro de la build iPhone à envoyer
+        required: true
   workflow_run:
     workflows: ["iOS TestFlight"]
     types: [completed]
@@ -14,6 +18,8 @@ jobs:
       KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      # numéro exact attendu : sinon Apple peut encore donner la build d'avant
+      BUILD: ${{ inputs.build || github.event.workflow_run.run_number }}
     steps:
       - run: pip install pyjwt cryptography requests
       - name: Ajouter le dernier build au groupe Village (testeurs du lien public)
@@ -30,19 +36,26 @@ jobs:
           if not g:
               raise SystemExit("Groupe Village introuvable")
           gid = g[0]["id"]
-          # attendre que le dernier build envoyé soit traité par Apple
+          # attendre que ce build-là soit traité par Apple
+          want = os.environ["BUILD"]
           for _ in range(50):
-              b = requests.get(f"{API}/builds?filter[app]={APP}&sort=-uploadedDate&limit=1", headers=h()).json()["data"][0]
-              st = b["attributes"]["processingState"]
-              print("build", b["attributes"]["version"], st)
+              d = requests.get(f"{API}/builds?filter[app]={APP}&filter[version]={want}&sort=-uploadedDate&limit=1", headers=h()).json().get("data") or []
+              st = d[0]["attributes"]["processingState"] if d else "pas encore reçu"
+              print("build", want, st, flush=True)
               if st == "VALID":
+                  b = d[0]
                   break
-              time.sleep(60)
+              time.sleep(30)
           else:
               raise SystemExit("Build pas encore traité")
           bid = b["id"]
           r = requests.post(f"{API}/betaGroups/{gid}/relationships/builds", headers=h(), json={"data": [{"type": "builds", "id": bid}]})
           print("ajout au groupe", r.status_code, r.text[:300])
-          r = requests.post(f"{API}/betaAppReviewSubmissions", headers=h(), json={"data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": bid}}}}})
-          print("soumission Apple", r.status_code, r.text[:300])
+          # une seule build à la fois peut être vérifiée par Apple : on réessaie si une autre est en cours
+          for _ in range(40):
+              r = requests.post(f"{API}/betaAppReviewSubmissions", headers=h(), json={"data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": bid}}}}})
+              print("soumission Apple", r.status_code, r.text[:400], flush=True)
+              if r.status_code < 300 or r.status_code == 409:
+                  break
+              time.sleep(60)
           PY
