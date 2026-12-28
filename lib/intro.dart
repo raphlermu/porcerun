@@ -47,6 +47,14 @@ class _IntroVideoPageState extends State<IntroVideoPage> {
   late final VideoPlayerController c;
   bool ready = false;
   bool done = false;
+  bool parti = false;
+
+  /// Un appui n'importe où, ou le bouton, ferme la vidéo (une seule fois)
+  void fermer() {
+    if (parti) return;
+    parti = true;
+    Navigator.pop(context, true);
+  }
 
   @override
   void initState() {
@@ -58,7 +66,9 @@ class _IntroVideoPageState extends State<IntroVideoPage> {
       c.setVolume(0);
       c.play();
     }).catchError((_) {
-      if (mounted) Navigator.pop(context, false);
+      if (!mounted || parti) return;
+      parti = true;
+      Navigator.pop(context, false);
     });
     c.addListener(() {
       final v = c.value;
@@ -80,7 +90,10 @@ class _IntroVideoPageState extends State<IntroVideoPage> {
       canPop: widget.canSkip,
       child: Scaffold(
         backgroundColor: Colors.black,
-        body: SafeArea(
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: fermer,
+          child: SafeArea(
           child: Column(children: [
             Expanded(
               child: Center(
@@ -97,12 +110,13 @@ class _IntroVideoPageState extends State<IntroVideoPage> {
                 height: 52,
                 child: FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: kOrange, disabledBackgroundColor: Colors.white12),
-                  onPressed: done || widget.canSkip ? () => Navigator.pop(context, true) : null,
-                  child: Text(done ? 'C’est parti !' : (widget.canSkip ? 'Passer' : 'Regarde la présentation…'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  onPressed: fermer,
+                  child: Text(done ? 'C’est parti !' : 'Passer', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                 ),
               ),
             ),
           ]),
+        ),
         ),
       ),
     );

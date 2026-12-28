@@ -7,7 +7,7 @@ final _splashEnd = Completer<void>();
 /// Se termine quand la vidéo de lancement a disparu : aucune fenêtre ne doit s'ouvrir avant
 Future<void> get splashDone => _splashEnd.future.timeout(const Duration(seconds: 15), onTimeout: () {});
 
-/// Vidéo de lancement (6 s), toujours vue en entier
+/// Vidéo de lancement (6 s)
 class SplashGate extends StatefulWidget {
   const SplashGate({super.key, required this.child});
   final Widget child;
@@ -77,7 +77,7 @@ class _SplashGateState extends State<SplashGate> {
               duration: const Duration(milliseconds: 350),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () {},
+                onTap: finish, // un appui ferme la vidéo
                 child: ColoredBox(
                   color: const Color(0xFFEC6A33),
                   child: (ready && v != null)
