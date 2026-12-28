@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'gpx.dart';
-import 'main.dart';
+import 'look.dart';
 import 'map.dart';
 
 /// Carte d'un parcours avec lecture : Play / Pause, barre à glisser au doigt, trois vitesses
