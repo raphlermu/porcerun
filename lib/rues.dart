@@ -57,6 +57,7 @@ class Rues {
     try {
       final c = HttpClient()..connectionTimeout = const Duration(seconds: 12);
       final rq = await c.postUrl(Uri.parse('https://overpass-api.de/api/interpreter'));
+      rq.headers.set('User-Agent', 'Porcerun/1.0 (fr.raphael.runapp)'); // sans nom d'appli, le serveur refuse (406)
       rq.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
       rq.write('data=${Uri.encodeQueryComponent(q)}');
       final j = jsonDecode(await (await rq.close()).transform(utf8.decoder).join()) as Map<String, dynamic>;

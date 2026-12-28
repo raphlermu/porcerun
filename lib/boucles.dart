@@ -137,23 +137,93 @@ Future<Boucle?> _loop(Pt home, double targetKm, double bearing) async {
   return null;
 }
 
+const _ua = 'Porcerun/1.0 (fr.raphael.runapp)';
+
+/// Dernière erreur des services de cartes, affichée si le détail manque
+String _mapErr = '';
+
 Future<List<Map>> _overpass(String q) async {
   const hosts = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
   for (final h in hosts) {
     try {
       final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
       final rq = await c.postUrl(Uri.parse(h));
+      rq.headers.set('User-Agent', _ua); // sans nom d'appli, le serveur refuse (406)
       rq.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
       rq.write('data=${Uri.encodeQueryComponent(q)}');
-      final rs = await rq.close().timeout(const Duration(seconds: 50));
+      final rs = await rq.close().timeout(const Duration(seconds: 25));
       final body = await rs.transform(utf8.decoder).join();
       c.close();
-      if (rs.statusCode != 200 || !body.trimLeft().startsWith('{')) continue;
+      if (rs.statusCode != 200 || !body.trimLeft().startsWith('{')) {
+        _mapErr = 'O${rs.statusCode}';
+        continue;
+      }
       final j = jsonDecode(body) as Map<String, dynamic>;
       return [for (final x in (j['elements'] as List? ?? [])) x as Map];
-    } catch (_) {}
+    } catch (_) {
+      _mapErr = 'O0';
+    }
   }
   return [];
+}
+
+String _gradeOf(double avg, double busy) => (avg < 1.6 && busy < .03) ? 'A' : (avg < 2.6 && busy < .12) ? 'B' : 'C';
+
+/// Secours (Valhalla / OpenStreetMap) : type de voie et revêtement de chaque tronçon d'une boucle
+Future<void> _rateTrace(Boucle b) async {
+  final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  try {
+    final rq = await c.postUrl(Uri.parse('https://valhalla1.openstreetmap.de/trace_attributes'));
+    rq.headers.set('User-Agent', _ua);
+    rq.headers.contentType = ContentType.json;
+    rq.write(jsonEncode({
+      'shape': [for (final p in b.pts) {'lat': p.lat, 'lon': p.lon}],
+      'costing': 'pedestrian',
+      'shape_match': 'map_snap',
+      'filters': {
+        'attributes': ['edge.length', 'edge.road_class', 'edge.use', 'edge.surface', 'edge.speed_limit'],
+        'action': 'include',
+      },
+    }));
+    final rs = await rq.close().timeout(const Duration(seconds: 20));
+    final body = await rs.transform(utf8.decoder).join().timeout(const Duration(seconds: 20));
+    if (rs.statusCode != 200) {
+      _mapErr = '${_mapErr.split(' ').first} V${rs.statusCode}';
+      return;
+    }
+    var tot = 0.0, sum = 0.0, busy = 0.0, paths = 0.0, nat = 0.0;
+    for (final x in ((jsonDecode(body) as Map)['edges'] as List? ?? [])) {
+      final m = x as Map;
+      final len = (m['length'] as num?)?.toDouble() ?? 0;
+      if (len <= 0) continue;
+      final use = '${m['use']}';
+      final way = switch (use) {
+        'track' => 'track',
+        'path' || 'mountain_bike' => 'path',
+        'bridleway' => 'bridleway',
+        'footway' || 'sidewalk' || 'pedestrian' || 'pedestrian_crossing' || 'cycleway' || 'steps' => 'footway',
+        'living_street' => 'living_street',
+        _ => '${m['road_class']}' == 'service_other' ? 'service' : '${m['road_class']}',
+      };
+      final sf = '${m['surface']}';
+      final sc = _score({'highway': way, 'maxspeed': m['speed_limit']});
+      tot += len;
+      sum += sc * len;
+      if (sc >= 5) busy += len;
+      if (sc <= .5) paths += len;
+      final goudron = sf.startsWith('paved');
+      if (!goudron && (_off({'highway': way}) || const {'compacted', 'dirt', 'gravel', 'path', 'impassable'}.contains(sf))) nat += len;
+    }
+    if (tot <= 0) return;
+    b.passantes = busy / tot;
+    b.chemins = paths / tot;
+    b.nature = nat / tot;
+    b.grade = _gradeOf(sum / tot, b.passantes);
+  } catch (_) {
+    _mapErr = '${_mapErr.split(' ').first} V0';
+  } finally {
+    c.close(force: true);
+  }
 }
 
 /// Note de circulation d'un type de route : 0 = chemin, 9 = route très passante
@@ -220,7 +290,7 @@ bool _pop(Map t) {
 }
 
 /// Donne une note A / B / C à chaque boucle d'après les routes empruntées
-Future<void> _rate(List<Boucle> l, {bool solo = false}) async {
+Future<void> _rate(List<Boucle> l) async {
   if (l.isEmpty) return;
   var s = 90.0, n = -90.0, w = 180.0, e = -180.0;
   for (final b in l) {
@@ -233,11 +303,9 @@ Future<void> _rate(List<Boucle> l, {bool solo = false}) async {
   }
   final els = await _overpass('[out:json][timeout:40];way["highway"](${s - .0006},${w - .0009},${n + .0006},${e + .0009});out tags geom;');
   if (els.isEmpty) {
-    // requête trop lourde ou serveur occupé : on note chaque boucle séparément
-    if (!solo && l.length > 1) {
-      for (final b in l) {
-        await _rate([b], solo: true);
-      }
+    // serveur occupé : autre service, trois boucles à la fois
+    for (var i = 0; i < l.length; i += 3) {
+      await Future.wait(l.skip(i).take(3).map(_rateTrace));
     }
     return;
   }
@@ -302,7 +370,7 @@ Future<void> _rate(List<Boucle> l, {bool solo = false}) async {
     b.chemins = paths / cnt;
     b.nature = nat / cnt;
     b.pop = popn / cnt;
-    b.grade = (avg < 1.6 && b.passantes < .03) ? 'A' : (avg < 2.6 && b.passantes < .12) ? 'B' : 'C';
+    b.grade = _gradeOf(avg, b.passantes);
   }
 }
 
@@ -448,6 +516,7 @@ class _BouclesPageState extends State<BouclesPage> {
     }
     if (!mounted) return;
     setState(() => status = 'Calcul des chemins, du trafic et du dénivelé…');
+    _mapErr = '';
     try {
       await _rate(found);
     } catch (_) {}
@@ -524,7 +593,7 @@ class _BouclesPageState extends State<BouclesPage> {
                   const SizedBox(height: 10),
                   repart(b),
                   const SizedBox(height: 6),
-                  if (g == null) const Text('Le serveur des routes est occupé : relance la recherche pour voir les chemins et le trafic.', style: TextStyle(color: kMuted, height: 1.3)),
+                  if (g == null) Text(busy ? 'Calcul des chemins et des routes…' : 'Chemins et routes indisponibles : relance la recherche.${_mapErr.trim().isEmpty ? '' : ' (code ${_mapErr.trim()})'}', style: const TextStyle(color: kMuted, height: 1.3)),
                   const SizedBox(height: 10),
                   SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => go(b, n), icon: const Icon(Icons.directions_run), label: const Text('Courir cette boucle'))),
                 ]),
@@ -618,7 +687,7 @@ class _BouclesPageState extends State<BouclesPage> {
               const SizedBox(height: 10),
               repart(b),
               const SizedBox(height: 8),
-              if (g == null) const Text('Le serveur des routes est occupé : relance la recherche pour voir les chemins et le trafic.', style: TextStyle(color: kMuted, height: 1.3)),
+              if (g == null) Text(busy ? 'Calcul des chemins et des routes…' : 'Chemins et routes indisponibles : relance la recherche.${_mapErr.trim().isEmpty ? '' : ' (code ${_mapErr.trim()})'}', style: const TextStyle(color: kMuted, height: 1.3)),
               const SizedBox(height: 10),
               SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => go(b, n), icon: const Icon(Icons.directions_run), label: const Text('Courir cette boucle'))),
             ]),

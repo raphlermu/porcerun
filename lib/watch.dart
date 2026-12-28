@@ -92,7 +92,7 @@ Future<List<Map<String, dynamic>>> _chemins(List<Parcours> list) async {
   }
   const m = 0.01;
   final q = '[out:json][timeout:25];way["highway"~"^(track|path|footway|bridleway)\$"](${s - m},${w - m},${n + m},${e + m});out geom;';
-  final r = await http.post(Uri.parse('https://overpass-api.de/api/interpreter'), body: {'data': q}).timeout(const Duration(seconds: 30));
+  final r = await http.post(Uri.parse('https://overpass-api.de/api/interpreter'), headers: {'User-Agent': 'Porcerun/1.0 (fr.raphael.runapp)'}, body: {'data': q}).timeout(const Duration(seconds: 30));
   if (r.statusCode != 200) return [];
   final els = (jsonDecode(r.body)['elements'] as List?) ?? [];
   final out = <Map<String, dynamic>>[];
@@ -165,7 +165,7 @@ void watchStop() {
 Future<String?> surfaceAt(Pt p) async {
   try {
     final q = '[out:json][timeout:8];way(around:18,${p.lat},${p.lon})[highway];out tags 3;';
-    final r = await http.post(Uri.parse('https://overpass-api.de/api/interpreter'), body: {'data': q}).timeout(const Duration(seconds: 10));
+    final r = await http.post(Uri.parse('https://overpass-api.de/api/interpreter'), headers: {'User-Agent': 'Porcerun/1.0 (fr.raphael.runapp)'}, body: {'data': q}).timeout(const Duration(seconds: 10));
     final els = (jsonDecode(r.body)['elements'] as List?) ?? [];
     if (els.isEmpty) return null;
     final t = Map<String, dynamic>.from(els.first['tags'] as Map);
