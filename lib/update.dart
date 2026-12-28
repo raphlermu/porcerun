@@ -133,4 +133,4 @@ Future<void> showWhatsNew(BuildContext context, {bool silent = false}) async {
     );
   } catch (_) {}
 }
-// version publique du 19/12/2026
+// version publique du 28/12/2026 (après-midi)
