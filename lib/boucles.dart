@@ -120,17 +120,41 @@ Future<(List<Pt>, double)?> _foot(List<Pt> w) async {
 }
 
 /// Une boucle en triangle au départ de [home], dans la direction [bearing]
+/// Enlève les culs-de-sac : quand le tracé revient aussitôt sur ses pas, on coupe l'aller-retour
+List<Pt> _sansDemiTour(List<Pt> l) {
+  final out = <Pt>[];
+  for (final p in l) {
+    if (out.isNotEmpty && _m(out.last, p) < 1) continue;
+    if (out.length >= 2 && _m(out[out.length - 2], p) < 1) {
+      out.removeLast();
+      continue;
+    }
+    out.add(p);
+  }
+  return out;
+}
+
+double _lenKm(List<Pt> l) {
+  var d = 0.0;
+  for (var i = 1; i < l.length; i++) {
+    d += _m(l[i - 1], l[i]);
+  }
+  return d / 1000;
+}
+
 Future<Boucle?> _loop(Pt home, double targetKm, double bearing) async {
   var r = targetKm * 1000 / (3 * 1.35);
-  for (var it = 0; it < 2; it++) {
+  for (var it = 0; it < 3; it++) {
     final w = [home, _dest(home, bearing - math.pi / 6, r), _dest(home, bearing + math.pi / 6, r), home];
     final x = await _foot(w);
     if (x == null) return null;
-    final km = x.$2 / 1000;
+    final pts = _sansDemiTour(x.$1);
+    final km = _lenKm(pts);
+    if (pts.length < 10 || km < .3) return null;
     final err = (km - targetKm).abs() / targetKm;
-    if (err < .12 || it == 1) {
+    if (err < .12 || it == 2) {
       if (err > .3) return null;
-      return Boucle(x.$1, km, _backtrack(x.$1));
+      return Boucle(pts, km, _backtrack(pts));
     }
     r *= (targetKm / km).clamp(0.5, 2.0).toDouble();
   }
