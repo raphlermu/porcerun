@@ -143,7 +143,7 @@ class _FeedPageState extends State<FeedPage> {
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: load,
-              child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 30), children: [
+              child: ListView(padding: EdgeInsets.fromLTRB(16, 0, 16, 30 + MediaQuery.paddingOf(context).bottom), children: [
                 if (annonce != null)
                   Container(
                     margin: const EdgeInsets.only(top: 8),

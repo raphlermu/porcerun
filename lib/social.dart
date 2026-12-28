@@ -509,7 +509,7 @@ class _MessagesPageState extends State<MessagesPage> {
   Widget build(BuildContext context) {
     final list = convs.where((c) => (q.isEmpty || c.title.toLowerCase().contains(q)) && (g == null || okG(c.person))).toList();
     final others = crew.where((c) => (q.isNotEmpty || g != null) && (q.isEmpty || c.full.toLowerCase().contains(q)) && okG(c) && !convs.any((v) => v.person?.id == c.id)).toList();
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 20), children: [
+    return ListView(padding: EdgeInsets.fromLTRB(16, 20, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
       Row(children: [
         Expanded(child: Text('Messages', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
         IconButton(
@@ -1134,7 +1134,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final p = me;
     if (p == null) return const SizedBox();
     final preview = Profile(id: '', prenom: prenom.text.isEmpty ? '?' : prenom.text, nom: nom.text, age: 0, niveau: niveau, color: kAvatarColors[colorIdx], photo: photo);
-    return ListView(padding: const EdgeInsets.all(20), children: [
+    return ListView(padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.paddingOf(context).bottom), children: [
       Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
       const SizedBox(height: 12),
       const Text('Mon profil', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),

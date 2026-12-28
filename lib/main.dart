@@ -465,6 +465,7 @@ class _HomeShellState extends State<HomeShell> {
     if (tab >= pages.length) tab = 0;
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: Stack(children: [
         Positioned.fill(child: ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, i, __) => kThemes[i].snow ? const Snow() : const SizedBox())),
         Positioned.fill(child: Footsteps(trigger: tab, forward: stepsFwd)),
@@ -480,14 +481,14 @@ class _HomeShellState extends State<HomeShell> {
         )),
         ]),
       ),
-      bottomNavigationBar: ClipRect(
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: DecoratedBox(
-            decoration: BoxDecoration(border: Border(top: BorderSide(color: isDark(context) ? const Color(0x33FFFFFF) : const Color(0x22000000)))),
+      extendBody: true,
+      bottomNavigationBar: GlassBar(
             child: NavigationBar(
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        backgroundColor: isDark(context) ? const Color(0xF21A1D22) : Colors.white,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
         indicatorColor: kYellow,
         selectedIndex: tab,
         onDestinationSelected: (i) async {
@@ -509,15 +510,13 @@ class _HomeShellState extends State<HomeShell> {
           const NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Accueil'),
           const NavigationDestination(icon: Icon(Icons.newspaper), label: 'Actus'),
           NavigationDestination(
-            icon: Container(width: 62, height: 42, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.directions_run, color: Colors.white, size: 32)),
+            icon: Container(width: 62, height: 42, decoration: BoxDecoration(gradient: glassTint(kYellow), border: Border.all(color: const Color(0x88FFFFFF)), borderRadius: BorderRadius.circular(21), boxShadow: [BoxShadow(color: kYellow.withValues(alpha: .4), blurRadius: 10, offset: const Offset(0, 3))]), child: const Icon(Icons.directions_run, color: Colors.white, size: 32)),
             label: 'Courir',
           ),
           NavigationDestination(icon: Badge(isLabelVisible: unreadCount > 0, label: Text('$unreadCount'), child: const Icon(Icons.chat_bubble)), label: 'Messages'),
           const NavigationDestination(icon: Icon(Icons.person), label: 'Profil'),
         ],
             ),
-          ),
-        ),
       ),
     );
   }
@@ -535,13 +534,19 @@ class HomeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = main ? Colors.white : (isDark(context) ? const Color(0xFFF2F2F4) : kAsphalt);
+    final dark = isDark(context);
     return Material(
-      color: main ? kYellow : (isDark(context) ? const Color(0xFF1E2126) : Colors.white),
-      borderRadius: BorderRadius.circular(20),
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         onTap: onTap,
-        child: Padding(
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: main ? glassTint(kYellow) : LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: dark ? const [Color(0xD6343A44), Color(0xD61A1D22)] : const [Color(0xF7FFFFFF), Color(0xCCFFFFFF)]),
+            border: Border.all(color: main ? const Color(0x80FFFFFF) : (dark ? const Color(0x3DFFFFFF) : Colors.white), width: 1.2),
+            boxShadow: [BoxShadow(color: main ? kYellow.withValues(alpha: .3) : (dark ? const Color(0x66000000) : const Color(0x14000000)), blurRadius: 14, offset: const Offset(0, 4))],
+          ),
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(icon, size: 30, color: main ? Colors.white : kYellow),
@@ -577,7 +582,7 @@ class _RunsListState extends State<RunsList> {
   Widget build(BuildContext context) {
     final list = widget.onlyMine ? runs.where((r) => r.joined).toList() : runs;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.paddingOf(context).bottom),
       children: [
         if (!widget.onlyMine) ...[
           Stack(clipBehavior: Clip.none, children: [
@@ -2294,6 +2299,48 @@ class _SchedulePageState extends State<SchedulePage> {
 
 
 // Carte « verre dépoli » : translucide, bord clair et ombre douce
+/// Reflet de verre sur une couleur vive (bouton Courir)
+LinearGradient glassTint(Color c) => LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(c, Colors.white, .12)!, c, Color.lerp(c, Colors.black, .06)!], stops: const [0, .5, 1]);
+
+/// Barre du bas en verre : elle flotte, et la page passe floutée derrière
+class GlassBar extends StatelessWidget {
+  const GlassBar({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final dark = isDark(context);
+    final safe = MediaQuery.viewPaddingOf(context).bottom;
+    final solid = MediaQuery.highContrastOf(context); // réglage « augmenter le contraste » du téléphone
+    final r = BorderRadius.circular(32);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 0, 12, math.max(10, safe - 12)),
+      child: DecoratedBox(
+        decoration: BoxDecoration(borderRadius: r, boxShadow: [BoxShadow(color: dark ? const Color(0x80000000) : const Color(0x29000000), blurRadius: 24, offset: const Offset(0, 8))]),
+        child: ClipRRect(
+          borderRadius: r,
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: r,
+                border: Border.all(color: dark ? const Color(0x4DFFFFFF) : const Color(0xE6FFFFFF), width: 1.2),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: solid
+                      ? (dark ? const [Color(0xFF1A1D22), Color(0xFF1A1D22)] : const [Colors.white, Colors.white])
+                      : (dark ? const [Color(0xB3353B45), Color(0xA614171B)] : const [Color(0xD1FFFFFF), Color(0x9EFFFFFF)]),
+                ),
+              ),
+              child: MediaQuery.removePadding(context: context, removeBottom: true, child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class Glass extends StatelessWidget {
   const Glass({super.key, required this.child, this.radius = 20, this.padding = const EdgeInsets.all(16)});
   final Widget child;
@@ -2307,9 +2354,10 @@ class Glass extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: isDark(context) ? const [Color(0xE6262A31), Color(0xE6151719)] : const [Color(0xFFFFFFFF), Color(0xFFFFFFFF)],
+          // reflet en haut à gauche ; assez opaque pour que le texte reste net
+          colors: isDark(context) ? const [Color(0xD6343A44), Color(0xD61A1D22)] : const [Color(0xF7FFFFFF), Color(0xCCFFFFFF)],
         ),
-        border: Border.all(color: isDark(context) ? const Color(0x24FFFFFF) : const Color(0xFFE5E5E2)),
+        border: Border.all(color: isDark(context) ? const Color(0x3DFFFFFF) : Colors.white, width: 1.2),
         boxShadow: [
           BoxShadow(color: isDark(context) ? const Color(0x66000000) : const Color(0x14000000), blurRadius: 14, offset: const Offset(0, 4)),
           BoxShadow(color: isDark(context) ? const Color(0x14FFFFFF) : const Color(0xCCFFFFFF), blurRadius: 1, offset: const Offset(0, -1)),
