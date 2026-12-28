@@ -63,6 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Les courses de ta montre arrivent dès que tu reviens dans l\u2019appli ; bouton « Synchroniser mes sorties » dans Profil',
   'Encouragements : un bandeau sur l\u2019accueil montre qui court ; écris un mot ou envoie un vocal, il l\u2019entend en courant',
 ];
 

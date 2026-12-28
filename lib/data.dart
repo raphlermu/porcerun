@@ -243,18 +243,7 @@ Future<Stats?> myStats({DateTime? since}) async {
     all = await sb.from('activities').select('km,seconds,created_at').eq('user_id', uid).order('created_at', ascending: false);
   }
   // pas de marche, et pas de doublon : une même sortie peut venir de Porce'run, de la montre, de Strava… (fins à moins de 45 min d'écart)
-  final sorted = [for (final r in all) if (r['sport'] != 'marche') r]
-    ..sort((a, b) => (a['source'] == null ? 0 : 1).compareTo(b['source'] == null ? 0 : 1));
-  final kept = <Map>[];
-  final ends = <DateTime>[];
-  for (final r in sorted) {
-    final d = DateTime.tryParse('${r['created_at']}');
-    if (d == null) continue;
-    if (ends.any((e) => e.difference(d).inMinutes.abs() < 45)) continue;
-    ends.add(d);
-    kept.add(r);
-  }
-  kept.sort((a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'));
+  final kept = dedupeActs([for (final r in all) if (r['sport'] != 'marche') r]);
   final rows = kept.where((r) => since == null || (DateTime.tryParse('${r['created_at']}')?.isAfter(since) ?? false)).toList();
   var tk = 0.0, ts = 0, longest = 0.0, best = 0.0, wk = 0.0;
   final now = DateTime.now();
@@ -434,15 +423,17 @@ Future<void> touchSeen() async {
 List<Map<String, dynamic>> dedupeActs(List rows) {
   final sorted = [for (final r in rows) Map<String, dynamic>.from(r as Map)]
     ..sort((a, b) => (a['source'] == null ? 0 : 1).compareTo(b['source'] == null ? 0 : 1));
-  final ends = <String, List<DateTime>>{};
   final kept = <Map<String, dynamic>>[];
+  double km(Map r) => (r['km'] as num?)?.toDouble() ?? 0;
   for (final r in sorted) {
     final d = DateTime.tryParse('${r['created_at']}');
     if (d == null) continue;
-    final l = ends.putIfAbsent('${r['user_id']}', () => []);
-    if (l.any((e) => e.difference(d).inMinutes.abs() < 45)) continue;
-    l.add(d);
-    kept.add(r);
+    final i = kept.indexWhere((k) => '${k['user_id']}' == '${r['user_id']}' && DateTime.parse('${k['created_at']}').difference(d).inMinutes.abs() < 45);
+    if (i < 0) {
+      kept.add(r);
+    } else if (km(r) > km(kept[i]) * 1.4) {
+      kept[i] = r; // enregistrement coupé trop tôt : on garde la sortie complète
+    }
   }
   kept.sort((a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'));
   return kept;

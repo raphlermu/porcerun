@@ -261,7 +261,16 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+  /// Retour dans l'appli après une course à la montre : on relit Santé sans attendre un redémarrage
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || _LiveScreenState.ouverts > 0) return;
+    autoSante().then((ok) {
+      if (ok && mounted) setState(() {});
+    });
+  }
+
   bool stepsFwd = true;
   int tab = 0;
   Timer? watch;
@@ -269,6 +278,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     splashDone.then((_) => Future.delayed(const Duration(milliseconds: 1500))).then((_) async {
       if (!mounted) return;
       // une seule chose à la fois : vidéo de présentation, puis nouveautés (déjà dans la vidéo si elle vient de passer)
@@ -315,6 +325,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     watch?.cancel();
     pushOpen.removeListener(openFromPush);
     super.dispose();

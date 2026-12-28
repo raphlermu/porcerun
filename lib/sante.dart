@@ -118,8 +118,9 @@ Future<void> enregistrerSeances(List<Map<String, dynamic>> rows, DateTime start)
   rows.removeWhere((r) => oubliees.contains('${r['ext_id']}'));
   // ne pas réimporter une sortie déjà présente (Porce'run, autre source)
   try {
-    final have = await sb.from('activities').select('id,created_at,trace,bpm,bpm_max,elev,kcal,steps').eq('user_id', sb.auth.currentUser!.id).gte('created_at', start.toUtc().toIso8601String());
-    final ends = [for (final h in have) DateTime.tryParse('${h['created_at']}')].whereType<DateTime>().toList();
+    final have = await sb.from('activities').select('id,km,created_at,trace,bpm,bpm_max,elev,kcal,steps').eq('user_id', sb.auth.currentUser!.id).gte('created_at', start.toUtc().toIso8601String());
+    // une course arrêtée trop tôt dans Porce'run ne doit pas cacher la vraie, plus longue, de la montre
+    bool coupee(Map h, Map r) => ((r['km'] as num?) ?? 0) > ((h['km'] as num?) ?? 0) * 1.4;
     final seen = <DateTime>[];
     final merges = <(dynamic, Map<String, dynamic>)>[];
     rows.removeWhere((r) {
@@ -127,7 +128,7 @@ Future<void> enregistrerSeances(List<Map<String, dynamic>> rows, DateTime start)
       // sortie déjà enregistrée (ex. « Courir seul ») : on la complète avec le tracé et le cardio de la montre
       for (final h in have) {
         final e = DateTime.tryParse('${h['created_at']}');
-        if (e == null || e.difference(d).inMinutes.abs() >= 45) continue;
+        if (e == null || e.difference(d).inMinutes.abs() >= 45 || coupee(h, r)) continue;
         final up = <String, dynamic>{
           if (h['trace'] == null && r['trace'] != null) 'trace': r['trace'],
           if (h['bpm'] == null && r['bpm'] != null) 'bpm': r['bpm'],
@@ -138,7 +139,7 @@ Future<void> enregistrerSeances(List<Map<String, dynamic>> rows, DateTime start)
         };
         if (up.isNotEmpty) merges.add((h['id'], up));
       }
-      final dup = ends.any((e) => e.difference(d).inMinutes.abs() < 45) || seen.any((e) => e.difference(d).inMinutes.abs() < 45);
+      final dup = have.any((h) => (DateTime.tryParse('${h['created_at']}')?.difference(d).inMinutes.abs() ?? 999) < 45 && !coupee(h, r)) || seen.any((e) => e.difference(d).inMinutes.abs() < 45);
       if (!dup) seen.add(d);
       return dup;
     });
@@ -180,14 +181,22 @@ Future<void> santeOublier(String extId) async {
   } catch (_) {}
 }
 
-/// Synchro discrète au démarrage (si déjà autorisé), au plus 1 fois / 6 h
-Future<void> autoSante() async {
+DateTime? _dernierEssai;
+
+/// Synchro discrète au démarrage et au retour dans l'appli (si déjà autorisé), au plus toutes les 10 min
+Future<bool> autoSante() async {
+  final now = DateTime.now();
+  if (_dernierEssai != null && now.difference(_dernierEssai!).inMinutes < 10) return false;
+  _dernierEssai = now;
   try {
     final p = await SharedPreferences.getInstance();
     final last = DateTime.tryParse(p.getString('santeSync') ?? '');
-    if (last == null || DateTime.now().difference(last).inMinutes < 30) return;
+    if (last == null) return false;
     await importSante(days: 14);
-  } catch (_) {}
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 class SanteTile extends StatefulWidget {
@@ -209,15 +218,13 @@ class _SanteTileState extends State<SanteTile> {
   }
 
   @override
-  Widget build(BuildContext context) => done
-      ? const SizedBox.shrink()
-      : Padding(padding: const EdgeInsets.only(bottom: 10), child: Glass(padding: EdgeInsets.zero, child: tile()));
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 10), child: Glass(padding: EdgeInsets.zero, child: tile()));
 
   Widget tile() => ListTile(
         tileColor: Colors.transparent,
         leading: const Icon(Icons.favorite, color: Color(0xFFE24B4A)),
-        title: Text(Platform.isIOS ? 'Importer depuis Apple Santé' : 'Importer depuis Health Connect', style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(msg ?? 'Tes sorties des 2 derniers mois (Apple Watch, Garmin…) avec la fréquence cardiaque'),
+        title: Text(done ? 'Synchroniser mes sorties' : Platform.isIOS ? 'Importer depuis Apple Santé' : 'Importer depuis Health Connect', style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(msg ?? (done ? 'Il manque une course ? Touche ici pour relire ${Platform.isIOS ? 'Apple Santé' : 'Health Connect'}.' : 'Tes sorties des 2 derniers mois (Apple Watch, Garmin…) avec la fréquence cardiaque')),
         trailing: busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.download),
         onTap: busy
             ? null
