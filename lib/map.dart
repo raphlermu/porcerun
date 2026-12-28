@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -42,6 +43,41 @@ List<LatLng> smoothLine(List<LatLng> p, {int rounds = 2}) {
 // Carte façon Plans d'Apple : fond clair (ou satellite au choix), tracé orange fluide, parcours bleu.
 // En course (live), la carte suit le coureur avec un zoom doux ; à l'arrêt elle dézoome sur tout le parcours ;
 // si on la déplace au doigt, elle arrête de suivre jusqu'à ce qu'on touche « Recentrer ».
+/// Flèches régulières le long d'un tracé : position et angle (radians, 0 = nord)
+List<(LatLng, double)> directionArrows(List<LatLng> l, int n) {
+  if (l.length < 2) return const [];
+  final cos = math.cos(l.first.latitude * math.pi / 180);
+  final cum = <double>[0];
+  for (var i = 1; i < l.length; i++) {
+    final dy = (l[i].latitude - l[i - 1].latitude) * 111320, dx = (l[i].longitude - l[i - 1].longitude) * 111320 * cos;
+    cum.add(cum.last + math.sqrt(dx * dx + dy * dy));
+  }
+  final tot = cum.last;
+  if (tot < 100) return const [];
+  LatLng at(double d) {
+    final x = d.clamp(0.0, tot).toDouble();
+    var lo = 0, hi = cum.length - 1;
+    while (hi - lo > 1) {
+      final m = (lo + hi) ~/ 2;
+      if (cum[m] <= x) {
+        lo = m;
+      } else {
+        hi = m;
+      }
+    }
+    final s = cum[hi] - cum[lo], t = s <= 0 ? 0.0 : (x - cum[lo]) / s;
+    return LatLng(l[lo].latitude + (l[hi].latitude - l[lo].latitude) * t, l[lo].longitude + (l[hi].longitude - l[lo].longitude) * t);
+  }
+
+  final out = <(LatLng, double)>[];
+  for (var i = 0; i < n; i++) {
+    final d = tot * (i + .5) / n;
+    final a = at(d - 15), b = at(d + 15);
+    out.add((at(d), math.atan2((b.longitude - a.longitude) * cos, b.latitude - a.latitude)));
+  }
+  return out;
+}
+
 class SatMap extends StatefulWidget {
   const SatMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start});
   final Pt? start;
@@ -80,6 +116,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
   List<LatLng> _trailSmooth = const [];
   int _ptsLen = -1;
   List<LatLng> _ptsSmooth = const [];
+  List<(LatLng, double)> _arrows = const [];
 
   List<LatLng> get all => [...widget.points.map(ll), ...widget.trail.map(ll), if (widget.me != null) ll(widget.me!)];
 
@@ -200,6 +237,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
     if (widget.points.length != _ptsLen) {
       _ptsLen = widget.points.length;
       _ptsSmooth = smoothLine(widget.points.map(ll).toList());
+      _arrows = directionArrows(_ptsSmooth, widget.height > 220 ? 16 : 7);
     }
     final sat = Prefs.satellite.value;
     final routeColor = live ? kRouteBlue : kTrailOrange;
@@ -247,6 +285,23 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
                 PolylineLayer(polylines: [
                   Polyline(points: _trailSmooth, color: Colors.white, strokeWidth: 10, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                   Polyline(points: _trailSmooth, color: kTrailOrange, strokeWidth: 6, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                ]),
+              // sens du parcours (aperçu avant de partir)
+              if (!live)
+                MarkerLayer(markers: [
+                  for (final (at, angle) in _arrows)
+                    Marker(
+                      point: at,
+                      width: 22,
+                      height: 22,
+                      child: Transform.rotate(
+                        angle: angle,
+                        child: Container(
+                          decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: kTrailOrange, width: 2)),
+                          child: const Icon(Icons.arrow_upward_rounded, size: 15, color: Color(0xFF2A2D32)),
+                        ),
+                      ),
+                    ),
                 ]),
               MarkerLayer(markers: [
                 if (widget.points.isEmpty && widget.start != null) Marker(point: ll(widget.start!), width: 40, height: 40, child: const Icon(Icons.location_on, size: 40, color: Color(0xFFFF5A1F))),
