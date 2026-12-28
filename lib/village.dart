@@ -63,7 +63,7 @@ class _FeedPageState extends State<FeedPage> {
       } catch (_) {}
       coms = cm;
       try {
-        final an = await sb.from('announcements').select().order('created_at', ascending: false).limit(1);
+        final an = await sb.from('announcements').select().gte('created_at', now.subtract(const Duration(hours: 24)).toUtc().toIso8601String()).order('created_at', ascending: false).limit(1);
         annonce = an.isEmpty ? null : Map<String, dynamic>.from(an.first);
       } catch (_) {}
       try {
@@ -129,6 +129,26 @@ class _FeedPageState extends State<FeedPage> {
     } catch (_) {}
   }
 
+  /// Admin : retire l'annonce affichée, et les plus anciennes pour qu'elles ne reviennent pas
+  Future<void> enleverAnnonce() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Enlever cette annonce ?'),
+        content: const Text('Elle disparaît des Actus pour tout le monde.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')), FilledButton(style: FilledButton.styleFrom(backgroundColor: kOrange), onPressed: () => Navigator.pop(c, true), child: const Text('Enlever'))],
+      ),
+    );
+    if (ok != true || annonce == null) return;
+    try {
+      final r = await sb.from('announcements').delete().lte('created_at', '${annonce!['created_at']}').select('created_at');
+      if (r.isEmpty) throw Exception();
+      if (mounted) setState(() => annonce = null);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Impossible d\u2019enlever l\u2019annonce pour le moment.')));
+    }
+  }
+
   Future<void> publier() async {
     final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const NewPostPage()));
     if (ok == true) load();
@@ -167,6 +187,7 @@ class _FeedPageState extends State<FeedPage> {
                         if ('${annonce!['title'] ?? ''}'.isNotEmpty) Text('${annonce!['title']}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
                         Text('${annonce!['body']}', style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.3)),
                       ])),
+                      if (me?.admin == true) IconButton(tooltip: 'Enlever l\u2019annonce', onPressed: enleverAnnonce, icon: const Icon(Icons.close, color: Colors.white)),
                     ]),
                   ),
                 const SizedBox(height: 12),
@@ -1028,7 +1049,7 @@ Future<void> broadcast(BuildContext context) async {
         TextField(controller: t, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Titre (facultatif)', hintText: 'Ex. Sortie nocturne samedi')),
         TextField(controller: b, minLines: 3, maxLines: 6, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Message')),
         const SizedBox(height: 8),
-        const Text('Tous les membres reçoivent une notification, et le message reste en haut du Fil.', style: TextStyle(fontSize: 12, color: kMuted)),
+        const Text('Tous les membres reçoivent une notification, et le message reste 24 h en haut des Actus.', style: TextStyle(fontSize: 12, color: kMuted)),
       ]),
       actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Envoyer à tous'))],
     ),
