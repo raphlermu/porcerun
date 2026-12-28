@@ -50,3 +50,28 @@ drop policy if exists "posts_files_delete" on storage.objects;
 create policy "posts_files_delete" on storage.objects for delete to authenticated
   using (bucket_id = 'posts' and ((storage.foldername(name))[1] = auth.uid()::text
     or exists (select 1 from public.profiles a where a.id = auth.uid() and a.admin)));
+
+-- « Je pars » : heure d'arrivée au départ d'une sortie (jamais la position), visible par les inscrits seulement
+create table if not exists public.run_eta (
+  run_id text not null,
+  user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  eta timestamptz not null,
+  mode text not null default 'pied',
+  updated_at timestamptz not null default now(),
+  primary key (run_id, user_id)
+);
+alter table public.run_eta enable row level security;
+drop policy if exists "run_eta_select_inscrits" on public.run_eta;
+create policy "run_eta_select_inscrits" on public.run_eta for select to authenticated
+  using (user_id = auth.uid() or exists (select 1 from public.registrations g where g.run_id::text = run_eta.run_id and g.user_id = auth.uid()));
+drop policy if exists "run_eta_insert_own" on public.run_eta;
+create policy "run_eta_insert_own" on public.run_eta for insert to authenticated
+  with check (user_id = auth.uid() and exists (select 1 from public.registrations g where g.run_id::text = run_eta.run_id and g.user_id = auth.uid()));
+drop policy if exists "run_eta_update_own" on public.run_eta;
+create policy "run_eta_update_own" on public.run_eta for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "run_eta_delete_own" on public.run_eta;
+create policy "run_eta_delete_own" on public.run_eta for delete to authenticated using (user_id = auth.uid());
+revoke all on public.run_eta from anon;
+grant select, insert, update, delete on public.run_eta to authenticated;
+
+select 'C''est bon, tout est activé' as resultat;
