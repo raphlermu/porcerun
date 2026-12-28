@@ -277,14 +277,14 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
                 TileLayer(urlTemplate: _labels, userAgentPackageName: 'fr.raphael.runapp', maxNativeZoom: 19),
               ],
               if (_ptsSmooth.length > 1)
-                PolylineLayer(polylines: [
-                  Polyline(points: _ptsSmooth, color: Colors.white, strokeWidth: live ? 10 : 8, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
-                  Polyline(points: _ptsSmooth, color: routeColor, strokeWidth: live ? 6 : 5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                PolylineLayer(simplificationTolerance: 0, polylines: [ // 0 = tracé exact, virages compris
+                  Polyline(points: _ptsSmooth, color: Colors.white, strokeWidth: live ? 8 : 5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                  Polyline(points: _ptsSmooth, color: routeColor, strokeWidth: live ? 5 : 3, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]),
               if (_trailSmooth.length > 1)
                 PolylineLayer(polylines: [
-                  Polyline(points: _trailSmooth, color: Colors.white, strokeWidth: 10, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
-                  Polyline(points: _trailSmooth, color: kTrailOrange, strokeWidth: 6, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                  Polyline(points: _trailSmooth, color: Colors.white, strokeWidth: 8, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                  Polyline(points: _trailSmooth, color: kTrailOrange, strokeWidth: 5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]),
               // sens du parcours (aperçu avant de partir)
               if (!live)
@@ -292,13 +292,13 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
                   for (final (at, angle) in _arrows)
                     Marker(
                       point: at,
-                      width: 22,
-                      height: 22,
+                      width: 17,
+                      height: 17,
                       child: Transform.rotate(
                         angle: angle,
                         child: Container(
-                          decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: kTrailOrange, width: 2)),
-                          child: const Icon(Icons.arrow_upward_rounded, size: 15, color: Color(0xFF2A2D32)),
+                          decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: kTrailOrange, width: 1.5)),
+                          child: const Icon(Icons.arrow_upward_rounded, size: 12, color: Color(0xFF2A2D32)),
                         ),
                       ),
                     ),

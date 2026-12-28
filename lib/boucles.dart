@@ -210,16 +210,29 @@ Future<(List<Pt>, double)?> _foot(List<Pt> w, {String profil = 'foot'}) async {
 }
 
 /// Une boucle en triangle au départ de [home], dans la direction [bearing]
-/// Enlève les culs-de-sac : quand le tracé revient aussitôt sur ses pas, on coupe l'aller-retour
+/// Enlève les demi-tours, les culs-de-sac et les petits crochets : si le tracé repasse au même
+/// endroit après un détour de moins de 30 % du total, on coupe ce détour
 List<Pt> _sansDemiTour(List<Pt> l) {
-  final out = <Pt>[];
+  final max = _lenKm(l) * 1000 * .3;
+  int cle(Pt p) => (p.lat * 1e5).round() * 100000000 + (p.lon * 1e5).round();
+  final out = <Pt>[], cum = <double>[];
+  final vu = <int, int>{}; // endroit -> dernière position dans out
   for (final p in l) {
     if (out.isNotEmpty && _m(out.last, p) < 1) continue;
-    if (out.length >= 2 && _m(out[out.length - 2], p) < 1) {
-      out.removeLast();
+    final k = cle(p), i = vu[k];
+    final d = out.isEmpty ? 0.0 : cum.last + _m(out.last, p);
+    if (i != null && d - cum[i] < max) {
+      for (var n = i + 1; n < out.length; n++) {
+        final kn = cle(out[n]);
+        if (vu[kn] == n) vu.remove(kn);
+      }
+      out.length = i + 1;
+      cum.length = i + 1;
       continue;
     }
+    vu[k] = out.length;
     out.add(p);
+    cum.add(d);
   }
   return out;
 }
@@ -698,7 +711,7 @@ class _BouclesPageState extends State<BouclesPage> {
       for (var k = 0; k < 6; k++) {
         final out = await Future.wait([for (var j = 0; j < 2; j++) _loop(s, lo + (hi - lo) * ((k * 2 + j) / 11), base + (k * 2 + j) * math.pi / 6, rues: terrain == 1)]);
         for (final b in out) {
-          if (b != null && b.backtrack < .3 && b.km >= lo * .93 && b.km <= hi * 1.07 && !_similar(found, b)) found.add(b);
+          if (b != null && b.backtrack < .22 && b.km >= lo * .93 && b.km <= hi * 1.07 && !_similar(found, b)) found.add(b);
         }
         if (!mounted) return;
         setState(() {

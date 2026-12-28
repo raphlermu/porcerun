@@ -64,6 +64,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
   'Créer ma boucle : « Rues du village » reste dans le village, bien pour une nocturne',
+  'Boucles sans demi-tour ni cul-de-sac, et tracé plus fin sur la carte',
   'Créer ma boucle : « Rues et pistes cyclables » ne passe plus par la forêt',
 ];
 
