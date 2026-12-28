@@ -286,6 +286,37 @@ bool _prive(Map t) {
   return const {'driveway', 'parking_aisle', 'drive-through'}.contains('${t['service']}');
 }
 
+/// Le point est-il dans ce contour fermé ?
+bool _dans(List<Pt> z, double la, double lo) {
+  var c = false;
+  for (var i = 0, j = z.length - 1; i < z.length; j = i++) {
+    final a = z[i], b = z[j];
+    if ((a.lat > la) != (b.lat > la) && lo < (b.lon - a.lon) * (la - a.lat) / (b.lat - a.lat) + a.lon) c = !c;
+  }
+  return c;
+}
+
+/// Contours des usines, sites industriels et parkings
+Future<List<List<Pt>>> _sites(String box) async {
+  final out = <List<Pt>>[];
+  void add(Object? g) {
+    if (g is! List || g.length < 4 || g.any((e) => e is! Map)) return;
+    final z = [for (final e in g) Pt((e['lat'] as num).toDouble(), (e['lon'] as num).toDouble())];
+    if (_m(z.first, z.last) < 1) out.add(z);
+  }
+  try {
+    const f = ['["landuse"~"^(industrial|quarry|landfill|military)\$"]', '["amenity"="parking"]', '["man_made"="works"]', '["power"="plant"]'];
+    final els = await _overpass('[out:json][timeout:25];(${[for (final x in f) 'way$x($box);rel$x($box);'].join()});out tags geom;');
+    for (final e in els) {
+      add(e['geometry']);
+      for (final m in (e['members'] as List? ?? [])) {
+        if (m is Map && m['role'] == 'outer') add(m['geometry']);
+      }
+    }
+  } catch (_) {}
+  return out;
+}
+
 /// Au-delà, la boucle est écartée (en dessous : simple croisement d'une allée)
 const _maxPrive = 50.0;
 
@@ -356,6 +387,7 @@ Future<void> _rate(List<Boucle> l) async {
     rels = await _overpass('[out:json][timeout:40];rel["route"~"^(hiking|foot|running|fitness_trail|walking)\$"](${s - .0006},${w - .0009},${n + .0006},${e + .0009});way(r);out tags geom;');
   } catch (_) {}
   final relIds = <Object?>{for (final r in rels) r['id']};
+  final sites = await _sites('${s - .0006},${w - .0009},${n + .0006},${e + .0009}');
   // grille : chaque case contient des points de route avec leur note
   final grid = <int, List<List<double>>>{};
   for (final el in els) {
@@ -364,7 +396,9 @@ Future<void> _rate(List<Boucle> l) async {
     if (tags is! Map || g is! List || g.length < 2) continue;
     final sc = _score(tags);
     final off = _off(tags) ? 1.0 : 0.0;
-    final pv = _prive(tags) ? 1.0 : 0.0;
+    final prv = _prive(tags);
+    // voie de service : privée si elle est dans une usine ou un parking (les vraies rues d'une zone restent permises)
+    final interne = !prv && '${tags['highway']}' == 'service' && !const {'yes', 'designated', 'permissive', 'public'}.contains('${tags['foot'] ?? tags['access']}');
     final pp = (_pop(tags) || relIds.contains(el['id'])) ? 1.0 : 0.0;
     for (var i = 1; i < g.length; i++) {
       final a = g[i - 1] as Map, b = g[i] as Map;
@@ -375,6 +409,7 @@ Future<void> _rate(List<Boucle> l) async {
       for (var k = 0; k <= steps; k++) {
         final t = k / steps;
         final la2 = la + (lb - la) * t, lo2 = lo + (ob - lo) * t;
+        final pv = prv || (interne && sites.any((z) => _dans(z, la2, lo2))) ? 1.0 : 0.0;
         grid.putIfAbsent(_key(la2, lo2), () => []).add([la2, lo2, sc, off, pp, pv]);
       }
     }
@@ -575,7 +610,7 @@ class _BouclesPageState extends State<BouclesPage> {
     final ok = found.where((b) => b.prive <= _maxPrive).toList();
     var note = '';
     if (ok.isEmpty && found.isNotEmpty) {
-      note = 'Toutes ces boucles passent par une voie signalée privée. Essaie une autre distance ou un autre départ.';
+      note = 'Toutes ces boucles passent par une voie privée, une usine ou un parking. Essaie une autre distance ou un autre départ.';
       ok.addAll(found);
     }
     var keep = ok;
@@ -708,7 +743,7 @@ class _BouclesPageState extends State<BouclesPage> {
         leg(cc, 'Chemins ${pc(ch)} %'),
         leg(cr, 'Routes calmes ${pc(ca)} %'),
         leg(cp, 'Routes passantes ${pc(pa)} %'),
-        if (b.prive > _maxPrive) leg(const Color(0xFF6B4BA3), 'Voie privée possible ${b.prive.round()} m'),
+        if (b.prive > _maxPrive) leg(const Color(0xFF6B4BA3), 'Voie privée ou site d’usine ${b.prive.round()} m'),
         if (b.pop >= .15) leg(const Color(0xFFEC6A33), 'Sentiers fréquentés ${pc(b.pop)} %'),
       ]),
     ]);
@@ -816,7 +851,7 @@ class _BouclesPageState extends State<BouclesPage> {
         if (res.isNotEmpty && !busy)
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 4, 4, 20),
-            child: Text('Le niveau de trafic est une estimation d’après le type de routes (OpenStreetMap), pas le trafic en direct. Les voies signalées privées sont évitées, mais la carte ne les connaît pas toutes : si tu vois un panneau ou une barrière, fais demi-tour. Garde l’œil ouvert sur place, et porte une frontale ou du réfléchissant de nuit.', style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.35)),
+            child: Text('Le niveau de trafic est une estimation d’après le type de routes (OpenStreetMap), pas le trafic en direct. Les voies privées, usines et parkings connus sont évités, mais la carte ne les connaît pas tous : si tu vois un panneau ou une barrière, fais demi-tour. Garde l’œil ouvert sur place, et porte une frontale ou du réfléchissant de nuit.', style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.35)),
           ),
       ]),
     );
