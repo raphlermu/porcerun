@@ -1288,6 +1288,13 @@ class _RunDetailState extends State<RunDetail> {
           icon: const Icon(Icons.add_a_photo),
           label: const Text('Partager dans les Actus', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PastRunPage(run: r))),
+          icon: const Icon(Icons.photo_library_outlined),
+          label: const Text('Photos et commentaires', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        ),
         const SizedBox(height: 16),
         if (r.organizer.isNotEmpty && r.organizer == me?.id) ...[
           Row(children: [

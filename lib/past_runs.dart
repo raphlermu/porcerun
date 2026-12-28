@@ -35,7 +35,7 @@ class PastRunPage extends StatefulWidget {
 class _PastRunPageState extends State<PastRunPage> {
   final ctl = TextEditingController();
   List<Post> posts = [];
-  List<Map<String, dynamic>> coms = [];
+  List<Post> coms = [];
   bool busy = false;
 
   @override
@@ -53,12 +53,21 @@ class _PastRunPageState extends State<PastRunPage> {
   Future<void> load() async {
     try {
       final p = await loadPosts(runId: widget.run.id);
-      if (mounted) setState(() => posts = p);
+      if (!mounted) return;
+      setState(() {
+        posts = [for (final x in p) if (!x.commentaire) x];
+        coms = [for (final x in p.reversed) if (x.commentaire) x];
+      });
     } catch (_) {}
+  }
+
+  Future<void> effacer(Post c) async {
     try {
-      final c = await sb.from('run_messages').select('user_id,body,created_at').eq('run_id', widget.run.id).order('created_at');
-      if (mounted) setState(() => coms = List<Map<String, dynamic>>.from(c));
-    } catch (_) {}
+      await sb.from('posts').delete().eq('id', c.id);
+      load();
+    } catch (_) {
+      snack('Suppression impossible pour le moment.');
+    }
   }
 
   void snack(String t) {
@@ -70,11 +79,11 @@ class _PastRunPageState extends State<PastRunPage> {
     if (t.isEmpty || busy) return;
     setState(() => busy = true);
     try {
-      await sb.from('run_messages').insert({'run_id': widget.run.id, 'body': t});
+      await commenterSortie(widget.run, t);
       ctl.clear();
       await load();
     } catch (_) {
-      snack(widget.run.joined ? 'Commentaire non envoyé. Réessaie.' : 'Seuls les inscrits à cette sortie peuvent commenter.');
+      snack('Commentaire non envoyé. Réessaie.');
     }
     if (mounted) setState(() => busy = false);
   }
@@ -143,7 +152,7 @@ class _PastRunPageState extends State<PastRunPage> {
             label: const Text('Publier une photo ou une vidéo', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
           if (posts.isEmpty) const Padding(padding: EdgeInsets.only(top: 10), child: Text('Rien pour l’instant. Mets la première photo !', style: TextStyle(color: kMuted))),
-          for (final p in posts) Padding(padding: const EdgeInsets.only(top: 12), child: PostCard(key: ValueKey(p.id), p: p, onDeleted: load)),
+          for (final p in posts) Padding(padding: const EdgeInsets.only(top: 12), child: PostCard(key: ValueKey(p.id), p: p, onDeleted: load, lien: false)),
           const SizedBox(height: 20),
           SectionTitle('Commentaires', Icons.forum),
           const SizedBox(height: 6),
@@ -151,18 +160,16 @@ class _PastRunPageState extends State<PastRunPage> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 7),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (people['${c['user_id']}'] != null) Avatar(people['${c['user_id']}']!, size: 36),
+                if (people[c.userId] != null) Avatar(people[c.userId]!, size: 36),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${people['${c['user_id']}']?.prenom ?? 'Coureur'} · ${ago(DateTime.parse('${c['created_at']}').toLocal())}', style: const TextStyle(color: kMuted, fontSize: 13, fontWeight: FontWeight.w600)),
+                    Text('${people[c.userId]?.prenom ?? 'Coureur'} · ${ago(c.at)}', style: const TextStyle(color: kMuted, fontSize: 13, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 2),
-                    if ('${c['body']}'.startsWith('[img]'))
-                      ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network('${c['body']}'.substring(5), height: 200, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))
-                    else
-                      Text('${c['body']}', style: const TextStyle(fontSize: 16, height: 1.3)),
+                    Text(c.body, style: const TextStyle(fontSize: 16, height: 1.3)),
                   ]),
                 ),
+                if (c.userId == me?.id || me?.admin == true) IconButton(tooltip: 'Supprimer', onPressed: () => effacer(c), icon: const Icon(Icons.close, size: 18, color: kMuted)),
               ]),
             ),
           const SizedBox(height: 8),
@@ -177,7 +184,7 @@ class _PastRunPageState extends State<PastRunPage> {
               suffixIcon: IconButton(tooltip: 'Envoyer', onPressed: busy ? null : commenter, icon: Icon(Icons.send, color: kYellow)),
             ),
           ),
-          const Padding(padding: EdgeInsets.only(top: 8), child: Text('Les inscrits à cette sortie reçoivent une notification pour chaque commentaire ou photo.', style: TextStyle(color: kMuted, fontSize: 13))),
+          const Padding(padding: EdgeInsets.only(top: 8), child: Text('Tout le monde voit les photos et les commentaires. Les photos apparaissent aussi dans les Actus. Les inscrits à la sortie reçoivent une notification.', style: TextStyle(color: kMuted, fontSize: 13))),
         ]),
       ),
     );
