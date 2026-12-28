@@ -354,7 +354,7 @@ class _MessagesPageState extends State<MessagesPage> {
       await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: c.person!)));
     } else if (c.runId != null) {
       Run? r;
-      for (final x in runs) {
+      for (final x in [...runs, ...pastRuns]) {
         if (x.id == c.runId) r = x;
       }
       if (r != null) await Navigator.push(context, MaterialPageRoute(builder: (_) => RunChatScreen(run: r!)));

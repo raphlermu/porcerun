@@ -203,6 +203,7 @@ Future<void> deleteAccount(BuildContext context, VoidCallback onReset) async {
   me = null;
   people = {};
   runs.clear();
+  pastRuns.clear();
   convs = [];
   nav.popUntil((r) => r.isFirst);
   onReset();

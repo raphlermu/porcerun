@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -23,10 +24,13 @@ class Post {
   final Set<String> likes;
 }
 
-/// Publications des 14 derniers jours, la plus récente d'abord
-Future<List<Post>> loadPosts() async {
+String runLabel(Run r) => '${r.event ?? 'Sortie de groupe'} · ${r.long}';
+
+/// Publications des 14 derniers jours, la plus récente d'abord ; ou toutes celles d'une sortie
+Future<List<Post>> loadPosts({String? runId}) async {
   final since = DateTime.now().subtract(const Duration(days: 14)).toUtc().toIso8601String();
-  final rows = await sb.from('posts').select('id,user_id,body,media,run_label,created_at,post_likes(user_id)').gte('created_at', since).order('created_at', ascending: false).limit(60);
+  final q = sb.from('posts').select('id,user_id,body,media,run_label,created_at,post_likes(user_id)');
+  final rows = await (runId == null ? q.gte('created_at', since) : q.contains('media', jsonEncode([{'run': runId}]))).order('created_at', ascending: false).limit(60);
   return [
     for (final r in rows)
       Post(
@@ -48,7 +52,10 @@ bool _estVideo(XFile x) {
 
 /// Écrire une publication : un mot, des photos, des vidéos. Renvoie true si c'est publié.
 class NewPostPage extends StatefulWidget {
-  const NewPostPage({super.key, this.runLabel});
+  const NewPostPage({super.key, this.runLabel, this.runId});
+
+  /// Si renseigné : la publication est rangée avec la sortie et les inscrits sont prévenus
+  final String? runId;
 
   /// Sortie concernée, ex. « Sortie nocturne · lundi 28 décembre »
   final String? runLabel;
@@ -108,7 +115,14 @@ class _NewPostPageState extends State<NewPostPage> {
         media.add({'url': store.getPublicUrl(path), 'video': video});
       }
       if (mounted) setState(() => etat = 'Publication…');
+      final nb = media.length;
+      if (widget.runId != null) media.add({'run': widget.runId}); // rattache la publication à la sortie
       await sb.from('posts').insert({'body': ctl.text.trim(), 'media': media, 'run_label': widget.runLabel});
+      if (widget.runId != null) {
+        try {
+          await sb.from('run_messages').insert({'run_id': widget.runId, 'body': nb == 0 ? '📝 J’ai publié un mot sur la sortie dans les Actus' : '📸 J’ai publié des photos de la sortie dans les Actus'});
+        } catch (_) {}
+      }
       if (!mounted) return;
       snack('Publié dans les Actus 🎉');
       Navigator.pop(context, true);

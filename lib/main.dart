@@ -21,6 +21,7 @@ import 'watch.dart';
 import 'tour.dart';
 import 'intro.dart';
 import 'posts.dart';
+import 'past_runs.dart';
 import 'boucles.dart';
 import 'splash.dart';
 import 'village.dart';
@@ -302,7 +303,7 @@ class _HomeShellState extends State<HomeShell> {
       if (p != null) Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p)));
     } else {
       Run? r;
-      for (final x in runs) {
+      for (final x in [...runs, ...pastRuns]) {
         if (x.id == '${d['run']}') r = x;
       }
       if (r == null) return;
@@ -670,6 +671,19 @@ class _RunsListState extends State<RunsList> {
         const SizedBox(height: 8),
         for (final r in (widget.onlyMine ? list : list.skip(1)))
           RunTile(run: r, onTap: () => open(r)),
+        if (!widget.onlyMine && pastRuns.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          const SectionTitle('Sorties précédentes', Icons.history),
+          const SizedBox(height: 10),
+          for (final r in pastRuns.take(2)) PastRunTile(run: r, onBack: () => setState(() {})),
+          if (pastRuns.length > 2)
+            TextButton(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PastRunsPage())).then((_) {
+                if (mounted) setState(() {});
+              }),
+              child: Text('Voir les ${pastRuns.length} sorties précédentes', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+        ],
         if (!widget.onlyMine) ...[
           const SizedBox(height: 10),
           Glass(
@@ -1247,7 +1261,7 @@ class _RunDetailState extends State<RunDetail> {
         const SizedBox(height: 16),
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, minimumSize: const Size(0, 52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NewPostPage(runLabel: '${r.event ?? 'Sortie de groupe'} · ${r.long}'))),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NewPostPage(runLabel: runLabel(r), runId: r.id))),
           icon: const Icon(Icons.add_a_photo),
           label: const Text('Partager dans les Actus', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         ),
