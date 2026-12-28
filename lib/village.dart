@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 import 'look.dart';
 import 'posts.dart';
+import 'vocal.dart';
 import 'main.dart';
 import 'social.dart';
 import 'gpx.dart';
@@ -46,7 +47,7 @@ class _FeedPageState extends State<FeedPage> {
       final a0 = await sb.from('activities').select().gte('created_at', since).order('created_at', ascending: false).limit(120);
       final a = dedupeActs(a0).where((r) => r['private'] != true || r['user_id'] == me?.id).take(40).toList();
       final b = dedupeActs(await sb.from('activities').select('user_id,km,created_at,sport,source').gte('created_at', m0));
-      final l = await sb.from('live_positions').select('user_id,updated_at');
+      final l = await loadEnCourse();
       Map<String, Set<String>> k = {};
       try {
         final ks = await sb.from('kudos').select('activity_id,user_id');
@@ -99,12 +100,11 @@ class _FeedPageState extends State<FeedPage> {
         sum[u] = t;
         if (k > b0) best[u] = k;
       }
-      final lim = now.subtract(const Duration(minutes: 3));
       if (!mounted) return;
       setState(() {
         acts = [for (final r in a) if (r['sport'] != 'marche' && ((r['km'] as num?) ?? 0) >= 1) Map<String, dynamic>.from(r)];
         month = [for (final e in tot.entries) {'id': e.key, 'km': e.value}]..sort((x, y) => (y['km'] as double).compareTo(x['km'] as double));
-        live = [for (final r in l) if (r['user_id'] != me?.id && (DateTime.tryParse('${r['updated_at']}')?.toLocal().isAfter(lim) ?? false)) Map<String, dynamic>.from(r)];
+        live = [for (final p in l) {'user_id': p.id}];
         kudos = k;
         news = nw.reversed.take(8).toList();
         if (month.isNotEmpty && people[month.first['id']] != null) {
@@ -236,34 +236,7 @@ String ago(DateTime d) {
 }
 
 /// Encourager un coureur en pleine course : il l'entend dans ses écouteurs
-Future<void> encourage(BuildContext context, Profile p) async {
-  final ctrl = TextEditingController();
-  final t = await showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    builder: (c) => Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(c).viewInsets.bottom + 16),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Encourager ${p.prenom}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-        const Text('Il l’entendra en courant 🎧', style: TextStyle(color: kMuted)),
-        const SizedBox(height: 10),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final s in ['Allez ${p.prenom} ! 💪', 'Lâche rien !', 'Tu gères 🔥', 'Plus que quelques km !'])
-            ActionChip(label: Text(s), onPressed: () => Navigator.pop(c, s)),
-        ]),
-        const SizedBox(height: 10),
-        TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'Ou écris ton message…'), onSubmitted: (v) => Navigator.pop(c, v)),
-        const SizedBox(height: 10),
-        SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(c, ctrl.text), child: const Text('Envoyer'))),
-      ]),
-    ),
-  );
-  if (t == null || t.trim().isEmpty) return;
-  try {
-    await sb.from('messages').insert({'from_id': me!.id, 'to_id': p.id, 'body': '📣 ${t.trim()}'});
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Encouragement envoyé à ${p.prenom} 🎉')));
-  } catch (_) {}
-}
+Future<void> encourage(BuildContext context, Profile p) => encouragerTous(context, [p]);
 
 /// Badges calculés à partir de mes sorties
 class BadgesRow extends StatefulWidget {

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'gpx.dart';
@@ -160,6 +161,25 @@ Future<void> loadAll({bool light = false}) async {
 
 /// Sorties terminées des 12 derniers mois, la plus récente d'abord
 final pastRuns = <Run>[];
+
+/// Membres en train de courir (position partagée depuis moins de 3 minutes)
+final enCourse = ValueNotifier<List<Profile>>(const []);
+
+Future<List<Profile>> loadEnCourse() async {
+  final now = DateTime.now(), lim = now.subtract(const Duration(minutes: 3));
+  final out = <Profile>[];
+  for (final r in await sb.from('live_positions').select('user_id,run_id,updated_at')) {
+    final p = people['${r['user_id']}'];
+    if (p == null || p.id == me?.id || !(DateTime.tryParse('${r['updated_at']}')?.toLocal().isAfter(lim) ?? false)) continue;
+    // « Je pars » partage aussi une position : avant le départ, la personne est en route, elle ne court pas
+    final run = runs.where((x) => x.id == '${r['run_id']}').firstOrNull;
+    final depart = run == null ? null : (run.startAt ?? runStart(run));
+    if (depart != null && depart.isAfter(now)) continue;
+    out.add(p);
+  }
+  enCourse.value = out;
+  return out;
+}
 
 Future<void> joinRun(Run r) async {
   await sb.from('registrations').insert({'run_id': r.id});

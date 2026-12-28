@@ -64,7 +64,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSLocationAlwaysAndWhenInUseUsageDescription string Porce’run continue de suivre ta course quand l’écran est verrouillé." $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string Porce’run utilise l’appareil photo pour ta photo de profil et tes publications." $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string Porce’run accède à tes photos pour ta photo de profil et tes publications." $PLIST || true
-          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string Porce’run enregistre le son des vidéos que tu filmes pour tes publications." $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string Porce’run enregistre tes messages vocaux et le son des vidéos que tu filmes." $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoadsForMedia bool true" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :NSSupportsLiveActivities bool true" $PLIST || true

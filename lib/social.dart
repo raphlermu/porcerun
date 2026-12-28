@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
+import 'vocal.dart';
 import 'push.dart';
 import 'main.dart';
 import 'village.dart';
@@ -494,7 +495,7 @@ class _MessagesPageState extends State<MessagesPage> {
               Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: bold ? FontWeight.w800 : FontWeight.w600)),
               const SizedBox(height: 2),
               Row(children: [
-                Flexible(child: Text('$who${c.last.startsWith('[img]') ? '📷 Photo' : c.last}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: bold ? null : kMuted, fontWeight: bold ? FontWeight.w700 : FontWeight.w400))),
+                Flexible(child: Text('$who${apercu(c.last)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: bold ? null : kMuted, fontWeight: bold ? FontWeight.w700 : FontWeight.w400))),
                 Text(' · ${shortTime(c.at)}', style: const TextStyle(color: kMuted, fontSize: 13)),
               ]),
             ]),
@@ -682,6 +683,8 @@ class BubbleList extends StatelessWidget {
                   child: Image.network(m.text.substring(5), width: maxW * .8, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: maxW * .8, height: 120, color: cardColor(context), alignment: Alignment.center, child: const Icon(Icons.broken_image_outlined, color: kMuted))),
                 ),
               )
+            else if (estVocal(m.text))
+              Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), decoration: BoxDecoration(color: m.mine ? kYellow : cardColor(context), borderRadius: radius), child: VocalPlayer(url: urlVocal(m.text), color: m.mine ? kAsphalt : kYellow))
             else
             GestureDetector(
               onLongPress: () async {

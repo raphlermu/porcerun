@@ -21,6 +21,7 @@ import 'watch.dart';
 import 'tour.dart';
 import 'intro.dart';
 import 'posts.dart';
+import 'vocal.dart';
 import 'past_runs.dart';
 import 'boucles.dart';
 import 'splash.dart';
@@ -328,6 +329,7 @@ class _HomeShellState extends State<HomeShell> {
     try {
       await loadAll(light: n % 5 != 0);
       touchSeen();
+      if (n % 5 == 0) loadEnCourse().catchError((_) => <Profile>[]);
       retryPush();
       if (n % 2 == 0) {
         final before = {for (final c in convs) c.key: c.at};
@@ -343,7 +345,7 @@ class _HomeShellState extends State<HomeShell> {
                 duration: const Duration(seconds: 4),
                 content: Row(children: [
                   if (c.person != null) Padding(padding: const EdgeInsets.only(right: 10), child: Avatar(c.person!, size: 32)),
-                  Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(from, style: TextStyle(color: kYellow, fontWeight: FontWeight.w800)), Text(c.last, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white))])),
+                  Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(from, style: TextStyle(color: kYellow, fontWeight: FontWeight.w800)), Text(apercu(c.last), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white))])),
                 ]),
                 action: SnackBarAction(label: 'Voir', textColor: kYellow, onPressed: () => setState(() => tab = 3)),
               ));
@@ -619,6 +621,7 @@ class _RunsListState extends State<RunsList> {
             GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
           ]),
           const SizedBox(height: 14),
+          const LiveBanner(),
           if (list.isNotEmpty) ...[FeaturedCard(run: list.first, onTap: () => open(list.first)), const SizedBox(height: 12)],
           IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1519,6 +1522,27 @@ class _LiveScreenState extends State<LiveScreen> {
   List<LivePos> liveOthers = [];
   DateTime cheerSince = DateTime.now().toUtc();
 
+  // vocaux reçus pendant la course : lus l'un après l'autre
+  final vocaux = <(String, String)>[];
+  bool lecture = false;
+
+  Future<void> lireVocaux() async {
+    if (lecture) return;
+    lecture = true;
+    while (vocaux.isNotEmpty && mounted) {
+      final (who, url) = vocaux.removeAt(0);
+      if (!voice.enabled) continue;
+      try {
+        await voice.say('Message vocal de $who');
+        await Future.delayed(const Duration(milliseconds: 2500));
+        RadioPlayer.I.duck();
+        await lireVocal(url);
+        await voice.init(); // remet le réglage audio de la voix
+      } catch (_) {}
+    }
+    lecture = false;
+  }
+
   Future<void> shareAndListen() async {
     final l = last;
     final rid = widget.run.id.isEmpty ? 'solo' : widget.run.id;
@@ -1532,6 +1556,11 @@ class _LiveScreenState extends State<LiveScreen> {
       for (final m in msgs) {
         cheerSince = DateTime.parse('${m['created_at']}').toUtc();
         final who = people['${m['from_id']}']?.prenom ?? 'Quelqu\u2019un';
+        if (estVocal('${m['body']}')) {
+          vocaux.add((who, urlVocal('${m['body']}')));
+          lireVocaux();
+          continue;
+        }
         final t = '${m['body']}'.replaceAll(RegExp(r"[^\p{L}\p{N}\s!?,.'’-]", unicode: true), '').trim();
         if (t.isNotEmpty && !t.startsWith('[img]')) voice.say('Message de $who : $t');
       }

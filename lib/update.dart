@@ -63,14 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Départ groupé : l\u2019organisateur démarre la course de tous les inscrits en même temps, chacun arrête la sienne',
-  'Actus : publie des photos et des vidéos avec un titre, une description, et identifie des membres',
-  'Sorties précédentes : retrouve qui était là, publie tes photos et commente ; les inscrits sont prévenus',
-  'Voir une boucle avant de partir : Play montre le sens du parcours, et la barre se glisse au doigt',
-  'Sortie de groupe : le bouton « Je pars » prévient les inscrits de ton heure d\u2019arrivée',
-  'Créer ma boucle : « Rues du village » reste dans le village, bien pour une nocturne',
-  'Boucles sans demi-tour ni cul-de-sac, et tracé plus fin sur la carte',
-  'Créer ma boucle : « Rues et pistes cyclables » ne passe plus par la forêt',
+  'Encouragements : un bandeau sur l\u2019accueil montre qui court ; écris un mot ou envoie un vocal, il l\u2019entend en courant',
 ];
 
 Future<void> showWhatsNew(BuildContext context, {bool silent = false}) async {
