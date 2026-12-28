@@ -607,7 +607,7 @@ class _BouclesPageState extends State<BouclesPage> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(color: gradeColor(g), borderRadius: BorderRadius.circular(999)),
-                      child: Text(gradeText(g), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+                      child: Text(gradeText(g), style: TextStyle(color: gradeInk(g), fontWeight: FontWeight.w800, fontSize: 13)),
                     ),
                     const SizedBox(width: 10),
                     const Expanded(child: Text('Zoome et déplace la carte avec les doigts pour voir le parcours.', style: TextStyle(color: kMuted, fontSize: 12.5))),
@@ -627,7 +627,10 @@ class _BouclesPageState extends State<BouclesPage> {
         )));
   }
 
-  Color gradeColor(String? g) => g == 'A' ? const Color(0xFF2E9E4F) : g == 'B' ? kOrange : g == 'C' ? const Color(0xFFD13B2E) : kMuted;
+  Color gradeColor(String? g) => g == 'A' ? const Color(0xFF2E9E4F) : g == 'B' ? const Color(0xFFFFC83D) : g == 'C' ? const Color(0xFFD13B2E) : kMuted;
+
+  /// Texte foncé sur le jaune, blanc sur les autres couleurs
+  Color gradeInk(String? g) => g == 'B' ? kAsphalt : Colors.white;
 
   String gradeText(String? g) => g == 'A' ? 'Très calme' : g == 'B' ? 'Plutôt calme' : g == 'C' ? 'Routes passantes' : 'Trafic inconnu';
 
@@ -703,7 +706,7 @@ class _BouclesPageState extends State<BouclesPage> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(color: gradeColor(g), borderRadius: BorderRadius.circular(999)),
-                  child: Text(gradeText(g), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+                  child: Text(gradeText(g), style: TextStyle(color: gradeInk(g), fontWeight: FontWeight.w800, fontSize: 13)),
                 ),
               ]),
               const SizedBox(height: 8),
