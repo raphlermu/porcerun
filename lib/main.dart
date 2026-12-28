@@ -97,7 +97,7 @@ Future<void> main() async {
   await loadTheme();
   await Prefs.load();
   await loadShoes();
-  autoSante();
+  envoyerEnAttente().then((_) => autoSante());
   initWatch();
   runApp(const PorceRunApp());
 }
@@ -266,6 +266,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed || _LiveScreenState.ouverts > 0) return;
+    envoyerEnAttente();
     autoSante().then((ok) {
       if (ok && mounted) setState(() {});
     });
@@ -1997,18 +1998,25 @@ class ResultScreen extends StatelessWidget {
   final List<Pt> trail;
   final List<List<num>> at;
 
-  Future<void> done(BuildContext context, bool priv) async {
+  Future<void> done(BuildContext context, bool priv, {bool parcours = false}) async {
             final before = km >= 0.2 ? await unlockedBefore() : null;
             var saved = false;
             if (km >= 0.2) {
               try {
-                await saveActivity(km, seconds, runId, priv: priv, trail: trail, at: at, splits: splits, hrs: hrs, elev: elev);
+                final enLigne = await saveActivity(km, seconds, runId, priv: priv, trail: trail, at: at, splits: splits, hrs: hrs, elev: elev);
                 saved = true;
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(enLigne ? 'Course enregistrée ✅' : 'Pas de réseau : ta course est gardée sur ton téléphone et partira toute seule.'), duration: Duration(seconds: enLigne ? 2 : 6)));
                 await addKmToShoe(resultShoe, km);
-              } catch (_) {}
+              } catch (_) {
+                if (!saved) {
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Course non enregistrée. Réessaie.')));
+                  return; // on reste sur cet écran pour ne pas perdre la course
+                }
+              }
             }
             if (saved && context.mounted) await showNewBadges(context, before);
-            if (context.mounted && runId.isEmpty && trail.length > 10 && km >= 0.5) {
+            if (parcours && context.mounted) await askSaveParcours(context, km, trail);
+            if (!parcours && context.mounted && runId.isEmpty && trail.length > 10 && km >= 0.5) {
               final share = await showDialog<bool>(
                 context: context,
                 builder: (c) => AlertDialog(
@@ -2107,13 +2115,25 @@ class ResultScreen extends StatelessWidget {
             padding: const EdgeInsets.only(top: 10),
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: BorderSide(color: kYellow), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-              onPressed: () => askSaveParcours(context, km, trail),
+              onPressed: () => done(context, false, parcours: true),
               icon: const Icon(Icons.route),
-              label: const Text('Enregistrer et partager ce parcours', style: TextStyle(fontWeight: FontWeight.w800)),
+              label: const Text('Publier la course et partager le parcours', style: TextStyle(fontWeight: FontWeight.w800)),
             ),
           ),
         TextButton(
-          onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
+          onPressed: () async {
+            final ok = km < 0.2 ||
+                await showDialog<bool>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        title: const Text('Effacer cette course ?'),
+                        content: Text('Tes ${km1(km)} km seront perdus.'),
+                        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Garder')), FilledButton(style: FilledButton.styleFrom(backgroundColor: kOrange), onPressed: () => Navigator.pop(c, true), child: const Text('Effacer'))],
+                      ),
+                    ) ==
+                    true;
+            if (ok && context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+          },
           child: const Text('Ne pas enregistrer', style: TextStyle(color: kOrange)),
         ),
       ]),

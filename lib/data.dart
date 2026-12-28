@@ -201,8 +201,61 @@ Future<DateTime> startForAll(Run r) async {
 }
 
 
-Future<void> saveActivity(double km, int seconds, String runId, {bool priv = false, List<Pt> trail = const [], List<List<num>> at = const [], List<int> splits = const [], List<int> hrs = const [], double elev = 0}) async {
-  final row = <String, dynamic>{'km': double.parse(km.toStringAsFixed(2)), 'seconds': seconds};
+/// Courses gardées sur le téléphone quand l'envoi a échoué (réseau coupé en forêt…)
+Future<void> _garder(Map<String, dynamic> row) async {
+  final p = await SharedPreferences.getInstance();
+  await p.setStringList('coursesEnAttente', [...p.getStringList('coursesEnAttente') ?? const <String>[], jsonEncode(row)]);
+}
+
+bool _envoiEnCours = false;
+
+/// Renvoie les courses en attente. Nombre de courses envoyées.
+Future<int> envoyerEnAttente() async {
+  if (_envoiEnCours || sb.auth.currentUser == null) return 0;
+  _envoiEnCours = true;
+  var n = 0;
+  try {
+    final p = await SharedPreferences.getInstance();
+    final uid = sb.auth.currentUser!.id;
+    for (final x in List<String>.of(p.getStringList('coursesEnAttente') ?? const <String>[])) {
+      final row = Map<String, dynamic>.from(jsonDecode(x) as Map);
+      if (row['user_id'] != uid) continue; // course d'un autre compte sur ce téléphone
+      if (!await _inserer(row)) continue;
+      n++;
+      await p.setStringList('coursesEnAttente', [...p.getStringList('coursesEnAttente') ?? const <String>[]]..remove(x));
+    }
+  } catch (_) {
+  } finally {
+    _envoiEnCours = false;
+  }
+  return n;
+}
+
+/// Essaie la course complète, puis sans la sortie de groupe (elle a pu être supprimée), puis l'essentiel
+Future<bool> _inserer(Map<String, dynamic> row) async {
+  const base = {'km', 'seconds', 'created_at', 'user_id'};
+  final essais = [
+    row,
+    if (row.containsKey('run_id')) {...row}..remove('run_id'),
+    // sans le détail : jamais pour une course privée, elle deviendrait publique
+    if (row['private'] != true) {for (final e in row.entries) if (base.contains(e.key)) e.key: e.value},
+  ];
+  for (final r in essais) {
+    try {
+      await sb.from('activities').insert(r).timeout(const Duration(seconds: 15));
+      return true;
+    } on PostgrestException catch (_) {
+      continue; // refusé par le serveur : on simplifie
+    } catch (_) {
+      return false; // pas de réseau : inutile d'insister
+    }
+  }
+  return false;
+}
+
+/// Renvoie true si la course est en ligne, false si elle attend sur le téléphone
+Future<bool> saveActivity(double km, int seconds, String runId, {bool priv = false, List<Pt> trail = const [], List<List<num>> at = const [], List<int> splits = const [], List<int> hrs = const [], double elev = 0}) async {
+  final row = <String, dynamic>{'user_id': sb.auth.currentUser!.id, 'km': double.parse(km.toStringAsFixed(2)), 'seconds': seconds, 'created_at': DateTime.now().toUtc().toIso8601String()};
   if (runId.isNotEmpty) row['run_id'] = runId;
   final extra = <String, dynamic>{if (priv) 'private': true, if (!Prefs.blurEnds.value) 'show_ends': true};
   if (trail.length > 1) {
@@ -215,11 +268,10 @@ Future<void> saveActivity(double km, int seconds, String runId, {bool priv = fal
     extra['bpm_max'] = hrs.reduce((a, b) => a > b ? a : b);
   }
   if (elev > 0) extra['elev'] = elev.round();
-  try {
-    await sb.from('activities').insert({...row, ...extra});
-  } catch (_) {
-    await sb.from('activities').insert(row); // colonnes pas encore créées
-  }
+  final tout = {...row, ...extra};
+  if (await _inserer(tout)) return true;
+  await _garder(tout);
+  return false;
 }
 
 class Stats {
