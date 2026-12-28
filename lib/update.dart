@@ -63,20 +63,8 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Fiche d\u2019une sortie : calories, foulées, nombre de montées et de descentes',
-  'Une sortie que tu supprimes n\u2019est plus réimportée depuis Santé',
-  'Import Santé : si aucune course n\u2019est trouvée, l\u2019appli t\u2019explique où autoriser ta montre Garmin',
-  'Récupère les courses de ta montre en important tes fichiers GPX ou FIT, plusieurs à la fois',
-  'La plus grande ascension ne dépasse plus le dénivelé total',
-  'Pause automatique : le chrono s\u2019arrête tout seul quand tu t\u2019arrêtes (feu rouge, lacet) et repart quand tu reprends (désactivable dans Préférences)',
-  'Boucles autour de chez moi : choisis une distance ou une durée, l\u2019appli propose des boucles avec leur trafic (très calme, plutôt calme, routes passantes) (bouton « Créer ma boucle » sur l\u2019accueil), avec les sentiers balisés et fréquentés mis en avant, à regarder en grand sur la carte avant de partir, avec des flèches pour le sens',
-  'Boucles : choisis une fourchette (de 6 à 9 km par exemple) ; difficulté, dénivelé, durée et part de chemins et de routes affichés pour chaque boucle',
-  'Boucles : les usines, parkings et voies privées connus sont évités',
-  'Créer ma boucle : tape ton adresse pour partir de chez toi, ou pars de là où tu es ; une petite vidéo te montre comment faire (bouton ? en haut)',
-  'Nouvelle mise en page : gros boutons sur l\u2019accueil, noms sous les icônes du bas, bouton Courir au centre, effet verre',
-  'Mode nuit : automatique le soir, ou à ton choix dans Préférences',
-  'Une courte vidéo de présentation de l\u2019appli au premier démarrage',
-  'Vidéo de lancement de 6 secondes à l\u2019ouverture',
+  'Créer ma boucle : « Rues du village » reste dans le village, bien pour une nocturne',
+  'Créer ma boucle : « Rues et pistes cyclables » ne passe plus par la forêt',
 ];
 
 Future<void> showWhatsNew(BuildContext context, {bool silent = false}) async {

@@ -8,6 +8,7 @@ import 'look.dart';
 import 'gpx.dart';
 import 'home_address.dart';
 import 'intro.dart';
+import 'village_loops.dart';
 import 'main.dart';
 import 'map.dart';
 import 'parcours.dart';
@@ -25,6 +26,7 @@ class Boucle {
   final double km;
   final double backtrack;
   late final Set<int> cells;
+  int tours = 1; // nombre de tours (boucles dans le village)
   String? grade;
   double chemins = 0; // part du trajet sur chemins / voies piétonnes
   double passantes = 0; // part du trajet sur routes passantes
@@ -102,12 +104,99 @@ bool _similar(List<Boucle> l, Boucle b) {
 }
 
 /// Itinéraire à pied passant par plusieurs points
-Future<(List<Pt>, double)?> _foot(List<Pt> w) async {
+/// Tracé encodé de Valhalla (précision 1e-6)
+List<Pt> _decode6(String s) {
+  final out = <Pt>[];
+  var i = 0, la = 0, lo = 0;
+  int next() {
+    var r = 0, sh = 0, b = 0;
+    do {
+      b = s.codeUnitAt(i++) - 63;
+      r |= (b & 0x1f) << sh;
+      sh += 5;
+    } while (b >= 0x20);
+    return (r & 1) != 0 ? -(r >> 1) - 1 : r >> 1;
+  }
+
+  while (i < s.length) {
+    la += next();
+    lo += next();
+    out.add(Pt(la / 1e6, lo / 1e6));
+  }
+  return out;
+}
+
+/// Itinéraire par les rues et les pistes cyclables goudronnées (réglage « vélo de route » : pas de chemin de terre)
+Future<(List<Pt>, double)?> _rue(List<Pt> w) async {
+  for (final strict in [1.0, .9]) {
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final rq = await c.postUrl(Uri.parse('https://valhalla1.openstreetmap.de/route'));
+      rq.headers.set('User-Agent', _ua);
+      rq.headers.contentType = ContentType.json;
+      rq.write(jsonEncode({
+        'locations': [for (final p in w) {'lat': p.lat, 'lon': p.lon}],
+        'costing': 'bicycle',
+        'costing_options': {
+          'bicycle': {'bicycle_type': 'Road', 'avoid_bad_surfaces': strict, 'use_roads': .15, 'use_hills': .5},
+        },
+      }));
+      final rs = await rq.close().timeout(const Duration(seconds: 15));
+      final body = await rs.transform(utf8.decoder).join().timeout(const Duration(seconds: 15));
+      if (rs.statusCode != 200) continue;
+      final pts = <Pt>[for (final l in ((jsonDecode(body) as Map)['trip'] as Map)['legs'] as List) ..._decode6('${(l as Map)['shape']}')];
+      if (pts.length > 1) return (pts, _lenKm(pts) * 1000);
+    } catch (_) {
+    } finally {
+      c.close(force: true);
+    }
+  }
+  return _foot(w, profil: 'bike');
+}
+
+/// Rues du village autour du départ : zones habitées, rues résidentielles et rues éclairées
+Future<List<Rue>> _ruesVillage(Pt s) async {
+  final a = '(around:1800,${s.lat},${s.lon})';
+  final els = await _overpass('[out:json][timeout:25];(way["landuse"="residential"]$a;way["highway"~"^(residential|living_street|unclassified|tertiary|secondary|primary|pedestrian|cycleway)\$"]$a;);out geom;');
+  final zones = <List<Pt>>[], ways = <(Map, List<int>, List<Pt>)>[];
+  for (final e in els) {
+    final t = e['tags'], g = e['geometry'], n = e['nodes'];
+    if (t is! Map || g is! List || g.any((x) => x is! Map)) continue;
+    final pts = [for (final x in g) Pt((x['lat'] as num).toDouble(), (x['lon'] as num).toDouble())];
+    if (t['landuse'] != null) {
+      if (pts.length > 3) zones.add(pts);
+    } else if (n is List && n.length == pts.length) {
+      ways.add((t, [for (final x in n) (x as num).toInt()], pts));
+    }
+  }
+  const facteur = {'unclassified': 1.2, 'tertiary': 1.5, 'secondary': 2.2, 'primary': 3.5};
+  final out = <Rue>[];
+  for (final (t, n, pts) in ways) {
+    final h = '${t['highway']}';
+    if (_off(t) || _prive(t) || t['lit'] == 'no' || t['foot'] == 'no') continue;
+    final f = facteur[h] ?? 1.0;
+    if (t['lit'] == 'yes' || h == 'residential' || h == 'living_street' || h == 'pedestrian') {
+      out.add(Rue(n, pts, f));
+      continue;
+    }
+    // route qui traverse : on ne garde que la partie entre les maisons
+    for (var i = 1; i < pts.length; i++) {
+      final la = (pts[i - 1].lat + pts[i].lat) / 2, lo = (pts[i - 1].lon + pts[i].lon) / 2;
+      // le bord de la zone habitée s'arrête souvent au trottoir : 20 m de marge
+      const dy = .00018, dx = .00027;
+      final dedans = [(0.0, 0.0), (dy, 0.0), (-dy, 0.0), (0.0, dx), (0.0, -dx)].any((d) => zones.any((z) => _dans(z, la + d.$1, lo + d.$2)));
+      if (dedans) out.add(Rue([n[i - 1], n[i]], [pts[i - 1], pts[i]], f));
+    }
+  }
+  return out;
+}
+
+Future<(List<Pt>, double)?> _foot(List<Pt> w, {String profil = 'foot'}) async {
   for (var t = 0; t < 2; t++) {
     try {
       final c = HttpClient()..connectionTimeout = const Duration(seconds: 8);
       final q = w.map((p) => '${p.lon.toStringAsFixed(6)},${p.lat.toStringAsFixed(6)}').join(';');
-      final r = await c.getUrl(Uri.parse('https://routing.openstreetmap.de/routed-foot/route/v1/driving/$q?overview=full&geometries=geojson'));
+      final r = await c.getUrl(Uri.parse('https://routing.openstreetmap.de/routed-$profil/route/v1/driving/$q?overview=full&geometries=geojson'));
       r.headers.set('User-Agent', 'Porcerun/1.0 (fr.raphael.runapp)');
       final res = await r.close().timeout(const Duration(seconds: 15));
       final j = jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
@@ -143,11 +232,11 @@ double _lenKm(List<Pt> l) {
   return d / 1000;
 }
 
-Future<Boucle?> _loop(Pt home, double targetKm, double bearing) async {
+Future<Boucle?> _loop(Pt home, double targetKm, double bearing, {bool rues = false}) async {
   var r = targetKm * 1000 / (3 * 1.35);
   for (var it = 0; it < 3; it++) {
     final w = [home, _dest(home, bearing - math.pi / 6, r), _dest(home, bearing + math.pi / 6, r), home];
-    final x = await _foot(w);
+    final x = rues ? await _rue(w) : await _foot(w);
     if (x == null) return null;
     final pts = _sansDemiTour(x.$1);
     final km = _lenKm(pts);
@@ -270,6 +359,8 @@ double _score(Map t) {
 
 /// Chemin non goudronné (terre, gravier, sentier) ?
 bool _off(Map t) {
+  const dur = {'asphalt', 'paved', 'concrete', 'paving_stones', 'sett', 'concrete:plates', 'concrete:lanes', 'chipseal'};
+  if (dur.contains('${t['surface']}')) return false; // piste cyclable ou chemin goudronné
   const h = {'track', 'path', 'bridleway'};
   const sf = {'unpaved', 'gravel', 'dirt', 'ground', 'grass', 'sand', 'mud', 'earth', 'fine_gravel', 'compacted', 'pebblestone', 'woodchips'};
   return h.contains('${t['highway']}') || sf.contains('${t['surface']}');
@@ -468,7 +559,7 @@ class _BouclesPageState extends State<BouclesPage> {
   String? homeLabel;
   bool useHome = true;
   bool byTime = false;
-  int terrain = 0; // 0 peu importe, 1 routes seulement, 2 chemins
+  int terrain = 0; // 0 peu importe, 1 rues et pistes cyclables, 2 chemins, 3 rues du village
   RangeValues kmR = const RangeValues(6, 9);
   RangeValues minR = const RangeValues(35, 55);
   bool busy = false;
@@ -586,20 +677,38 @@ class _BouclesPageState extends State<BouclesPage> {
     });
     final base = math.Random().nextDouble() * math.pi * 2;
     final found = <Boucle>[];
-    for (var k = 0; k < 6; k++) {
-      final out = await Future.wait([for (var j = 0; j < 2; j++) _loop(s, lo + (hi - lo) * ((k * 2 + j) / 11), base + (k * 2 + j) * math.pi / 6)]);
-      for (final b in out) {
-        if (b != null && b.backtrack < .3 && b.km >= lo * .93 && b.km <= hi * 1.07 && !_similar(found, b)) found.add(b);
+    var note = '';
+    _mapErr = '';
+    if (terrain == 3) {
+      try {
+        final rues = await _ruesVillage(s);
+        final l = await toursVillage(s, rues, lo, hi);
+        for (final t in l) {
+          final b = Boucle(t.pts, t.km, t.repete)..tours = t.tours;
+          if (!_similar(found, b)) found.add(b);
+          if (found.length >= 6) break;
+        }
+        if (found.isEmpty) {
+          note = rues.isEmpty ? (_mapErr.isEmpty ? 'Pas de village autour de ce départ.' : 'Les rues ne se chargent pas (code ${_mapErr.trim()}) : relance la recherche.') : 'Pas de boucle possible dans ces rues à cette distance. Élargis la fourchette, ou choisis « Rues et pistes cyclables ».';
+        }
+      } catch (_) {
+        note = 'Les rues ne se chargent pas : relance la recherche.';
       }
-      if (!mounted) return;
-      setState(() {
-        res = List.of(found);
-        status = 'Recherche des boucles… ${found.length} trouvée${found.length > 1 ? 's' : ''}';
-      });
+    } else {
+      for (var k = 0; k < 6; k++) {
+        final out = await Future.wait([for (var j = 0; j < 2; j++) _loop(s, lo + (hi - lo) * ((k * 2 + j) / 11), base + (k * 2 + j) * math.pi / 6, rues: terrain == 1)]);
+        for (final b in out) {
+          if (b != null && b.backtrack < .3 && b.km >= lo * .93 && b.km <= hi * 1.07 && !_similar(found, b)) found.add(b);
+        }
+        if (!mounted) return;
+        setState(() {
+          res = List.of(found);
+          status = 'Recherche des boucles… ${found.length} trouvée${found.length > 1 ? 's' : ''}';
+        });
+      }
     }
     if (!mounted) return;
     setState(() => status = 'Calcul des chemins, du trafic et du dénivelé…');
-    _mapErr = '';
     try {
       await _rate(found);
     } catch (_) {}
@@ -607,25 +716,23 @@ class _BouclesPageState extends State<BouclesPage> {
       await _elev(found);
     } catch (_) {}
     // on écarte les boucles qui passent par des voies privées
-    final ok = found.where((b) => b.prive <= _maxPrive).toList();
-    var note = '';
+    final ok = found.where((b) => terrain == 3 || b.prive <= _maxPrive).toList();
     if (ok.isEmpty && found.isNotEmpty) {
       note = 'Toutes ces boucles passent par une voie privée, une usine ou un parking. Essaie une autre distance ou un autre départ.';
       ok.addAll(found);
     }
     var keep = ok;
     if (terrain == 1) {
-      final r = ok.where((b) => b.grade == null || b.nature < .06).toList();
-      if (r.isNotEmpty) {
-        keep = r;
-      } else if (ok.isNotEmpty) {
-        note = '${note.isEmpty ? '' : '$note '}Aucune boucle 100 % route ici : ce sont les moins boisées.';
-        keep = [...ok]..sort((a, b) => a.nature.compareTo(b.nature));
+      // jamais une boucle surtout en forêt quand on a demandé des rues
+      keep = ok.where((b) => b.grade == null || b.nature < .08).toList();
+      if (keep.isEmpty) {
+        keep = ok.where((b) => b.nature < .25).toList();
+        note = keep.isEmpty ? 'Aucune boucle par les rues à cette distance. Élargis la fourchette, ou choisis « Rues du village ».' : 'Ces boucles ont un petit bout de chemin.';
       }
     } else if (terrain == 2) {
       keep = [...ok]..sort((a, b) => (b.pop + b.nature * .6).compareTo(a.pop + a.nature * .6));
     }
-    if (terrain != 2) keep.sort((a, b) {
+    if (terrain < 2) keep.sort((a, b) {
       final ga = a.grade ?? 'Z', gb = b.grade ?? 'Z';
       final c = ga.compareTo(gb);
       return c != 0 ? c : ((a.km - (lo + hi) / 2).abs()).compareTo((b.km - (lo + hi) / 2).abs());
@@ -709,6 +816,7 @@ class _BouclesPageState extends State<BouclesPage> {
         );
     final est = estimate(b.km);
     return Wrap(spacing: 6, runSpacing: 6, children: [
+      if (b.tours > 1) chip(Icons.repeat, '${b.tours} tours', kMuted),
       if (df != null) chip(Icons.speed, df, col),
       if (b.dplus != null) chip(Icons.terrain, '+${b.dplus!.round()} m', kMuted),
       if (est.isNotEmpty) chip(Icons.timer_outlined, est.replaceAll('⏱ ', ''), kMuted),
@@ -821,12 +929,17 @@ class _BouclesPageState extends State<BouclesPage> {
             const SizedBox(height: 14),
             const Text('Terrain', style: TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
-            Wrap(spacing: 8, children: [
-              ChoiceChip(label: const Text('🛣 Routes seulement'), selected: terrain == 1, onSelected: (_) => setState(() => terrain = 1)),
-              ChoiceChip(label: const Text('🌳 Chemins'), selected: terrain == 2, onSelected: (_) => setState(() => terrain = 2)),
-              ChoiceChip(label: const Text('Peu importe'), selected: terrain == 0, onSelected: (_) => setState(() => terrain = 0)),
-            ]),
-            const SizedBox(height: 14),
+            for (final (v, ic, t, d) in const [
+              (0, Icons.shuffle, 'Peu importe', 'Rues et chemins mélangés'),
+              (3, Icons.holiday_village, 'Rues du village', 'Sans sortir du village, bien pour une nocturne'),
+              (1, Icons.add_road, 'Rues et pistes cyclables', 'Sur le goudron, peut aller aux villages voisins'),
+              (2, Icons.forest, 'Chemins', 'Forêt et champs'),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: startChoice(on: terrain == v, icon: ic, title: t, sub: d, onTap: () => setState(() => terrain = v)),
+              ),
+            const SizedBox(height: 6),
             Row(children: [
               ChoiceChip(label: const Text('Distance'), selected: !byTime, onSelected: (_) => setState(() => byTime = false)),
               const SizedBox(width: 8),
@@ -844,9 +957,10 @@ class _BouclesPageState extends State<BouclesPage> {
         const SizedBox(height: 12),
         if (busy)
           Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 10), Expanded(child: Text(status, style: const TextStyle(color: kMuted)))])),
+        if (terrain == 3 && res.isNotEmpty && !busy) const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('La nuit, l\u2019éclairage peut être coupé dans certaines rues : garde une frontale et un gilet réfléchissant.', style: TextStyle(color: kMuted, height: 1.3))),
         if (warn.isNotEmpty && !busy) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(warn, style: const TextStyle(color: kMuted))),
         for (var i = 0; i < res.length; i++) card(res[i], i + 1),
-        if (searched && !busy && res.isEmpty)
+        if (searched && !busy && res.isEmpty && warn.isEmpty)
           const Padding(padding: EdgeInsets.all(20), child: Text('Aucune boucle trouvée. Essaie une autre distance, ou vérifie ta connexion.', textAlign: TextAlign.center, style: TextStyle(color: kMuted))),
         if (res.isNotEmpty && !busy)
           const Padding(
