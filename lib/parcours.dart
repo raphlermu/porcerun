@@ -18,6 +18,7 @@ import 'package:latlong2/latlong.dart';
 import 'weather.dart' show wLat, wLon;
 import 'draw.dart';
 import 'boucles.dart';
+import 'route_preview.dart';
 
 // ---------------------------------------------------------------------------
 // Parcours du village : parcours enregistrés et partagés entre coureurs
@@ -619,7 +620,7 @@ class _ParcoursDetailState extends State<ParcoursDetail> {
       appBar: AppBar(title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(padding: const EdgeInsets.all(20), children: [
         if (p.photo != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.network(p.photo!, height: 180, width: double.infinity, fit: BoxFit.cover))),
-        SatMap(points: p.pts, height: 300),
+        SizedBox(height: 370, child: RoutePreview(points: p.pts, km: lengthKm(p.pts))),
         const SizedBox(height: 14),
         Text('${p.km.toStringAsFixed(1).replaceAll('.', ',')} km${p.elev != null ? '  ·  ↗ ${p.elev} m' : ''}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
         if (estimate(p.km).isNotEmpty) Text('${estimate(p.km)} estimé pour toi', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),

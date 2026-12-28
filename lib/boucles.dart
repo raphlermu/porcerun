@@ -9,6 +9,7 @@ import 'gpx.dart';
 import 'home_address.dart';
 import 'intro.dart';
 import 'village_loops.dart';
+import 'route_preview.dart';
 import 'main.dart';
 import 'map.dart';
 import 'parcours.dart';
@@ -783,7 +784,7 @@ class _BouclesPageState extends State<BouclesPage> {
     Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
           appBar: AppBar(title: Text('Boucle $n · ${b.km.toStringAsFixed(1).replaceAll('.', ',')} km', style: const TextStyle(fontWeight: FontWeight.w700))),
           body: Column(children: [
-            Expanded(child: LayoutBuilder(builder: (c, k) => SatMap(points: b.pts, height: k.maxHeight, start: b.pts.first))),
+            Expanded(child: RoutePreview(points: b.pts, km: b.km)),
             SafeArea(
               top: false,
               child: Padding(
@@ -796,7 +797,7 @@ class _BouclesPageState extends State<BouclesPage> {
                       child: Text(gradeText(g), style: TextStyle(color: gradeInk(g), fontWeight: FontWeight.w800, fontSize: 13)),
                     ),
                     const SizedBox(width: 10),
-                    const Expanded(child: Text('Zoome et déplace la carte avec les doigts pour voir le parcours.', style: TextStyle(color: kMuted, fontSize: 12.5))),
+                    const Expanded(child: Text('Appuie sur Play, ou glisse la barre avec ton doigt pour avancer et reculer.', style: TextStyle(color: kMuted, fontSize: 12.5))),
                   ]),
                   const SizedBox(height: 8),
                   stats(b),

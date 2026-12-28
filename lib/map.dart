@@ -43,19 +43,20 @@ List<LatLng> smoothLine(List<LatLng> p, {int rounds = 2}) {
 // Carte façon Plans d'Apple : fond clair (ou satellite au choix), tracé orange fluide, parcours bleu.
 // En course (live), la carte suit le coureur avec un zoom doux ; à l'arrêt elle dézoome sur tout le parcours ;
 // si on la déplace au doigt, elle arrête de suivre jusqu'à ce qu'on touche « Recentrer ».
-/// Flèches régulières le long d'un tracé : position et angle (radians, 0 = nord)
-List<(LatLng, double)> directionArrows(List<LatLng> l, int n) {
-  if (l.length < 2) return const [];
-  final cos = math.cos(l.first.latitude * math.pi / 180);
-  final cum = <double>[0];
-  for (var i = 1; i < l.length; i++) {
-    final dy = (l[i].latitude - l[i - 1].latitude) * 111320, dx = (l[i].longitude - l[i - 1].longitude) * 111320 * cos;
-    cum.add(cum.last + math.sqrt(dx * dx + dy * dy));
+/// Un tracé qu'on peut parcourir en mètres
+class Trace {
+  Trace(this.pts) : _cos = pts.isEmpty ? 1 : math.cos(pts.first.latitude * math.pi / 180) {
+    for (var i = 1; i < pts.length; i++) {
+      final dy = (pts[i].latitude - pts[i - 1].latitude) * 111320, dx = (pts[i].longitude - pts[i - 1].longitude) * 111320 * _cos;
+      cum.add(cum.last + math.sqrt(dx * dx + dy * dy));
+    }
   }
-  final tot = cum.last;
-  if (tot < 100) return const [];
-  LatLng at(double d) {
-    final x = d.clamp(0.0, tot).toDouble();
+  final List<LatLng> pts;
+  final double _cos;
+  final cum = <double>[0];
+  double get total => cum.last;
+
+  int _avant(double x) {
     var lo = 0, hi = cum.length - 1;
     while (hi - lo > 1) {
       final m = (lo + hi) ~/ 2;
@@ -65,21 +66,36 @@ List<(LatLng, double)> directionArrows(List<LatLng> l, int n) {
         hi = m;
       }
     }
-    final s = cum[hi] - cum[lo], t = s <= 0 ? 0.0 : (x - cum[lo]) / s;
-    return LatLng(l[lo].latitude + (l[hi].latitude - l[lo].latitude) * t, l[lo].longitude + (l[hi].longitude - l[lo].longitude) * t);
+    return lo;
   }
 
-  final out = <(LatLng, double)>[];
-  for (var i = 0; i < n; i++) {
-    final d = tot * (i + .5) / n;
-    final a = at(d - 15), b = at(d + 15);
-    out.add((at(d), math.atan2((b.longitude - a.longitude) * cos, b.latitude - a.latitude)));
+  LatLng at(double d) {
+    if (pts.length < 2) return pts.first;
+    final x = d.clamp(0.0, total).toDouble();
+    final i = _avant(x), s = cum[i + 1] - cum[i], t = s <= 0 ? 0.0 : (x - cum[i]) / s;
+    return LatLng(pts[i].latitude + (pts[i + 1].latitude - pts[i].latitude) * t, pts[i].longitude + (pts[i + 1].longitude - pts[i].longitude) * t);
   }
-  return out;
+
+  /// Direction en radians, 0 = nord
+  double cap(double d) {
+    final a = at(d - 15), b = at(d + 15);
+    return math.atan2((b.longitude - a.longitude) * _cos, b.latitude - a.latitude);
+  }
+
+  List<LatLng> jusque(double d) => [...pts.take(_avant(d.clamp(0.0, total).toDouble()) + 1), at(d)];
+}
+
+/// Flèches régulières le long d'un tracé : position et angle
+List<(LatLng, double)> directionArrows(Trace t, int n) {
+  if (t.pts.length < 2 || t.total < 100) return const [];
+  return [for (var i = 0; i < n; i++) (t.at(t.total * (i + .5) / n), t.cap(t.total * (i + .5) / n))];
 }
 
 class SatMap extends StatefulWidget {
-  const SatMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start});
+  const SatMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start, this.progress});
+
+  /// Lecture du parcours (0 à 1) : montre où on en est et le sens
+  final Animation<double>? progress;
   final Pt? start;
   final List<Pt> points;
   final List<Pt> trail;
@@ -117,6 +133,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
   int _ptsLen = -1;
   List<LatLng> _ptsSmooth = const [];
   List<(LatLng, double)> _arrows = const [];
+  Trace _trace = Trace(const []);
 
   List<LatLng> get all => [...widget.points.map(ll), ...widget.trail.map(ll), if (widget.me != null) ll(widget.me!)];
 
@@ -125,14 +142,37 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
     super.initState();
     _anim.addListener(_tick);
     Prefs.satellite.addListener(_onStyle);
+    widget.progress?.addListener(_suivre);
   }
 
   @override
   void dispose() {
     Prefs.satellite.removeListener(_onStyle);
+    widget.progress?.removeListener(_suivre);
     _anim.removeListener(_tick);
     _anim.dispose();
     super.dispose();
+  }
+
+  /// Pendant la lecture, si on a zoomé, la carte glisse pour garder le coureur à l'écran
+  void _suivre() {
+    final p = widget.progress;
+    if (!ready || p == null || _trace.pts.length < 2) return;
+    try {
+      final v = ctrl.camera.visibleBounds;
+      final tout = LatLngBounds.fromPoints(_trace.pts);
+      if (v.containsBounds(tout)) return;
+      final q = _trace.at(_trace.total * p.value);
+      final my = (v.north - v.south) * .28, mx = (v.east - v.west) * .28;
+      var dy = 0.0, dx = 0.0;
+      if (q.latitude > v.north - my) dy = q.latitude - (v.north - my);
+      if (q.latitude < v.south + my) dy = q.latitude - (v.south + my);
+      if (q.longitude > v.east - mx) dx = q.longitude - (v.east - mx);
+      if (q.longitude < v.west + mx) dx = q.longitude - (v.west + mx);
+      if (dx == 0 && dy == 0) return;
+      final c = ctrl.camera.center;
+      ctrl.move(LatLng(c.latitude + dy, c.longitude + dx), ctrl.camera.zoom);
+    } catch (_) {}
   }
 
   void _onStyle() {
@@ -237,7 +277,8 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
     if (widget.points.length != _ptsLen) {
       _ptsLen = widget.points.length;
       _ptsSmooth = smoothLine(widget.points.map(ll).toList());
-      _arrows = directionArrows(_ptsSmooth, widget.height > 220 ? 16 : 7);
+      _trace = Trace(_ptsSmooth);
+      _arrows = directionArrows(_trace, widget.height > 220 ? 16 : 7);
     }
     final sat = Prefs.satellite.value;
     final routeColor = live ? kRouteBlue : kTrailOrange;
@@ -303,6 +344,33 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
                       ),
                     ),
                 ]),
+              if (widget.progress != null && _trace.pts.length > 1)
+                AnimatedBuilder(
+                  animation: widget.progress!,
+                  builder: (_, __) {
+                    final d = _trace.total * widget.progress!.value;
+                    if (d <= 0) return const SizedBox.shrink();
+                    return Stack(fit: StackFit.expand, children: [
+                      PolylineLayer(simplificationTolerance: 0, polylines: [
+                        Polyline(points: _trace.jusque(d), color: kRouteBlue, strokeWidth: 4.5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                      ]),
+                      MarkerLayer(markers: [
+                        Marker(
+                          point: _trace.at(d),
+                          width: 34,
+                          height: 34,
+                          child: Transform.rotate(
+                            angle: _trace.cap(d),
+                            child: Container(
+                              decoration: BoxDecoration(color: kRouteBlue, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3), boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 8)]),
+                              child: const Icon(Icons.navigation, size: 18, color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      ]),
+                    ]);
+                  },
+                ),
               MarkerLayer(markers: [
                 if (widget.points.isEmpty && widget.start != null) Marker(point: ll(widget.start!), width: 40, height: 40, child: const Icon(Icons.location_on, size: 40, color: Color(0xFFFF5A1F))),
                 if (widget.points.isNotEmpty)
