@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'look.dart';
 import 'gpx.dart';
 import 'home_address.dart';
+import 'intro.dart';
 import 'main.dart';
 import 'map.dart';
 import 'parcours.dart';
@@ -592,15 +593,15 @@ class _BouclesPageState extends State<BouclesPage> {
       padding: const EdgeInsets.only(bottom: 12),
       child: Glass(
         padding: EdgeInsets.zero,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          InkWell(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            onTap: () => open(b, n),
-            child: Stack(children: [
+        // toute la carte s'ouvre : le plan comme les infos dessous
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => open(b, n),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Stack(children: [
               IgnorePointer(child: SatMap(points: b.pts, height: 150)),
               Positioned(right: 10, bottom: 10, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(999)), child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.zoom_out_map, size: 14, color: Colors.white), SizedBox(width: 5), Text('Voir en grand', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700))]))),
             ]),
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -623,6 +624,7 @@ class _BouclesPageState extends State<BouclesPage> {
             ]),
           ),
         ]),
+        ),
       ),
     );
   }
@@ -632,7 +634,7 @@ class _BouclesPageState extends State<BouclesPage> {
     String f1(double v) => v.toStringAsFixed(1).replaceAll('.', ',').replaceAll(',0', '');
     final label = byTime ? '${minR.start.round()} à ${minR.end.round()} min (≈ ${f1(kLo)}–${f1(kHi)} km)' : '${f1(kmR.start)} à ${f1(kmR.end)} km';
     return Scaffold(
-      appBar: AppBar(title: const Text('Créer ma boucle', style: TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: const Text('Créer ma boucle', style: TextStyle(fontWeight: FontWeight.w700)), actions: [IconButton(tooltip: 'Voir comment faire', icon: const Icon(Icons.help_outline), onPressed: () => showBoucleVideo(context))]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Glass(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

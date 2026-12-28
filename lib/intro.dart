@@ -23,8 +23,22 @@ Future<bool> showIntroOnce(BuildContext context) async {
   return false;
 }
 
+/// Vidéo « Créer ma boucle », montrée une seule fois ; on peut la passer
+Future<void> showBoucleVideoOnce(BuildContext context) async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    if (p.getString('boucle_video') == 'v1' || !context.mounted) return;
+    await p.setString('boucle_video', 'v1');
+    if (context.mounted) await showBoucleVideo(context);
+  } catch (_) {}
+}
+
+Future<void> showBoucleVideo(BuildContext context) => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<bool>(fullscreenDialog: true, builder: (_) => const IntroVideoPage(asset: 'assets/tour/boucle.mp4', canSkip: true)));
+
 class IntroVideoPage extends StatefulWidget {
-  const IntroVideoPage({super.key});
+  const IntroVideoPage({super.key, this.asset = 'assets/tour/presentation.mp4', this.canSkip = false});
+  final String asset;
+  final bool canSkip;
   @override
   State<IntroVideoPage> createState() => _IntroVideoPageState();
 }
@@ -37,7 +51,7 @@ class _IntroVideoPageState extends State<IntroVideoPage> {
   @override
   void initState() {
     super.initState();
-    c = VideoPlayerController.asset('assets/tour/presentation.mp4', videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+    c = VideoPlayerController.asset(widget.asset, videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
     c.initialize().then((_) {
       if (!mounted) return;
       setState(() => ready = true);
@@ -63,7 +77,7 @@ class _IntroVideoPageState extends State<IntroVideoPage> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: false,
+      canPop: widget.canSkip,
       child: Scaffold(
         backgroundColor: Colors.black,
         body: SafeArea(
@@ -83,8 +97,8 @@ class _IntroVideoPageState extends State<IntroVideoPage> {
                 height: 52,
                 child: FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: kOrange, disabledBackgroundColor: Colors.white12),
-                  onPressed: done ? () => Navigator.pop(context, true) : null,
-                  child: Text(done ? 'C’est parti !' : 'Regarde la présentation…', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  onPressed: done || widget.canSkip ? () => Navigator.pop(context, true) : null,
+                  child: Text(done ? 'C’est parti !' : (widget.canSkip ? 'Passer' : 'Regarde la présentation…'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                 ),
               ),
             ),

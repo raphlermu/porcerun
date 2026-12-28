@@ -2,7 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
-/// Animation de lancement : un coureur qui part et file à travers le village (≈ 5 s, touche pour passer)
+final _splashEnd = Completer<void>();
+
+/// Se termine quand la vidéo de lancement a disparu : aucune fenêtre ne doit s'ouvrir avant
+Future<void> get splashDone => _splashEnd.future.timeout(const Duration(seconds: 15), onTimeout: () {});
+
+/// Vidéo de lancement (6 s), toujours vue en entier
 class SplashGate extends StatefulWidget {
   const SplashGate({super.key, required this.child});
   final Widget child;
@@ -38,6 +43,7 @@ class _SplashGateState extends State<SplashGate> {
       });
     } catch (_) {
       show = false;
+      if (!_splashEnd.isCompleted) _splashEnd.complete();
     }
   }
 
@@ -46,6 +52,7 @@ class _SplashGateState extends State<SplashGate> {
     setState(() => fade = true);
     Future.delayed(const Duration(milliseconds: 380), () {
       if (mounted) setState(() => show = false);
+      if (!_splashEnd.isCompleted) _splashEnd.complete();
     });
   }
 
@@ -70,7 +77,7 @@ class _SplashGateState extends State<SplashGate> {
               duration: const Duration(milliseconds: 350),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: finish,
+                onTap: () {},
                 child: ColoredBox(
                   color: const Color(0xFFEC6A33),
                   child: (ready && v != null)

@@ -266,7 +266,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(seconds: 5), () async {
+    splashDone.then((_) => Future.delayed(const Duration(milliseconds: 1500))).then((_) async {
       if (!mounted) return;
       // une seule chose à la fois : vidéo de présentation, puis nouveautés (déjà dans la vidéo si elle vient de passer)
       final intro = await showIntroOnce(context);
@@ -274,6 +274,9 @@ class _HomeShellState extends State<HomeShell> {
       await showWhatsNew(context, silent: intro);
       if (!mounted) return;
       await checkUpdate(context);
+      if (!mounted) return;
+      // jamais deux vidéos d'affilée : au lancement suivant pour les nouveaux
+      if (!intro) await showBoucleVideoOnce(context);
       if (!mounted) return;
       await askSanteOnce(context);
       await Future.delayed(const Duration(seconds: 2));
