@@ -363,9 +363,32 @@ class _HomeShellState extends State<HomeShell> {
       if (s == null || !r.joined) continue;
       final key = launchKey(r.id, s);
       if (launchedKeys.contains(key)) continue;
+      if (_LiveScreenState.ouverts > 0) {
+        // déjà en train de courir : on ne lance pas une deuxième course par-dessus
+        if (s.isBefore(now.add(const Duration(minutes: 2)))) launchedKeys.add(key);
+        continue;
+      }
       if (s.isAfter(now.subtract(const Duration(seconds: 5))) && s.isBefore(now.add(const Duration(minutes: 2)))) {
         launchedKeys.add(key);
         Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, startAt: s)));
+      } else if (s.isBefore(now) && s.isAfter(now.subtract(const Duration(minutes: 20)))) {
+        // appli ouverte après le départ : on propose de rejoindre
+        launchedKeys.add(key);
+        final min = now.difference(s).inMinutes;
+        showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('La sortie a démarré !'),
+            content: Text(min < 1 ? 'Départ à l\u2019instant. Lance ta course.' : 'Départ il y a $min min. Lance ta course.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Pas maintenant')),
+              FilledButton(style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white), onPressed: () => Navigator.pop(c, true), child: const Text('Démarrer')),
+            ],
+          ),
+        ).then((ok) {
+          if (ok == true && mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, startAt: DateTime.now().add(const Duration(seconds: 5)))));
+        });
+        break;
       }
     }
   }
@@ -1405,27 +1428,46 @@ class _RunDetailState extends State<RunDetail> {
             child: const Row(children: [Icon(Icons.check_circle, color: kOrange), SizedBox(width: 10), Text('Tu es inscrit', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt))]),
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, startAt: DateTime.now().add(const Duration(seconds: 5))))),
-            icon: const Icon(Icons.play_arrow),
-            label: const Text('Démarrer ma sortie', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-          ),
           if (r.organizer == me?.id) ...[
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(side: const BorderSide(color: kMuted), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-            onPressed: () async {
-              try {
-                final st = await startForAll(r);
-                if (!mounted) return;
-                Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, startAt: st)));
-              } catch (_) {}
-            },
-            icon: const Icon(Icons.groups),
-            label: const Text('Lancer pour tous (organisateur)', style: TextStyle(fontWeight: FontWeight.w700)),
-          ),
-          const Padding(padding: EdgeInsets.only(top: 4), child: Text('Le compte à rebours démarre en même temps chez tous les inscrits. Chacun peut arrêter sa propre sortie sans arrêter celle des autres.', style: TextStyle(fontSize: 12, color: kMuted))),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 18), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (c) => AlertDialog(
+                    title: const Text('Démarrer pour tout le monde ?'),
+                    content: Text('La course démarre dans 12 secondes chez les inscrits (${r.count}) qui ont l\u2019appli ouverte. Les autres reçoivent une notification. Chacun arrête la sienne.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+                      FilledButton(style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white), onPressed: () => Navigator.pop(c, true), child: const Text('Démarrer')),
+                    ],
+                  ),
+                );
+                if (ok != true || !mounted) return;
+                try {
+                  final st = await startForAll(r);
+                  sb.from('run_messages').insert({'run_id': r.id, 'body': '▶️ C\u2019est parti ! Ouvre l\u2019appli pour lancer ta course.'}).then((_) {}, onError: (_) {});
+                  if (!mounted) return;
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, startAt: st)));
+                } catch (_) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Départ groupé impossible : vérifie ta connexion.')));
+                }
+              },
+              icon: const Icon(Icons.groups),
+              label: const Text('Démarrer pour tout le monde', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+            ),
+            TextButton(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, startAt: DateTime.now().add(const Duration(seconds: 5))))),
+              child: const Text('Démarrer seulement ma course', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ] else ...[
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: r, startAt: DateTime.now().add(const Duration(seconds: 5))))),
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Démarrer ma course', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            const Padding(padding: EdgeInsets.only(top: 6), child: Text('Garde l\u2019appli ouverte : quand l\u2019organisateur donne le départ, ta course démarre toute seule. C\u2019est toi qui l\u2019arrêtes.', style: TextStyle(fontSize: 14, color: kMuted, height: 1.3))),
           ],
           TextButton(
             onPressed: () async {
@@ -1455,6 +1497,7 @@ class LiveScreen extends StatefulWidget {
 }
 
 class _LiveScreenState extends State<LiveScreen> {
+  static int ouverts = 0; // écrans de course ouverts
   Timer? timer;
   StreamSubscription<Position>? sub;
   final sw = Stopwatch();
@@ -1521,6 +1564,7 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   void initState() {
     super.initState();
+    ouverts++;
     cd = countdown();
     if (Prefs.radioAuto.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -1737,6 +1781,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   @override
   void dispose() {
+    ouverts--;
     timer?.cancel();
     sub?.cancel();
     voice.stop();

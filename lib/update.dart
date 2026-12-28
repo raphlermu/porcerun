@@ -63,6 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Départ groupé : l\u2019organisateur démarre la course de tous les inscrits en même temps, chacun arrête la sienne',
   'Actus : publie des photos, des vidéos ou un mot, même sans avoir couru',
   'Sorties précédentes : retrouve qui était là, publie tes photos et commente ; les inscrits sont prévenus',
   'Voir une boucle avant de partir : Play montre le sens du parcours, et la barre se glisse au doigt',
