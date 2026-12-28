@@ -62,7 +62,9 @@ jobs:
           for _ in range(40):
               r = requests.post(f"{API}/betaAppReviewSubmissions", headers=h(), json={"data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": bid}}}}})
               print("soumission Apple", r.status_code, r.text[:400], flush=True)
-              if r.status_code < 300 or r.status_code == 409 or "ALREADY" in r.text.upper():
+              if r.status_code < 300 or r.status_code == 409 or "INVALID_QC_STATE" in r.text:
                   break
               time.sleep(60)
+          d = requests.get(f"{API}/builds/{bid}/buildBetaDetail", headers=h()).json().get("data", {}).get("attributes", {})
+          print("état pour les testeurs", d.get("externalBuildState"))
           PY
