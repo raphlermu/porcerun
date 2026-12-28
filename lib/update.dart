@@ -66,7 +66,7 @@ const kWhatsNew = <String>[
   'Actus : publie des photos, des vidéos ou un mot, même sans avoir couru',
   'Une sortie de groupe reste affichée jusqu\u2019à 22 h au moins, et se partage dans les Actus',
   'Voir une boucle avant de partir : Play montre le sens du parcours, et la barre se glisse au doigt',
-  'Créer ma boucle : choisis « De jour » (forêt possible) ou « De nuit » (rues seulement)',
+  'Sortie de groupe : le bouton « Je pars » prévient les inscrits de ton heure d\u2019arrivée',
   'Créer ma boucle : « Rues du village » reste dans le village, bien pour une nocturne',
   'Boucles sans demi-tour ni cul-de-sac, et tracé plus fin sur la carte',
   'Créer ma boucle : « Rues et pistes cyclables » ne passe plus par la forêt',

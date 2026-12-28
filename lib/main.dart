@@ -1069,6 +1069,21 @@ class _RunDetailState extends State<RunDetail> {
     } catch (_) {}
   }
 
+  bool prevenu = false;
+
+  /// Un seul message par départ : les inscrits reçoivent une notification
+  Future<void> previens() async {
+    final p = myPos;
+    if (prevenu || p == null || !sharing) return;
+    prevenu = true;
+    final e = eta(LivePos(me!.id, p, 0, DateTime.now()));
+    try {
+      await sb.from('run_messages').insert({'run_id': widget.run.id, 'body': e.startsWith('arrive') ? '🚗 Je pars, j\u2019$e' : '🚗 Je pars, j\u2019arrive !'});
+    } catch (_) {
+      prevenu = false;
+    }
+  }
+
   Future<void> toggleShare(bool v) async {
     if (v) {
       var perm = await Geolocator.checkPermission();
@@ -1081,7 +1096,8 @@ class _RunDetailState extends State<RunDetail> {
         await stopSharing();
       } catch (_) {}
     }
-    tickPos();
+    await tickPos();
+    if (v) previens();
   }
 
   String eta(LivePos p) {
@@ -1329,17 +1345,15 @@ class _RunDetailState extends State<RunDetail> {
           }),
           if (nearStart) ...[
             const SizedBox(height: 8),
-            Glass(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                tileColor: Colors.transparent,
-                value: sharing,
-                activeColor: kYellow,
-                onChanged: toggleShare,
-                title: const Text('🚗 Je pars : prévenir de mon arrivée', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('Les inscrits voient dans combien de temps tu arrives (pas ta position), mis à jour toutes les 10 s. Garde cet écran ouvert.'),
-              ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: sharing ? Colors.green : kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              onPressed: () => toggleShare(!sharing),
+              icon: Icon(sharing ? Icons.check_circle : Icons.directions_car),
+              label: Text(sharing ? 'En route ✓ (toucher pour arrêter)' : 'Je pars : prévenir les inscrits', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(sharing ? 'Les inscrits voient dans combien de temps tu arrives. Garde cet écran ouvert.' : 'Ils reçoivent une notification avec ton heure d\u2019arrivée. Ta position n\u2019est pas affichée.', style: const TextStyle(color: kMuted, height: 1.3)),
             ),
             for (final p in positions)
               if (p.userId != me?.id && !checkedIn.contains('${widget.run.id}:${p.userId}'))

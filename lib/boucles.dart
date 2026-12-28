@@ -573,8 +573,9 @@ class _BouclesPageState extends State<BouclesPage> {
   String? homeLabel;
   bool useHome = true;
   bool byTime = false;
-  bool nuit = DateTime.now().hour >= 18 || DateTime.now().hour < 7; // la nuit : pas de forêt
-  late int terrain = nuit ? 3 : 0; // 0 peu importe, 1 rues et pistes cyclables, 2 chemins, 3 rues du village
+  /// Le soir et la nuit : rappel de sécurité, sans limiter le choix
+  bool get nuit => DateTime.now().hour >= 16 || DateTime.now().hour < 8;
+  int terrain = 0; // 0 peu importe, 1 rues et pistes cyclables, 2 chemins, 3 rues du village
   RangeValues kmR = const RangeValues(6, 9);
   RangeValues minR = const RangeValues(35, 55);
   bool busy = false;
@@ -942,30 +943,6 @@ class _BouclesPageState extends State<BouclesPage> {
               onTap: () => setState(() => useHome = false),
             ),
             const SizedBox(height: 14),
-            const Text('Je cours', style: TextStyle(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<bool>(
-                showSelectedIcon: false,
-                style: ButtonStyle(
-                  minimumSize: WidgetStateProperty.all(const Size(0, 50)),
-                  backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? kYellow : Colors.transparent),
-                  foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : kMuted),
-                  textStyle: WidgetStateProperty.all(const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                ),
-                segments: const [
-                  ButtonSegment(value: false, icon: Icon(Icons.wb_sunny), label: Text('De jour')),
-                  ButtonSegment(value: true, icon: Icon(Icons.nightlight_round), label: Text('De nuit')),
-                ],
-                selected: {nuit},
-                onSelectionChanged: (v) => setState(() {
-                  nuit = v.first;
-                  if (nuit && (terrain == 0 || terrain == 2)) terrain = 3;
-                }),
-              ),
-            ),
-            const SizedBox(height: 14),
             const Text('Terrain', style: TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             for (final (v, ic, t, d) in const [
@@ -974,7 +951,6 @@ class _BouclesPageState extends State<BouclesPage> {
               (1, Icons.add_road, 'Rues et pistes cyclables', 'Sur le goudron, peut aller aux villages voisins'),
               (2, Icons.forest, 'Chemins', 'Forêt et champs'),
             ])
-              if (!nuit || v == 1 || v == 3)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: startChoice(on: terrain == v, icon: ic, title: t, sub: d, onTap: () => setState(() => terrain = v)),
@@ -997,7 +973,7 @@ class _BouclesPageState extends State<BouclesPage> {
         const SizedBox(height: 12),
         if (busy)
           Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 10), Expanded(child: Text(status, style: const TextStyle(color: kMuted)))])),
-        if ((nuit || terrain == 3) && res.isNotEmpty && !busy) const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('La nuit, l\u2019éclairage peut être coupé dans certaines rues : garde une frontale et un gilet réfléchissant.', style: TextStyle(color: kMuted, height: 1.3))),
+        if ((nuit || terrain == 3) && res.isNotEmpty && !busy) const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('De nuit, même en ville : prends une frontale et un gilet réfléchissant. En forêt, pars à plusieurs.', style: TextStyle(color: kMuted, height: 1.3))),
         if (warn.isNotEmpty && !busy) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(warn, style: const TextStyle(color: kMuted))),
         for (var i = 0; i < res.length; i++) card(res[i], i + 1),
         if (searched && !busy && res.isEmpty && warn.isEmpty)
