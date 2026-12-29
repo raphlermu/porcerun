@@ -31,6 +31,9 @@ class Boucle {
   String? grade;
   double chemins = 0; // part du trajet sur chemins / voies piétonnes
   double passantes = 0; // part du trajet sur routes passantes
+  double bord = 0; // part du trajet courue le long d'une route à voitures (traversées et 200 m autour du départ non comptés)
+  List<Pt> bordPts = const []; // endroits où l'on longe une route
+  List<Pt> etapes = const []; // points de passage, pour recalculer la boucle
   double nature = 0; // part du trajet sur chemins non goudronnés
   double? dplus; // dénivelé positif en mètres (null = indisponible)
   double prive = 0; // mètres sur des voies signalées privées ou des allées de propriété (hors départ et arrivée)
@@ -128,31 +131,41 @@ List<Pt> _decode6(String s) {
 }
 
 /// Itinéraire par les rues et les pistes cyclables goudronnées (réglage « vélo de route » : pas de chemin de terre)
-Future<(List<Pt>, double)?> _rue(List<Pt> w) async {
-  for (final strict in [1.0, .9]) {
-    final c = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-    try {
-      final rq = await c.postUrl(Uri.parse('https://valhalla1.openstreetmap.de/route'));
-      rq.headers.set('User-Agent', _ua);
-      rq.headers.contentType = ContentType.json;
-      rq.write(jsonEncode({
-        'locations': [for (final p in w) {'lat': p.lat, 'lon': p.lon}],
-        'costing': 'bicycle',
-        'costing_options': {
-          'bicycle': {'bicycle_type': 'Road', 'avoid_bad_surfaces': strict, 'use_roads': .15, 'use_hills': .5},
-        },
-      }));
-      final rs = await rq.close().timeout(const Duration(seconds: 15));
-      final body = await rs.transform(utf8.decoder).join().timeout(const Duration(seconds: 15));
-      if (rs.statusCode != 200) continue;
-      final pts = <Pt>[for (final l in ((jsonDecode(body) as Map)['trip'] as Map)['legs'] as List) ..._decode6('${(l as Map)['shape']}')];
-      if (pts.length > 1) return (pts, _lenKm(pts) * 1000);
-    } catch (_) {
-    } finally {
-      c.close(force: true);
-    }
+Future<(List<Pt>, double)?> _rue(List<Pt> w) async => await _valhalla(w, _optRues(1.0)) ?? await _valhalla(w, _optRues(.9)) ?? await _foot(w, profil: 'bike');
+
+Map<String, dynamic> _optRues(double strict) => {
+      'costing': 'bicycle',
+      'costing_options': {
+        'bicycle': {'bicycle_type': 'Road', 'avoid_bad_surfaces': strict, 'use_roads': 0, 'use_hills': .5},
+      },
+    };
+
+/// À pied, en préférant les chemins et les voies piétonnes
+const _optPied = <String, dynamic>{
+  'costing': 'pedestrian',
+  'costing_options': {
+    'pedestrian': {'walkway_factor': .6, 'sidewalk_factor': .9, 'use_tracks': 1, 'use_living_streets': .8, 'driveway_factor': 10},
+  },
+};
+
+Future<(List<Pt>, double)?> _valhalla(List<Pt> w, Map<String, dynamic> options, {List<Pt> interdit = const []}) async {
+  List<Map<String, double>> pos(List<Pt> l) => [for (final p in l) {'lat': p.lat, 'lon': p.lon}];
+  final c = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  try {
+    final rq = await c.postUrl(Uri.parse('https://valhalla1.openstreetmap.de/route'));
+    rq.headers.set('User-Agent', _ua);
+    rq.headers.contentType = ContentType.json;
+    rq.write(jsonEncode({'locations': pos(w), if (interdit.isNotEmpty) 'exclude_locations': pos(interdit), ...options}));
+    final rs = await rq.close().timeout(const Duration(seconds: 15));
+    final body = await rs.transform(utf8.decoder).join().timeout(const Duration(seconds: 15));
+    if (rs.statusCode != 200) return null;
+    final pts = <Pt>[for (final l in ((jsonDecode(body) as Map)['trip'] as Map)['legs'] as List) ..._decode6('${(l as Map)['shape']}')];
+    return pts.length > 1 ? (pts, _lenKm(pts) * 1000) : null;
+  } catch (_) {
+    return null;
+  } finally {
+    c.close(force: true);
   }
-  return _foot(w, profil: 'bike');
 }
 
 /// Rues du village autour du départ : zones habitées, rues résidentielles et rues éclairées
@@ -258,7 +271,7 @@ Future<Boucle?> _loop(Pt home, double targetKm, double bearing, {bool rues = fal
     final err = (km - targetKm).abs() / targetKm;
     if (err < .12 || it == 2) {
       if (err > .3) return null;
-      return Boucle(pts, km, _backtrack(pts));
+      return Boucle(pts, km, _backtrack(pts))..etapes = w;
     }
     r *= (targetKm / km).clamp(0.5, 2.0).toDouble();
   }
@@ -295,6 +308,47 @@ Future<List<Map>> _overpass(String q) async {
   return [];
 }
 
+/// Au-dessus, longer la route est à éviter : départementale, ou route à 70 km/h et plus
+const _route = 3.0;
+
+/// Repère les passages le long d'une route. [l] : points espacés de [pas] mètres, avec leur note
+void _marqueBord(Boucle b, List<(Pt, double)> l, double pas) {
+  final pts = <Pt>[];
+  var n = 0;
+  for (var i = 0; i < l.length;) {
+    if (l[i].$2 < _route) {
+      i++;
+      continue;
+    }
+    var j = i;
+    while (j < l.length && l[j].$2 >= _route) {
+      j++;
+    }
+    // moins de 60 m d'affilée : on ne fait que traverser
+    if ((j - i) * pas >= 60) {
+      for (var k = i; k < j; k++) {
+        if (_m(l[k].$1, b.pts.first) < 200) continue; // autour de la maison, on n'a pas toujours le choix
+        n++;
+        pts.add(l[k].$1);
+      }
+    }
+    i = j;
+  }
+  b.bord = l.isEmpty ? 0 : n / l.length;
+  b.bordPts = pts;
+}
+
+/// Recalcule la boucle sans les routes qu'elle longeait. null si c'est impossible
+Future<Boucle?> _sansBord(Boucle b, bool rues) async {
+  if (b.etapes.isEmpty || b.bordPts.isEmpty) return null;
+  final pas = (b.bordPts.length / 45).ceil(); // le serveur accepte 50 points interdits
+  final x = await _valhalla(b.etapes, rues ? _optRues(1.0) : _optPied, interdit: [for (var i = 0; i < b.bordPts.length; i += pas) b.bordPts[i]]);
+  if (x == null) return null;
+  final pts = _sansDemiTour(x.$1);
+  if (pts.length < 10) return null;
+  return Boucle(pts, _lenKm(pts), _backtrack(pts))..etapes = b.etapes;
+}
+
 String _gradeOf(double avg, double busy) => (avg < 1.6 && busy < .03) ? 'A' : (avg < 2.6 && busy < .12) ? 'B' : 'C';
 
 /// Secours (Valhalla / OpenStreetMap) : type de voie et revêtement de chaque tronçon d'une boucle
@@ -309,7 +363,7 @@ Future<void> _rateTrace(Boucle b) async {
       'costing': 'pedestrian',
       'shape_match': 'map_snap',
       'filters': {
-        'attributes': ['edge.length', 'edge.road_class', 'edge.use', 'edge.surface', 'edge.speed_limit'],
+        'attributes': ['edge.length', 'edge.road_class', 'edge.use', 'edge.surface', 'edge.speed_limit', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'],
         'action': 'include',
       },
     }));
@@ -320,7 +374,10 @@ Future<void> _rateTrace(Boucle b) async {
       return;
     }
     var tot = 0.0, sum = 0.0, busy = 0.0, paths = 0.0, nat = 0.0, priv = 0.0;
-    for (final x in ((jsonDecode(body) as Map)['edges'] as List? ?? [])) {
+    final rep = jsonDecode(body) as Map;
+    final forme = _decode6('${rep['shape'] ?? ''}');
+    final notes = <(Pt, double)>[];
+    for (final x in (rep['edges'] as List? ?? [])) {
       final m = x as Map;
       final len = (m['length'] as num?)?.toDouble() ?? 0;
       if (len <= 0) continue;
@@ -336,6 +393,12 @@ Future<void> _rateTrace(Boucle b) async {
       final sf = '${m['surface']}';
       final sc = _score({'highway': way, 'maxspeed': m['speed_limit']});
       tot += len;
+      final i0 = (m['begin_shape_index'] as num?)?.toInt(), i1 = (m['end_shape_index'] as num?)?.toInt();
+      if (i0 != null && i1 != null && i0 >= 0 && i0 < i1 && i1 < forme.length) {
+        for (final q in _sample(forme.sublist(i0, i1 + 1), 25)) {
+          notes.add((q, sc));
+        }
+      }
       if (use == 'driveway' || use == 'parking_aisle') priv += len * 1000; // longueurs en km
       sum += sc * len;
       if (sc >= 5) busy += len;
@@ -348,6 +411,7 @@ Future<void> _rateTrace(Boucle b) async {
     b.chemins = paths / tot;
     b.nature = nat / tot;
     b.prive = priv;
+    _marqueBord(b, notes, 25);
     b.grade = _gradeOf(sum / tot, b.passantes);
   } catch (_) {
     _mapErr = '${_mapErr.split(' ').first} V0';
@@ -424,6 +488,9 @@ Future<List<List<Pt>>> _sites(String box) async {
 
 /// Au-delà, la boucle est écartée (en dessous : simple croisement d'une allée)
 const _maxPrive = 50.0;
+
+/// Part maximum du tour le long d'une route avant de chercher mieux
+const _maxBord = .05;
 
 /// Dénivelé de chaque boucle (altitudes Open-Meteo)
 Future<void> _elev(List<Boucle> l) async {
@@ -522,6 +589,7 @@ Future<void> _rate(List<Boucle> l) async {
   for (final b in l) {
     var sum = 0.0, cnt = 0, busy = 0, paths = 0, nat = 0, popn = 0, priv = 0;
     final sm = _sample(b.pts, 25);
+    final notes = <(Pt, double)>[];
     for (var i = 0; i < sm.length; i++) {
       final p = sm[i];
       final cy = (p.lat * 4453).floor(), cx = (p.lon * 2900).floor();
@@ -544,6 +612,7 @@ Future<void> _rate(List<Boucle> l) async {
       }
       sum += sc;
       cnt++;
+      notes.add((p, sc));
       if (sc >= 5) busy++;
       if (sc <= .5) paths++;
       if (of > 0) nat++;
@@ -558,6 +627,7 @@ Future<void> _rate(List<Boucle> l) async {
     b.nature = nat / cnt;
     b.pop = popn / cnt;
     b.prive = priv * 25.0;
+    _marqueBord(b, notes, 25);
     b.grade = _gradeOf(avg, b.passantes);
   }
 }
@@ -728,6 +798,37 @@ class _BouclesPageState extends State<BouclesPage> {
     try {
       await _rate(found);
     } catch (_) {}
+    // boucles qui longent une route : on cherche le même tour en passant ailleurs
+    for (var essai = 0; terrain != 3 && essai < 2; essai++) {
+      final longe = found.where((b) => b.bord > _maxBord).toList();
+      if (longe.isEmpty || (essai > 0 && found.length - longe.length >= 2)) break;
+      if (!mounted) return;
+      setState(() => status = 'On évite le bord des routes…');
+      final neuves = <(Boucle, Boucle)>[];
+      for (var i = 0; i < longe.length; i += 3) {
+        final lot = longe.skip(i).take(3).toList();
+        final out = await Future.wait(lot.map((b) => _sansBord(b, terrain == 1)));
+        for (var k = 0; k < lot.length; k++) {
+          final x = out[k];
+          if (x != null && x.backtrack < .22 && x.km >= lo * .93 && x.km <= hi * 1.07) neuves.add((lot[k], x));
+        }
+      }
+      if (neuves.isEmpty) break;
+      try {
+        await _rate([for (final x in neuves) x.$2]);
+      } catch (_) {}
+      for (final (vieille, neuve) in neuves) {
+        if (neuve.grade == null || neuve.bord >= vieille.bord) continue;
+        final autres = [for (final b in found) if (b != vieille) b];
+        final i = found.indexOf(vieille);
+        if (_similar(autres, neuve)) {
+          if (i >= 0 && neuve.bord <= _maxBord) found.removeAt(i);
+        } else if (i >= 0) {
+          found[i] = neuve;
+        }
+      }
+    }
+    if (!mounted) return;
     try {
       await _elev(found);
     } catch (_) {}
@@ -748,7 +849,20 @@ class _BouclesPageState extends State<BouclesPage> {
     } else if (terrain == 2) {
       keep = [...ok]..sort((a, b) => (b.pop + b.nature * .6).compareTo(a.pop + a.nature * .6));
     }
+    // on ne longe une route que si on n'a pas le choix
+    if (terrain != 3) {
+      final tranquilles = keep.where((b) => b.grade != null && b.bord <= _maxBord).toList();
+      final longent = keep.where((b) => b.bord > _maxBord).toList();
+      if (tranquilles.isNotEmpty) {
+        keep = tranquilles;
+      } else if (longent.isNotEmpty) {
+        longent.sort((a, b) => a.bord.compareTo(b.bord));
+        keep = longent.take(3).toList();
+        note = '${note.isEmpty ? '' : '$note '}Pas de boucle sans longer une route ici : voici celles qui en longent le moins. Cours à gauche, face aux voitures.';
+      }
+    }
     if (terrain < 2) keep.sort((a, b) {
+      if (a.bord > _maxBord || b.bord > _maxBord) return a.bord.compareTo(b.bord);
       final ga = a.grade ?? 'Z', gb = b.grade ?? 'Z';
       final c = ga.compareTo(gb);
       return c != 0 ? c : ((a.km - (lo + hi) / 2).abs()).compareTo((b.km - (lo + hi) / 2).abs());
@@ -867,6 +981,7 @@ class _BouclesPageState extends State<BouclesPage> {
         leg(cc, 'Chemins ${pc(ch)} %'),
         leg(cr, 'Routes calmes ${pc(ca)} %'),
         leg(cp, 'Routes passantes ${pc(pa)} %'),
+        if (b.bordPts.isNotEmpty) leg(cp, 'Au bord d’une route ${(b.bord * b.km * 1000 / 50).round() * 50} m'),
         if (b.prive > _maxPrive) leg(const Color(0xFF6B4BA3), 'Voie privée ou site d’usine ${b.prive.round()} m'),
         if (b.pop >= .15) leg(const Color(0xFFEC6A33), 'Sentiers fréquentés ${pc(b.pop)} %'),
       ]),

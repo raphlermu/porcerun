@@ -63,6 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Créer ma boucle : le parcours évite de longer les routes, sauf s\u2019il n\u2019y a pas d\u2019autre passage',
   'Un appui sur l\u2019écran ferme les vidéos de démarrage et de présentation',
   'Fin de course sans réseau : ta course est gardée sur ton téléphone et s\u2019envoie toute seule',
   'Les courses de ta montre arrivent dès que tu reviens dans l\u2019appli ; bouton « Synchroniser mes sorties » dans Profil',
