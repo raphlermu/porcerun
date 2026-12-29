@@ -9,6 +9,7 @@ import 'main.dart';
 import 'social.dart';
 import 'gpx.dart';
 import 'badges.dart';
+import 'rues.dart';
 import 'guard.dart';
 import 'privacy.dart';
 import 'sante.dart' show santeOublier;
@@ -267,17 +268,29 @@ class BadgesRow extends StatefulWidget {
 }
 
 class _BadgesRowState extends State<BadgesRow> {
-  List<(String, String, bool)> b = [];
+  final badges = ValueNotifier<List<(String, String, bool)>>(const []);
+  List<(String, String, bool)> get b => badges.value;
+
+  @override
+  void dispose() {
+    badges.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
     final uid = sb.auth.currentUser?.id;
     if (uid == null) return;
-    sb.from('activities').select('user_id,km,seconds,created_at,sport,run_id,source').eq('user_id', uid).order('created_at').then((rows) {
+    sb.from('activities').select('user_id,km,seconds,created_at,sport,run_id,source').eq('user_id', uid).order('created_at').then((rows) async {
       final r = dedupeActs([for (final x in rows) if (x['sport'] != 'marche') x]).reversed.toList();
       if (!mounted) return;
-      setState(() => b = computeBadges(r));
+      setState(() => badges.value = computeBadges(r));
+      // les rues demandent un calcul plus long : elles s'ajoutent ensuite
+      try {
+        await Rues.refresh();
+      } catch (_) {}
+      if (mounted) setState(() => badges.value = computeBadges(r));
     }).catchError((_) {});
   }
 
@@ -302,7 +315,7 @@ class _BadgesRowState extends State<BadgesRow> {
         expand: false,
         initialChildSize: .75,
         maxChildSize: .95,
-        builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+        builder: (_, sc) => ValueListenableBuilder(valueListenable: badges, builder: (_, b, __) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
           Text('🏅 Tous les badges · ${b.where((x) => x.$3).length}/${b.length}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
           for (final pack in ['Les essentiels', ...badgePacks.keys]) ...[
             if (b.any((x) => packOf(x.$2) == pack)) ...[
@@ -312,7 +325,7 @@ class _BadgesRowState extends State<BadgesRow> {
               grid([for (final x in b) if (packOf(x.$2) == pack) x]),
             ],
           ],
-        ]),
+        ])),
       ),
     );
   }

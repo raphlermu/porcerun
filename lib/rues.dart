@@ -15,7 +15,7 @@ class Rues {
   static Future<Map<String, List<List<double>>>> streets() async {
     if (_streets != null) return _streets!;
     final p = await SharedPreferences.getInstance();
-    final cached = p.getString('rues_v1');
+    final cached = p.getString('rues_v2');
     if (cached != null) {
       try {
         final m = jsonDecode(cached) as Map<String, dynamic>;
@@ -23,11 +23,8 @@ class Rues {
         if (_streets!.isNotEmpty) return _streets!;
       } catch (_) {}
     }
-    final q = '[out:json][timeout:40];(area["name"="Porcelette"]["boundary"="administrative"];)->.a;way(area.a)["highway"]["name"]["highway"!~"^(motorway|motorway_link|trunk|trunk_link|proposed|construction|bus_guideway|raceway)\$"];out tags geom;';
-    var els = await _overpass(q);
-    if (els.isEmpty) {
-      els = await _overpass('[out:json][timeout:40];way["highway"]["name"](49.172,6.655,49.215,6.735);out tags geom;');
-    }
+    // commune repérée par son code Insee : jamais les rues des villages voisins
+    final els = await _overpass('[out:json][timeout:40];area["ref:INSEE"="57550"]["boundary"="administrative"]->.a;way(area.a)["highway"]["name"]["highway"!~"^(motorway|motorway_link|trunk|trunk_link|proposed|construction|bus_guideway|raceway)\$"];out tags geom;');
     final out = <String, List<List<double>>>{};
     for (final w in els) {
       final name = '${(w['tags'] as Map?)?['name'] ?? ''}'.trim();
@@ -48,24 +45,32 @@ class Rues {
     }
     if (out.isNotEmpty) {
       _streets = out;
-      await p.setString('rues_v1', jsonEncode({for (final e in out.entries) e.key: [for (final q in e.value) [double.parse(q[0].toStringAsFixed(5)), double.parse(q[1].toStringAsFixed(5))]]}));
+      await p.setString('rues_v2', jsonEncode({for (final e in out.entries) e.key: [for (final q in e.value) [double.parse(q[0].toStringAsFixed(5)), double.parse(q[1].toStringAsFixed(5))]]}));
     }
     return out;
   }
 
   static Future<List<Map>> _overpass(String q) async {
-    try {
-      final c = HttpClient()..connectionTimeout = const Duration(seconds: 12);
-      final rq = await c.postUrl(Uri.parse('https://overpass-api.de/api/interpreter'));
-      rq.headers.set('User-Agent', 'Porcerun/1.0 (fr.raphael.runapp)'); // sans nom d'appli, le serveur refuse (406)
-      rq.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
-      rq.write('data=${Uri.encodeQueryComponent(q)}');
-      final j = jsonDecode(await (await rq.close()).transform(utf8.decoder).join()) as Map<String, dynamic>;
-      c.close();
-      return [for (final x in (j['elements'] as List? ?? [])) x as Map];
-    } catch (_) {
-      return [];
+    // le serveur principal est souvent surchargé : on essaie les suivants
+    const hosts = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+    for (final h in hosts) {
+      final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+      try {
+        final rq = await c.postUrl(Uri.parse(h));
+        rq.headers.set('User-Agent', 'Porcerun/1.0 (fr.raphael.runapp)'); // sans nom d'appli, le serveur refuse (406)
+        rq.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
+        rq.write('data=${Uri.encodeQueryComponent(q)}');
+        final rs = await rq.close().timeout(const Duration(seconds: 25));
+        final body = await rs.transform(utf8.decoder).join().timeout(const Duration(seconds: 25));
+        if (rs.statusCode != 200) continue;
+        final els = [for (final x in ((jsonDecode(body) as Map)['elements'] as List? ?? [])) x as Map];
+        if (els.isNotEmpty) return els;
+      } catch (_) {
+      } finally {
+        c.close(force: true);
+      }
     }
+    return [];
   }
 
   static double _dist(double la, double lo, double lb, double ob) {
@@ -88,10 +93,19 @@ class Rues {
     for (final r in rows) {
       final t = r['trace'];
       if (t is! List) continue;
+      double? pa, po;
       for (final p in t) {
         if (p is! List || p.length < 2) continue;
         final la = (p[0] as num).toDouble(), lo = (p[1] as num).toDouble();
-        grid.putIfAbsent(cell(la, lo), () => []).add([la, lo]);
+        // les longues sorties n'ont qu'un point tous les 20 à 50 m : on comble entre deux points
+        final d = pa == null ? 0.0 : _dist(pa, po!, la, lo);
+        final m = d > 15 && d < 150 ? (d / 15).ceil() : 1;
+        for (var k = 1; k <= m; k++) {
+          final x = m == 1 ? la : pa! + (la - pa) * k / m, y = m == 1 ? lo : po! + (lo - po) * k / m;
+          grid.putIfAbsent(cell(x, y), () => []).add([x, y]);
+        }
+        pa = la;
+        po = lo;
       }
     }
     var n = 0;

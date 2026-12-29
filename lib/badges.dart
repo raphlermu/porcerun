@@ -113,19 +113,17 @@ List<(String, String, bool)> moreBadges(List r, double km, double best) {
   ];
 }
 
-/// Badges « Rues de Porcelette » : nombre de rues différentes parcourues
+/// Badges « Rues de Porcelette » : nombre de rues différentes parcourues.
+/// Les paliers s'arrêtent au nombre réel de rues du village (aucun badge impossible).
 List<(String, String, bool)> ruesBadges() {
   final n = Rues.done, t = Rues.total;
+  if (t == 0) return const []; // rues pas encore chargées : on n'affiche pas un faux 0
   (String, String, bool) c(String e, String l, int goal) => (e, n >= goal ? l : '$l\n${math.min(n, goal)}/$goal rues', n >= goal);
   return [
-    c('🏠', '10 rues', 10),
-    c('🏡', '25 rues', 25),
-    c('🧭', '50 rues', 50),
-    c('🗺', '100 rues', 100),
-    c('📍', '150 rues', 150),
-    c('🏙', '200 rues', 200),
-    c('🌟', '300 rues', 300),
-    if (t > 0) ('👑', n >= t ? 'Toutes les rues' : 'Toutes les rues\n$n/$t rues', n >= t),
+    for (final (e, goal) in const [('🏠', 5), ('🏡', 10), ('🧭', 25), ('🗺', 50)])
+      if (goal < t) c(e, '$goal rues', goal),
+    c('🌟', 'La moitié des rues', (t / 2).ceil()),
+    c('👑', 'Toutes les rues', t),
   ];
 }
 
@@ -137,7 +135,7 @@ const badgePacks = <String, List<String>>{
   'Distances & sorties': ['25 km', '50 km', '750 km', '1 000 km', '5 sorties', '25 sorties', '100 sorties', '1er 5 km', '15 km d\u2019un coup', 'Marathon'],
   'Chrono & horaires': ['30 minutes', 'Deux heures', '5 km en moins de 30 min', '10 km en moins de 50 min', 'Nuit blanche', 'Pause de midi', 'Après le boulot'],
   'Calendrier': ['Run de Noël', 'Bonne année', 'Air du printemps', 'Week-end complet', 'Double ration', 'Régularité d\u2019acier'],
-  'Rues de Porcelette': ['10 rues', '25 rues', '50 rues', '100 rues', '150 rues', '200 rues', '300 rues', 'Toutes les rues'],
+  'Rues de Porcelette': ['5 rues', '10 rues', '25 rues', '50 rues', 'La moitié des rues', 'Toutes les rues'],
   'Social & club': ['Première sortie en groupe', 'Habitué du village'],
 };
 
@@ -190,13 +188,11 @@ const badgeInfo = <String, String>{
   '10 km en moins d\u20191 h': 'Tu as couru 10 km ou plus en moins d\u2019une heure.',
   'Première sortie en groupe': 'Tu as participé à une sortie du village avec les autres.',
   'Habitué du village': 'Tu as participé à 10 sorties du village.',
+  '5 rues': 'Tu as parcouru au moins 5 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
   '10 rues': 'Tu as parcouru au moins 10 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
   '25 rues': 'Tu as parcouru au moins 25 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
   '50 rues': 'Tu as parcouru au moins 50 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
-  '100 rues': 'Tu as parcouru au moins 100 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
-  '150 rues': 'Tu as parcouru au moins 150 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
-  '200 rues': 'Tu as parcouru au moins 200 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
-  '300 rues': 'Tu as parcouru au moins 300 rues différentes de Porcelette (au moins 60 % de la rue, d\u2019après le tracé de tes sorties).',
+  'La moitié des rues': 'Tu as parcouru la moitié des rues de Porcelette (au moins 60 % de chaque rue).',
   'Toutes les rues': 'Tu as parcouru toutes les rues de Porcelette.',
   '25 km': 'Tu as cumulé 25 km au total.',
   '50 km': 'Tu as cumulé 50 km au total.',

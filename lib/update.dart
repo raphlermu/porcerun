@@ -63,6 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Badges « Rues de Porcelette » : les rues que tu as courues sont enfin comptées, avec des paliers adaptés au village',
   'Sorties précédentes : bouton « J\u2019y étais aussi » si tu as oublié de t\u2019inscrire ou de dire « Je suis là »',
   'Badges : une sortie du village où tu es inscrit compte aussi quand tu l\u2019enregistres avec ta montre',
   'Créer ma boucle : un seul tour par défaut, ou choisis 2, 3 ou 4 tours',
