@@ -12,10 +12,9 @@ class Rue {
 }
 
 class TourVillage {
-  const TourVillage(this.pts, this.km, this.tours, this.repete);
+  const TourVillage(this.pts, this.km, this.repete);
   final List<Pt> pts;
   final double km;
-  final int tours;
 
   /// part du tour courue deux fois au même endroit
   final double repete;
@@ -33,7 +32,7 @@ double _dist(Pt a, Pt b) {
 }
 
 /// Boucles qui restent dans les rues données, sans impasse. Calcul fait sur le téléphone.
-Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, double hi, {int essais = 140, int? graine}) async {
+Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, double hi, {int essais = 210, int? graine}) async {
   final at = <int, Pt>{};
   final g = <int, List<_Arc>>{};
   var nb = 0;
@@ -135,7 +134,7 @@ Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, dou
   final res = <TourVillage>[];
   for (var t = 0; t < essais; t++) {
     if (t % 4 == 3) await Future<void>.delayed(Duration.zero); // l'écran reste fluide
-    final nw = 2 + t % 7;
+    final nw = 2 + t % (hi > 5 ? 14 : 7); // plus de points de passage pour un long tour unique
     final w = [for (var i = 0; i < nw; i++) libres[rnd.nextInt(libres.length)]]..removeWhere((n) => n == start);
     if (w.isEmpty) continue;
     // on tourne dans le même sens autour du milieu
@@ -182,15 +181,10 @@ Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, dou
     }
     final km = len / 1000;
     if (km < .8 || rep / len > .35) continue;
-    for (var k = 1; k <= 5; k++) {
-      if (km * k < lo * .97 || km * k > hi * 1.03) continue;
-      final un = [at[start]!, for (final x in arcs) at[x.$2.to]!];
-      res.add(TourVillage([...un, for (var i = 1; i < k; i++) ...un.skip(1)], km * k, k, rep / len));
-      break;
-    }
+    if (km < lo * .97 || km > hi * 1.03) continue;
+    res.add(TourVillage([at[start]!, for (final x in arcs) at[x.$2.to]!], km, rep / len));
   }
-  double note(TourVillage b) => b.repete + .2 * (b.tours - 1);
-  res.sort((a, b) => note(a).compareTo(note(b)));
+  res.sort((a, b) => a.repete.compareTo(b.repete));
   return res;
 }
 

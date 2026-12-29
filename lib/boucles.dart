@@ -27,7 +27,7 @@ class Boucle {
   final double km;
   final double backtrack;
   late final Set<int> cells;
-  int tours = 1; // nombre de tours (boucles dans le village)
+  int tours = 1; // nombre de fois où l'on fait la boucle
   String? grade;
   double chemins = 0; // part du trajet sur chemins / voies piétonnes
   double passantes = 0; // part du trajet sur routes passantes
@@ -38,6 +38,22 @@ class Boucle {
   double? dplus; // dénivelé positif en mètres (null = indisponible)
   double prive = 0; // mètres sur des voies signalées privées ou des allées de propriété (hors départ et arrivée)
   double pop = 0; // part du trajet sur sentiers balisés / très fréquentés par les coureurs et randonneurs
+
+  /// La même boucle courue [n] fois de suite
+  Boucle fois(int n) => n <= 1
+      ? this
+      : (Boucle([...pts, for (var i = 1; i < n; i++) ...pts.skip(1)], km * n, backtrack)
+        ..tours = n
+        ..grade = grade
+        ..chemins = chemins
+        ..passantes = passantes
+        ..bord = bord
+        ..bordPts = bordPts
+        ..etapes = etapes
+        ..nature = nature
+        ..dplus = dplus == null ? null : dplus! * n
+        ..prive = prive
+        ..pop = pop);
 }
 
 double _m(Pt a, Pt b) => Geolocator.distanceBetween(a.lat, a.lon, b.lat, b.lon);
@@ -645,6 +661,7 @@ class _BouclesPageState extends State<BouclesPage> {
   bool byTime = false;
   /// Le soir et la nuit : rappel de sécurité, sans limiter le choix
   bool get nuit => DateTime.now().hour >= 16 || DateTime.now().hour < 8;
+  int tours = 1; // un seul tour, sauf si on en choisit plusieurs
   int terrain = 0; // 0 peu importe, 1 rues et pistes cyclables, 2 chemins, 3 rues du village
   RangeValues kmR = const RangeValues(6, 9);
   RangeValues minR = const RangeValues(35, 55);
@@ -753,7 +770,13 @@ class _BouclesPageState extends State<BouclesPage> {
       snack('Position introuvable. Active la localisation.');
       return;
     }
-    final lo = kLo, hi = kHi;
+    // on cherche UN tour ; la distance demandée est le total
+    final nbTours = tours;
+    final lo = kLo / nbTours, hi = kHi / nbTours;
+    if (hi < 1) {
+      snack('Trop court pour $nbTours tours : augmente la distance ou choisis moins de tours.');
+      return;
+    }
     setState(() {
       busy = true;
       searched = true;
@@ -768,9 +791,15 @@ class _BouclesPageState extends State<BouclesPage> {
     if (terrain == 3) {
       try {
         final rues = await _ruesVillage(s);
-        final l = await toursVillage(s, rues, lo, hi);
+        var l = await toursVillage(s, rues, lo, hi);
+        if (l.isEmpty && rues.isNotEmpty) {
+          // village trop petit : le plus long tour possible, sans le répéter en cachette
+          l = (await toursVillage(s, rues, .8, lo))..sort((a, b) => b.km.compareTo(a.km));
+          l = l.take(12).toList();
+          if (l.isNotEmpty) note = 'Pas de tour assez long sans repasser aux mêmes endroits : voici les plus longs. Pour aller plus loin, choisis plusieurs tours.';
+        }
         for (final t in l) {
-          final b = Boucle(t.pts, t.km, t.repete)..tours = t.tours;
+          final b = Boucle(t.pts, t.km, t.repete);
           if (!_similar(found, b)) found.add(b);
           if (found.length >= 6) break;
         }
@@ -788,7 +817,7 @@ class _BouclesPageState extends State<BouclesPage> {
         }
         if (!mounted) return;
         setState(() {
-          res = List.of(found);
+          if (nbTours == 1) res = List.of(found);
           status = 'Recherche des boucles… ${found.length} trouvée${found.length > 1 ? 's' : ''}';
         });
       }
@@ -867,7 +896,7 @@ class _BouclesPageState extends State<BouclesPage> {
       final c = ga.compareTo(gb);
       return c != 0 ? c : ((a.km - (lo + hi) / 2).abs()).compareTo((b.km - (lo + hi) / 2).abs());
     });
-    final fin = List<Boucle>.of(keep);
+    final fin = [for (final b in keep) b.fois(nbTours)];
     warn = note;
     if (!mounted) return;
     setState(() {
@@ -1082,6 +1111,16 @@ class _BouclesPageState extends State<BouclesPage> {
             if (byTime) RangeSlider(values: minR, min: 15, max: 120, divisions: 21, labels: RangeLabels('${minR.start.round()} min', '${minR.end.round()} min'), onChanged: (v) => setState(() => minR = v)),
             if (byTime) Text(myPace == null ? 'Calculé avec une allure de 6’30 /km.' : 'Calculé avec ton allure récente.', style: const TextStyle(color: kMuted, fontSize: 12)),
             const SizedBox(height: 8),
+            const Text('Nombre de tours', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [
+              for (var n = 1; n <= 4; n++) ChoiceChip(label: Text(n == 1 ? '1 tour' : '$n tours'), selected: tours == n, onSelected: (_) => setState(() => tours = n)),
+            ]),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(tours == 1 ? 'Une seule grande boucle, sans la refaire.' : 'La même boucle $tours fois : ${f1(kLo / tours)} à ${f1(kHi / tours)} km par tour.', style: const TextStyle(color: kMuted, fontSize: 13)),
+            ),
+            const SizedBox(height: 12),
             SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : search, icon: const Icon(Icons.loop), label: const Text('Chercher des boucles'))),
           ]),
         ),
