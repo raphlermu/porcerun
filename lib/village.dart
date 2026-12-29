@@ -290,7 +290,9 @@ class _BadgesRowState extends State<BadgesRow> {
       try {
         await Rues.refresh();
       } catch (_) {}
-      if (mounted) setState(() => badges.value = computeBadges(r));
+      if (!mounted) return;
+      setState(() => badges.value = computeBadges(r));
+      await feterBadges(context, b);
     }).catchError((_) {});
   }
 

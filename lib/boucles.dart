@@ -115,10 +115,10 @@ double _backtrack(List<Pt> pts) {
   return s.isEmpty ? 0 : rev / s.length;
 }
 
-bool _similar(List<Boucle> l, Boucle b) {
+bool _similar(List<Boucle> l, Boucle b, [double max = .7]) {
   for (final o in l) {
     final inter = b.cells.where(o.cells.contains).length;
-    if (b.cells.isNotEmpty && inter / b.cells.length > .7) return true;
+    if (b.cells.isNotEmpty && inter / b.cells.length > max) return true;
   }
   return false;
 }
@@ -798,10 +798,30 @@ class _BouclesPageState extends State<BouclesPage> {
           l = l.take(12).toList();
           if (l.isNotEmpty) note = 'Pas de tour assez long sans repasser aux mêmes endroits : voici les plus longs. Pour aller plus loin, choisis plusieurs tours.';
         }
-        for (final t in l) {
-          final b = Boucle(t.pts, t.km, t.repete);
-          if (!_similar(found, b)) found.add(b);
-          if (found.length >= 6) break;
+        // les plus différentes d'abord ; dans un petit village les tours partagent forcément des rues,
+        // on accepte donc peu à peu des tours plus proches pour en proposer au moins 5
+        void choisir(List<TourVillage> tv) {
+          final cand = [for (final t in tv) Boucle(t.pts, t.km, t.repete)];
+          for (final max in const [.7, .8, .88, .94]) {
+            for (final b in cand) {
+              if (found.length >= 6) return;
+              if (!found.contains(b) && !_similar(found, b, max)) found.add(b);
+            }
+            if (found.length >= 5) return;
+          }
+        }
+
+        choisir(l);
+        if (found.length < 5 && rues.isNotEmpty) {
+          if (!mounted) return;
+          setState(() => status = 'On cherche d\u2019autres boucles…');
+          choisir(await toursVillage(s, rues, lo, hi, essais: 500));
+        }
+        if (found.isNotEmpty && found.length < 5 && note.isEmpty) {
+          // toujours pas assez : on élargit un peu la distance, et on le dit
+          final avant = found.length;
+          choisir(await toursVillage(s, rues, lo * .85, hi * 1.15, essais: 400));
+          if (found.length > avant) note = 'Peu de boucles à cette distance exacte : certaines sont un peu plus courtes ou plus longues.';
         }
         if (found.isEmpty) {
           note = rues.isEmpty ? (_mapErr.isEmpty ? 'Pas de village autour de ce départ.' : 'Les rues ne se chargent pas (code ${_mapErr.trim()}) : relance la recherche.') : 'Pas de boucle possible dans ces rues à cette distance. Élargis la fourchette, ou choisis « Rues et pistes cyclables ».';

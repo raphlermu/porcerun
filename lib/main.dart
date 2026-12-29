@@ -275,7 +275,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed || _LiveScreenState.ouverts > 0) return;
     envoyerEnAttente();
     autoSante().then((ok) {
-      if (ok && mounted) setState(() {});
+      if (!ok || !mounted) return;
+      setState(() {});
+      if (_LiveScreenState.ouverts == 0) feterBadges(context);
     });
   }
 

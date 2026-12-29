@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'data.dart';
 import 'look.dart';
@@ -153,7 +154,8 @@ Future<List<(String, String, bool)>> myBadges() async {
   final rows = await sb.from('activities').select('user_id,km,seconds,created_at,sport,run_id,source').eq('user_id', uid).order('created_at');
   final r = dedupeActs([for (final x in rows) if (x['sport'] != 'marche') x]).reversed.toList();
   try {
-    await Rues.refresh();
+    // jamais bloquant : la fin d'une course ne doit pas attendre le serveur de cartes
+    await Rues.refresh().timeout(const Duration(seconds: 6));
   } catch (_) {}
   return computeBadges(r);
 }
@@ -220,6 +222,10 @@ const badgeInfo = <String, String>{
 };
 
 void showBadgeInfo(BuildContext context, (String, String, bool) x) {
+  if (x.$3) {
+    _pop(context, x, 1, 1, revoir: true); // déjà gagné : on rejoue son animation
+    return;
+  }
   final parts = x.$2.split('\n');
   final name = parts.first;
   final progress = parts.length > 1 ? parts[1] : null;
@@ -265,21 +271,61 @@ Future<void> showNewBadges(BuildContext context, Set<String>? before) async {
     return;
   }
   final fresh = [for (final b in now) if (b.$3 && !before.contains(b.$1)) b];
+  await _marquerVus(now);
   for (var i = 0; i < fresh.length; i++) {
     if (!context.mounted) return;
-    await showGeneralDialog<void>(
+    await _pop(context, fresh[i], i + 1, fresh.length);
+  }
+}
+
+Future<void> _pop(BuildContext context, (String, String, bool) b, int index, int total, {bool revoir = false}) => showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Fermer',
       barrierColor: const Color(0xB3000000),
       transitionDuration: const Duration(milliseconds: 250),
-      pageBuilder: (c, a1, a2) => BadgePop(emoji: fresh[i].$1, label: badgeName(fresh[i].$2), index: i + 1, total: fresh.length),
+      pageBuilder: (c, a1, a2) => BadgePop(emoji: b.$1, label: badgeName(b.$2), index: index, total: total, revoir: revoir),
     );
+
+/// Badges gagnés déjà annoncés sur ce téléphone (null : première fois)
+Future<Set<String>?> _marquerVus(List<(String, String, bool)> l) async {
+  final p = await SharedPreferences.getInstance();
+  final cle = 'badges_vus_${sb.auth.currentUser?.id}';
+  final avant = p.getStringList(cle)?.toSet();
+  final gagnes = {for (final b in l) if (b.$3) badgeName(b.$2)};
+  await p.setStringList(cle, {...?avant, ...gagnes}.toList());
+  return avant;
+}
+
+bool _fete = false;
+
+/// Fête les badges gagnés autrement qu'en fin de course dans l'appli (montre, « J'y étais aussi », rues…).
+/// La première fois, les anciens badges sont seulement notés.
+Future<void> feterBadges(BuildContext context, [List<(String, String, bool)>? liste]) async {
+  if (_fete) return;
+  _fete = true;
+  try {
+    final l = liste ?? await myBadges();
+    final avant = await _marquerVus(l);
+    if (!Prefs.badgePopup.value) return;
+    // première fois : seuls les badges de rues sont fêtés, ils n'étaient jamais comptés avant
+    final fresh = [
+      for (final b in l)
+        if (b.$3 && (avant == null ? packOf(b.$2) == 'Rues de Porcelette' : !avant.contains(badgeName(b.$2)))) b
+    ];
+    for (var i = 0; i < fresh.length; i++) {
+      if (!context.mounted) return;
+      await _pop(context, fresh[i], i + 1, fresh.length);
+    }
+  } catch (_) {
+  } finally {
+    _fete = false;
   }
 }
 
 class BadgePop extends StatefulWidget {
-  const BadgePop({super.key, required this.emoji, required this.label, required this.index, required this.total});
+  const BadgePop({super.key, required this.emoji, required this.label, required this.index, required this.total, this.revoir = false});
+  final bool revoir; // animation rejouée depuis la liste des badges
   final String emoji, label;
   final int index, total;
   @override
@@ -297,7 +343,7 @@ class _BadgePopState extends State<BadgePop> with SingleTickerProviderStateMixin
     if (Prefs.haptics.value) HapticFeedback.mediumImpact();
     if (Prefs.sound.value) SystemSound.play(SystemSoundType.alert);
     // une seule pop-up : elle se ferme seule au bout de ~3 s (les suivantes passent à la file)
-    if (widget.total == 1) {
+    if (widget.total == 1 && !widget.revoir) {
       auto = Timer(const Duration(milliseconds: 3500), () {
         if (mounted && !touched) Navigator.of(context).maybePop();
       });
@@ -309,6 +355,17 @@ class _BadgePopState extends State<BadgePop> with SingleTickerProviderStateMixin
     auto?.cancel();
     c.dispose();
     super.dispose();
+  }
+
+  /// Mini-badges qui s'envolent autour de la carte
+  Widget _volant(int i, double t) {
+    final d = ((t - 0.1 - i * 0.03) / 0.6).clamp(0.0, 1.0);
+    final a = i * 2 * math.pi / 10 - math.pi / 2;
+    final r = 60 + 150 * Curves.easeOutCubic.transform(d);
+    return Transform.translate(
+      offset: Offset(math.cos(a) * r, math.sin(a) * r * 1.15 + 50 * d * d),
+      child: Opacity(opacity: d == 0 ? 0 : 1 - d, child: Transform.rotate(angle: d * (i.isEven ? 2 : -2), child: Text(widget.emoji, style: TextStyle(fontSize: 18 + (i % 3) * 6)))),
+    );
   }
 
   @override
@@ -323,12 +380,27 @@ class _BadgePopState extends State<BadgePop> with SingleTickerProviderStateMixin
             final t = calm ? 1.0 : c.value;
             final pop = calm ? 1.0 : Curves.elasticOut.transform((t / 0.55).clamp(0.0, 1.0));
             final wobble = calm ? 0.0 : math.sin(t * math.pi * 5) * 0.18 * (1 - t);
+            // chaque pack a son arrivée : le badge tombe, traverse, tourne, monte…
+            final reste = calm ? 0.0 : 1 - Curves.easeOutBack.transform((t / 0.5).clamp(0.0, 1.0));
+            final (depart, tour) = switch (packOf(widget.label)) {
+              'Météo de Porcelette' => (const Offset(0, -230), 0.0),
+              'Distances & sorties' => (const Offset(-260, 0), 0.0),
+              'Reprise & endurance' => (const Offset(0, 230), 0.0),
+              'Chrono & horaires' => (Offset.zero, 2 * math.pi),
+              'Calendrier' => (const Offset(160, -160), math.pi),
+              'Rues de Porcelette' => (const Offset(260, 0), 0.0),
+              'Esprit village' => (Offset.zero, -2 * math.pi),
+              'Social & club' => (const Offset(-160, 160), -math.pi),
+              _ => (Offset.zero, 0.0),
+            };
             final fade = Curves.easeOut.transform((t / 0.25).clamp(0.0, 1.0));
             return SizedBox(
               width: 320,
               height: 420,
               child: Stack(alignment: Alignment.center, children: [
                 if (Prefs.confetti.value && !calm) CustomPaint(size: const Size(320, 420), painter: _SparkPainter(t, kYellow)),
+                if (Prefs.confetti.value && !calm)
+                  for (var i = 0; i < 10; i++) _volant(i, t),
                 Opacity(
                   opacity: fade,
                   child: Container(
@@ -336,13 +408,13 @@ class _BadgePopState extends State<BadgePop> with SingleTickerProviderStateMixin
                     padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
                     decoration: BoxDecoration(color: kAsphalt, borderRadius: BorderRadius.circular(28), boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 30, offset: Offset(0, 12))]),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(widget.total > 1 ? 'NOUVEAU BADGE ${widget.index}/${widget.total}' : 'NOUVEAU BADGE', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
+                      Text(widget.revoir ? 'BADGE DÉBLOQUÉ' : widget.total > 1 ? 'NOUVEAU BADGE ${widget.index}/${widget.total}' : 'NOUVEAU BADGE', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
                       const SizedBox(height: 14),
-                      Transform.rotate(angle: wobble, child: Transform.scale(scale: pop, child: Text(widget.emoji, style: const TextStyle(fontSize: 96, height: 1.1)))),
+                      Transform.translate(offset: depart * reste, child: Transform.rotate(angle: wobble + tour * reste, child: Transform.scale(scale: pop, child: Text(widget.emoji, style: const TextStyle(fontSize: 96, height: 1.1))))),
                       const SizedBox(height: 10),
                       Text(widget.label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
                       const SizedBox(height: 4),
-                      const Text('Bien joué, continue comme ça !', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+                      Text(widget.revoir ? (badgeInfo[widget.label] ?? '') : 'Bien joué, continue comme ça !', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
                       const SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,
