@@ -9,6 +9,7 @@ import 'package:flutter/cupertino.dart' show CupertinoDatePicker, CupertinoDateP
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'weather.dart';
+import 'meteo.dart';
 import 'social.dart';
 import 'data.dart';
 import 'update.dart';
@@ -266,6 +267,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// Retour dans l'appli après une course à la montre : on relit Santé sans attendre un redémarrage
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed || state == AppLifecycleState.paused) {
+      effacePastille();
+      touchSeen(force: true);
+    }
     if (state != AppLifecycleState.resumed || _LiveScreenState.ouverts > 0) return;
     envoyerEnAttente();
     autoSante().then((ok) {
@@ -342,6 +347,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     try {
       await loadAll(light: n % 5 != 0);
       touchSeen();
+      if (n <= 1) effacePastille();
       if (n % 5 == 0) loadEnCourse().catchError((_) => <Profile>[]);
       retryPush();
       if (n % 2 == 0) {

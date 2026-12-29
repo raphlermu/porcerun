@@ -37,6 +37,32 @@ async function accessToken() {
 
 const txt = (b: unknown) => (String(b).startsWith("[img]") ? "📷 Photo" : String(b).slice(0, 180));
 
+// Chiffre de la pastille sur l'icône : notifications reçues depuis la dernière ouverture de l'appli
+async function pastilles(ids: string[]) {
+  const out = new Map<string, number>();
+  try {
+    const { data: ps } = await db.from("profiles").select("id,last_seen").in("id", ids);
+    const { data: st } = await db.from("app_state").select("key,build,seen_at").in("key", ids.map((i) => `pastille:${i}`));
+    const avant = new Map((st ?? []).map((s) => [s.key, s]));
+    const now = new Date().toISOString();
+    const lignes = [];
+    for (const p of ps ?? []) {
+      const s = avant.get(`pastille:${p.id}`);
+      const suite = s && (!p.last_seen || new Date(s.seen_at).getTime() > new Date(p.last_seen).getTime());
+      const n = suite ? (parseInt(s.build) || 0) + 1 : 1;
+      out.set(p.id, n);
+      lignes.push({ key: `pastille:${p.id}`, build: String(n), seen_at: now, notified: "" });
+    }
+    if (lignes.length) {
+      const { error } = await db.from("app_state").upsert(lignes, { onConflict: "key" });
+      if (error) console.log("pastille", error.message);
+    }
+  } catch (e) {
+    console.log("pastille", String(e));
+  }
+  return out;
+}
+
 async function sendTo(userIds: string[], title: string, body: string, data: Record<string, string>) {
   if (userIds.length === 0) return 0;
   const { data: rows, error } = await db.from("push_tokens").select("token,user_id").in("user_id", userIds);
@@ -44,6 +70,7 @@ async function sendTo(userIds: string[], title: string, body: string, data: Reco
   console.log("tokens", userIds.length, rows?.length ?? 0);
   if (!rows?.length) return 0;
   const tok = await accessToken();
+  const nb = await pastilles([...new Set(rows.map((r) => r.user_id as string))]);
   let n = 0;
   for (const row of rows) {
     const r = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
@@ -53,8 +80,8 @@ async function sendTo(userIds: string[], title: string, body: string, data: Reco
         token: row.token,
         notification: { title, body },
         data,
-        android: { priority: "high", notification: { sound: "default", channel_id: "porcerun" } },
-        apns: { payload: { aps: { sound: "default", badge: 1 } } },
+        android: { priority: "high", notification: { sound: "default", channel_id: "porcerun", notification_count: 1 } },
+        apns: { payload: { aps: { sound: "default", badge: nb.get(row.user_id) ?? 1 } } },
       } }),
     });
     const err = r.ok ? "" : await r.text();

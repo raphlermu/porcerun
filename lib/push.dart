@@ -1,4 +1,6 @@
 import 'package:flutter/services.dart';
+import 'package:app_badge_plus/app_badge_plus.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -37,6 +39,18 @@ Future<void> retryPush() async {
   if (_saved) return;
   if (_lastTry != null && DateTime.now().difference(_lastTry!).inSeconds < 60) return;
   await registerPush();
+}
+
+/// Appli ouverte : la pastille de l'icône repart de zéro.
+/// Sur Android, le chiffre vient des notifications encore affichées : on les retire.
+Future<void> effacePastille() async {
+  try {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      await AppBadgePlus.updateBadge(0);
+    } else {
+      await FlutterLocalNotificationsPlugin().cancelAll();
+    }
+  } catch (_) {}
 }
 
 Future<void> initPush() async {
