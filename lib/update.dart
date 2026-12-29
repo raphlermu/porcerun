@@ -63,6 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Montres Garmin et autres : la remontée des courses est réparée, avec une aide pas à pas (Profil › Ma montre ne remonte pas ?)',
   'Météo toute neuve : ciel animé, heure par heure, 10 jours (appuie sur un jour), et le meilleur moment pour courir',
   'Icône de l\u2019appli : une pastille compte ce que tu as manqué, elle s\u2019efface à l\u2019ouverture',
   'Accueil plus simple : courir seul, boucle, parcours, radio et proposer une sortie sont dans le bouton Courir ; les membres sont dans Messages',

@@ -6,109 +6,156 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
 import 'main.dart' show Glass;
 import 'package:url_launcher/url_launcher.dart';
+import 'gpx.dart';
+import 'montre.dart';
 
 /// Import des séances de course depuis Apple Santé / Health Connect (60 jours)
 /// Détail technique du dernier import (affiché quand aucune séance n'est trouvée)
 String santeDiag = '';
 
-Future<String> importSante({int days = 60}) async {
+class _Seance {
+  _Seance(this.id, this.type, this.de, this.a, this.source, this.sourceId, {this.m, this.kcal, this.pas, this.bpm, this.bpmMax});
+  final String id, type, source, sourceId;
+  final DateTime de, a;
+  double? m;
+  double? kcal;
+  int? pas, bpm, bpmMax;
+  bool get course => type.toUpperCase().contains('RUNNING');
+  int get sec => a.difference(de).inSeconds;
+}
+
+const _rch = MethodChannel('porcerun/route');
+
+/// Séances lues sur iPhone. La distance manque parfois sur la séance elle-même (Garmin…) : on la retrouve dans les mesures
+Future<List<_Seance>> _seancesIos(Health h, DateTime start, DateTime end) async {
+  final ws = await h.getHealthDataFromTypes(types: [HealthDataType.WORKOUT], startTime: start, endTime: end);
+  final l = <_Seance>[
+    for (final w in ws)
+      if (w.value is WorkoutHealthValue)
+        _Seance(w.uuid, (w.value as WorkoutHealthValue).workoutActivityType.name, w.dateFrom, w.dateTo, w.sourceName, w.sourceId,
+            m: (w.value as WorkoutHealthValue).totalDistance?.toDouble(), kcal: (w.value as WorkoutHealthValue).totalEnergyBurned?.toDouble()),
+  ];
+  double val(HealthDataPoint p) => p.value is NumericHealthValue ? (p.value as NumericHealthValue).numericValue.toDouble() : 0;
+  for (final s in l.where((s) => s.course && s.sec >= 60)) {
+    if ((s.m ?? 0) < 500) {
+      try {
+        final d = await h.getHealthDataFromTypes(types: [HealthDataType.DISTANCE_WALKING_RUNNING], startTime: s.de, endTime: s.a);
+        final par = <String, double>{};
+        for (final p in d) {
+          par[p.sourceId] = (par[p.sourceId] ?? 0) + val(p);
+        }
+        // même appli que la séance d'abord, sinon la source la plus complète (jamais la somme : elle compterait double)
+        final v = par[s.sourceId] ?? 0;
+        if (v >= 500) {
+          s.m = v;
+        } else if (par.isNotEmpty) {
+          s.m = par.values.reduce((a, b) => a > b ? a : b);
+        }
+      } catch (_) {}
+    }
+    try {
+      final b = (await h.getHealthDataFromTypes(types: [HealthDataType.HEART_RATE], startTime: s.de, endTime: s.a)).map(val).where((x) => x > 0).toList();
+      // Garmin n'envoie parfois que le plus haut et le plus bas : ce n'est pas une moyenne
+      if (b.length >= 5) s.bpm = (b.reduce((a, c) => a + c) / b.length).round();
+    } catch (_) {}
+    try {
+      s.pas = await h.getTotalStepsInInterval(s.de, s.a);
+    } catch (_) {}
+  }
+  return l;
+}
+
+/// [auto] : lecture discrète, n'ouvre jamais de fenêtre d'autorisation sur Android
+Future<String> importSante({int days = 60, bool auto = false}) async {
+  final prefs = await SharedPreferences.getInstance();
   final h = Health();
   await h.configure();
+  final end = DateTime.now(), start = end.subtract(Duration(days: days));
+  var l = <_Seance>[];
+  var droits = '';
   if (Platform.isAndroid) {
     final st = await h.getHealthConnectSdkStatus();
     if (st != HealthConnectSdkStatus.sdkAvailable) {
-      await h.installHealthConnect();
+      if (!auto) await h.installHealthConnect();
       return 'Installe Health Connect puis réessaie';
     }
-  }
-  final types = [HealthDataType.WORKOUT, HealthDataType.HEART_RATE];
-  final ok = await h.requestAuthorization(types, permissions: types.map((_) => HealthDataAccess.READ).toList());
-  if (ok && Platform.isAndroid) {
-    try {
-      await const MethodChannel('porcerun/route').invokeMethod('ask');
-    } catch (_) {}
-  }
-  if (!ok) {
-    openSanteSettings();
-    return Platform.isIOS ? 'Autorise Porce\u2019run dans Santé : Partage › Apps › Porce\u2019run' : 'Autorise Porce\u2019run dans Health Connect';
-  }
-  if (Platform.isAndroid) {
-    try {
-      if (!await h.isHealthDataHistoryAuthorized()) await h.requestHealthDataHistoryAuthorization();
-    } catch (_) {}
-  }
-  // foulées : permission facultative, une absence de réponse n'empêche jamais l'import
-  var canSteps = false;
-  try {
-    canSteps = await h.requestAuthorization([HealthDataType.STEPS], permissions: [HealthDataAccess.READ]);
-  } catch (_) {}
-  final end = DateTime.now(), start = end.subtract(Duration(days: days));
-  final ws = await h.getHealthDataFromTypes(types: [HealthDataType.WORKOUT], startTime: start, endTime: end);
-  List<HealthDataPoint> hr = [];
-  try {
-    hr = await h.getHealthDataFromTypes(types: [HealthDataType.HEART_RATE], startTime: start, endTime: end);
-  } catch (_) {}
-  String permSeances = '?', permCardio = '?';
-  try {
-    permSeances = '${await h.hasPermissions([HealthDataType.WORKOUT], permissions: [HealthDataAccess.READ])}';
-    permCardio = '${await h.hasPermissions([HealthDataType.HEART_RATE], permissions: [HealthDataAccess.READ])}';
-  } catch (_) {}
-  {
-    final types = <String, int>{}, sources = <String>{};
-    var valides = 0;
-    for (final w in ws) {
-      final v = w.value;
-      final t = v is WorkoutHealthValue ? v.workoutActivityType.name : w.type.name;
-      types[t] = (types[t] ?? 0) + 1;
-      sources.add(w.sourceName);
-      if (v is WorkoutHealthValue && t.toUpperCase().contains('RUNNING') && (v.totalDistance ?? 0) >= 500 && w.dateTo.difference(w.dateFrom).inSeconds >= 60) valides++;
+    final g = (await _rch.invokeMethod<List>(auto ? 'droits' : 'ask') ?? const []).map((e) => '$e').toSet();
+    bool a(String n) => g.contains('android.permission.health.READ_$n');
+    droits = 'Autorisations : exercice ${a('EXERCISE') ? 'oui' : 'NON'}, distance ${a('DISTANCE') ? 'oui' : 'NON'}, cardio ${a('HEART_RATE') ? 'oui' : 'non'}, tracé ${a('EXERCISE_ROUTES') ? 'oui' : 'non'}';
+    if (!a('EXERCISE') || !a('DISTANCE')) {
+      santeDiag = 'Plateforme : Android\n$droits';
+      return 'Autorise au moins « Exercice » et « Distance » pour Porce\u2019run dans Health Connect';
     }
-    santeDiag = 'Plateforme : ${Platform.isIOS ? 'iOS' : 'Android'}\n'
-        'Séances lues sur $days jours : ${ws.length}\n'
-        'Types : ${types.isEmpty ? 'aucun' : types.entries.map((e) => '${e.key} x${e.value}').join(', ')}\n'
-        'Sources : ${sources.isEmpty ? 'aucune' : sources.join(', ')}\n'
-        'Courses valables (course, 500 m et 1 min minimum) : $valides\n'
-        'Points de fréquence cardiaque : ${hr.length}\n'
-        'Pas autorisés : $canSteps\n'
-        'Porce\u2019run peut lire les séances : $permSeances\n'
-        'Porce\u2019run peut lire le cardio : $permCardio';
+    try {
+      final r = await _rch.invokeMethod<List>('seances', {'start': start.millisecondsSinceEpoch, 'end': end.millisecondsSinceEpoch}) ?? const [];
+      l = [
+        for (final x in r.cast<Map>())
+          _Seance('${x['id']}', '${x['type']}', DateTime.fromMillisecondsSinceEpoch((x['de'] as num).toInt()), DateTime.fromMillisecondsSinceEpoch((x['a'] as num).toInt()), '${x['source']}', '${x['source']}',
+              m: (x['m'] as num?)?.toDouble(), kcal: (x['kcal'] as num?)?.toDouble(), pas: (x['pas'] as num?)?.toInt(), bpm: (x['bpm'] as num?)?.toInt(), bpmMax: (x['bpmMax'] as num?)?.toInt()),
+      ];
+    } on PlatformException catch (e) {
+      santeDiag = 'Plateforme : Android\n$droits\nLecture impossible : ${e.message}';
+      return 'Health Connect ne répond pas, réessaie dans un moment';
+    }
+  } else {
+    final types = [HealthDataType.WORKOUT, HealthDataType.HEART_RATE, HealthDataType.DISTANCE_WALKING_RUNNING, HealthDataType.STEPS];
+    final ok = await h.requestAuthorization(types, permissions: types.map((_) => HealthDataAccess.READ).toList());
+    if (!ok) return 'Autorise Porce\u2019run dans Santé : ton profil › Apps › Porce\u2019run';
+    l = await _seancesIos(h, start, end);
   }
+  // l'autorisation est donnée : la synchro automatique tourne désormais, même si aucune course n'est encore arrivée
+  await prefs.setBool('santeActif', true);
   final rows = <Map<String, dynamic>>[];
-  for (final w in ws) {
-    final v = w.value;
-    if (v is! WorkoutHealthValue) continue;
-    final t = v.workoutActivityType.name.toUpperCase();
-    if (!t.contains('RUNNING')) continue;
-    final m = (v.totalDistance ?? 0).toDouble();
-    final sec = w.dateTo.difference(w.dateFrom).inSeconds;
-    if (m < 500 || sec < 60) continue;
-    final b = hr.where((p) => !p.dateFrom.isBefore(w.dateFrom) && !p.dateFrom.isAfter(w.dateTo)).map((p) => (p.value as NumericHealthValue).numericValue.toDouble()).toList();
-    final tr = await workoutTrace(w.dateFrom, w.dateTo);
-    int? steps;
-    if (canSteps) {
-      try {
-        steps = await h.getTotalStepsInInterval(w.dateFrom, w.dateTo);
-      } catch (_) {}
+  var sansDistance = 0;
+  for (final s in l) {
+    if (!s.course || s.sec < 60) continue;
+    final tr = await workoutTrace(s.de, s.a);
+    if ((s.m ?? 0) < 500 && tr.$1.length > 1) s.m = _longueur(tr.$1);
+    final m = s.m ?? 0;
+    if (m < 500) {
+      sansDistance++;
+      continue;
     }
-    final kcal = (v.totalEnergyBurned ?? 0).round();
     rows.add({
-      if (kcal > 0) 'kcal': kcal,
-      if (steps != null && steps > 0) 'steps': steps,
+      if ((s.kcal ?? 0) >= 1) 'kcal': s.kcal!.round(),
+      if ((s.pas ?? 0) > 0) 'steps': s.pas,
       if (tr.$1.isNotEmpty) 'trace': tr.$1,
       if (tr.$2 > 0) 'elev': tr.$2,
       'km': double.parse((m / 1000).toStringAsFixed(2)),
-      'seconds': sec,
-      'created_at': w.dateTo.toUtc().toIso8601String(),
-      'ext_id': w.uuid,
+      'seconds': s.sec,
+      'created_at': s.a.toUtc().toIso8601String(),
+      'ext_id': s.id,
       'source': Platform.isIOS ? 'sante' : 'healthconnect',
-      if (t.contains('WALK') || t.contains('HIK')) 'sport': 'marche',
-      if (b.isNotEmpty) 'bpm': (b.reduce((a, c) => a + c) / b.length).round(),
+      if ((s.bpm ?? 0) > 0) 'bpm': s.bpm,
+      if ((s.bpmMax ?? 0) > 0) 'bpm_max': s.bpmMax,
     });
   }
-  await enregistrerSeances(rows, start);
+  final types = <String, int>{};
+  for (final s in l) {
+    types[s.type] = (types[s.type] ?? 0) + 1;
+  }
+  final sources = l.map((s) => s.source).toSet();
+  final trouvees = rows.length;
+  santeDiag = 'Plateforme : ${Platform.isIOS ? 'iPhone' : 'Android'}, version ${const int.fromEnvironment('BUILD', defaultValue: 0)}\n'
+      '${droits.isEmpty ? '' : '$droits\n'}'
+      'Séances lues sur $days jours : ${l.length}\n'
+      'Types : ${types.isEmpty ? 'aucun' : types.entries.map((e) => '${e.key} x${e.value}').join(', ')}\n'
+      'Sources : ${sources.isEmpty ? 'aucune' : sources.join(', ')}\n'
+      'Courses valables : $trouvees\n'
+      'Courses sans distance ou trop courtes : $sansDistance';
+  if (trouvees == 0) return 'Aucune séance trouvée sur $days jours';
+  await enregistrerSeances(rows, start); // retire de la liste celles déjà présentes
   await backfillRoutes();
-  if (rows.isNotEmpty) (await SharedPreferences.getInstance()).setString('santeSync', end.toIso8601String());
-  return rows.isEmpty ? 'Aucune séance trouvée sur $days jours' : '${rows.length} séances importées ✅';
+  await prefs.setString('santeSync', end.toIso8601String());
+  return rows.isEmpty ? 'Tout est à jour : $trouvees sorties retrouvées ✅' : '${rows.length} sorties importées ✅';
+}
+
+double _longueur(List<List<double>> t) {
+  var d = 0.0;
+  for (var i = 1; i < t.length; i++) {
+    d += metersBetween(Pt(t[i - 1][0], t[i - 1][1]), Pt(t[i][0], t[i][1]));
+  }
+  return d;
 }
 
 /// Enregistre des séances importées (Santé, Health Connect, Strava…) : sans doublon, sans ressusciter une sortie supprimée
@@ -190,9 +237,9 @@ Future<bool> autoSante() async {
   _dernierEssai = now;
   try {
     final p = await SharedPreferences.getInstance();
-    final last = DateTime.tryParse(p.getString('santeSync') ?? '');
-    if (last == null) return false;
-    await importSante(days: 14);
+    // autorisé une fois = synchro automatique, même si aucune course n'était encore arrivée ce jour-là
+    if (p.getString('santeSync') == null && p.getBool('santeActif') != true) return false;
+    await importSante(days: 14, auto: true);
     return true;
   } catch (_) {
     return false;
@@ -213,12 +260,24 @@ class _SanteTileState extends State<SanteTile> {
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((p) {
-      if (mounted) setState(() => done = p.getString('santeSync') != null);
+      if (mounted) setState(() => done = p.getString('santeSync') != null || p.getBool('santeActif') == true);
     });
   }
 
   @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 10), child: Glass(padding: EdgeInsets.zero, child: tile()));
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 10), child: Glass(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            tile(),
+            ListTile(
+              tileColor: Colors.transparent,
+              leading: const Icon(Icons.watch, color: Color(0xFF2F7DD1)),
+              title: const Text('Ma montre ne remonte pas ?', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Garmin, Apple Watch ou autre : on règle ça étape par étape.'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => aideMontre(context),
+            ),
+          ])));
 
   Widget tile() => ListTile(
         tileColor: Colors.transparent,
@@ -244,7 +303,7 @@ class _SanteTileState extends State<SanteTile> {
                 if (r.contains('✅')) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
                   setState(() => done = true);
-                } else if (r.startsWith('Aucune séance')) {
+                } else {
                   await showSanteResult(context, r);
                 }
               },
@@ -257,102 +316,19 @@ Future<void> openSanteSettings() async {
     if (Platform.isIOS) {
       await launchUrl(Uri.parse('x-apple-health://'));
     } else {
-      await launchUrl(Uri.parse('market://details?id=com.google.android.apps.healthdata'));
+      if (await _rch.invokeMethod('reglages') != true) await launchUrl(Uri.parse('market://details?id=com.google.android.apps.healthdata'));
     }
   } catch (_) {}
 }
 
-/// Affiche le résultat d'un import ; s'il n'y a aucune séance, explique où autoriser l'envoi depuis la montre
+/// Affiche le résultat d'un import ; si rien n'arrive, ouvre l'aide pas à pas
 Future<void> showSanteResult(BuildContext context, String r) async {
   if (!context.mounted) return;
-  if (!r.startsWith('Aucune séance')) {
+  if (r.contains('✅')) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
     return;
   }
-  final ios = Platform.isIOS;
-  final hub = ios ? 'Santé' : 'Health Connect';
-  await showDialog<void>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Aucune séance trouvée'),
-      content: SingleChildScrollView(
-        child: Text(
-          '${santeDiag.isEmpty ? '' : 'DÉTAIL TECHNIQUE\n$santeDiag\n\n'}'
-          'Porce\u2019run lit tes courses dans $hub, mais il n\u2019y en a pas encore.\n\n'
-          'Si tu as une montre Garmin, il faut activer l\u2019envoi vers $hub dans l\u2019app Garmin Connect :\n'
-          '1. Ouvre Garmin Connect › Plus › Paramètres › Apps connectées › $hub\n'
-          '2. Active le partage (séances, fréquence cardiaque, itinéraires)\n'
-          '3. Synchronise ta montre, puis refais une course\n'
-          '4. Reviens ici et relance l\u2019import\n\n'
-          'Les anciennes courses ne sont pas renvoyées : seules les nouvelles arrivent.\n\n'
-          'Vérifie aussi dans $hub que Porce\u2019run a bien accès à l\u2019exercice, à la fréquence cardiaque et à l\u2019itinéraire.',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () async {
-            try {
-              await launchUrl(
-                Uri.parse(ios ? 'itms-apps://apps.apple.com/app/id583446403' : 'market://details?id=com.garmin.android.apps.connectmobile'),
-                mode: LaunchMode.externalApplication,
-              );
-            } catch (_) {}
-          },
-          child: const Text('Ouvrir Garmin Connect'),
-        ),
-        if (santeDiag.isNotEmpty)
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: santeDiag));
-              if (c.mounted) ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content: Text('Détail copié')));
-            },
-            child: const Text('Copier le détail'),
-          ),
-        TextButton(onPressed: openSanteSettings, child: Text('Ouvrir $hub')),
-        FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Fermer')),
-      ],
-    ),
-  );
-}
-
-/// À la première ouverture : quelle montre ? puis « remonter tes données de santé ? » (oui / non)
-Future<void> askSanteOnce(BuildContext context) async {
-  final p = await SharedPreferences.getInstance();
-  if (p.getString('santeSync') != null || p.getBool('santeAnswered') == true) return;
-  if (!context.mounted) return;
-  final watch = await showDialog<String>(
-    context: context,
-    barrierDismissible: false,
-    builder: (c) => SimpleDialog(
-      title: const Text('Tu as une montre connectée ?'),
-      children: [
-        for (final w in const [('Apple Watch', '\u231a'), ('Garmin', '\u23f1'), ('Une autre montre', '\u2728')])
-          SimpleDialogOption(onPressed: () => Navigator.pop(c, w.$1), child: Text('${w.$2}  ${w.$1}', style: const TextStyle(fontSize: 16))),
-        SimpleDialogOption(onPressed: () => Navigator.pop(c, 'aucune'), child: const Text('Non, pas de montre', style: TextStyle(fontSize: 16))),
-      ],
-    ),
-  );
-  if (watch == null) return;
-  await p.setString('watchKind', watch);
-  if (!context.mounted) return;
-  final src = Platform.isIOS ? 'Apple Santé' : 'Health Connect';
-  final garmin = watch == 'Garmin' ? '\n\nAstuce Garmin : dans l\u2019app Garmin Connect, active l\u2019envoi vers $src.' : '';
-  final yes = await showDialog<bool>(
-    context: context,
-    barrierDismissible: false,
-    builder: (c) => AlertDialog(
-      title: const Text('Remonter tes données de santé ?'),
-      content: Text('Porce\u2019run peut récupérer tes sorties du dernier mois et plus (jusqu\u2019à 2 mois) depuis $src, avec la fréquence cardiaque et le tracé.$garmin'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Oui')),
-      ],
-    ),
-  );
-  await p.setBool('santeAnswered', true);
-  if (yes != true) return;
-  final r = await importSante(days: 60).catchError((e) => 'Erreur : $e');
-  if (context.mounted) await showSanteResult(context, r);
+  await aideMontre(context, resultat: r);
 }
 
 
