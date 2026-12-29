@@ -31,6 +31,7 @@ import 'places.dart';
 import 'nav.dart';
 import 'parcours.dart';
 import 'prefs.dart';
+import 'privacy.dart';
 import 'radio.dart';
 import 'alerts.dart';
 import 'shoes.dart';
@@ -1114,7 +1115,12 @@ class _RunDetailState extends State<RunDetail> {
       if (sharing) {
         final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)));
         myPos = Pt(p.latitude, p.longitude);
-        await sharePosition(widget.run.id, myPos!, p.speed < 0 ? 0 : p.speed);
+        // au moment de partir on est souvent chez soi : position approximative tant qu'on n'a pas bougé de 200 m
+        premierePos ??= myPos;
+        final but = startPt ?? (route.isNotEmpty ? route.first : null);
+        final arrive = but != null && metersBetween(myPos!, but) < 300;
+        final cache = !arrive && Prefs.blurEnds.value && (metersBetween(myPos!, premierePos!) < kHideMeters || await presDeChezMoi(myPos!));
+        await sharePosition(widget.run.id, cache ? approx(myPos!) : myPos!, p.speed < 0 ? 0 : p.speed);
       }
       final l = await positionsFor(widget.run.id);
       if (mounted) setState(() => positions = l);
@@ -1122,6 +1128,7 @@ class _RunDetailState extends State<RunDetail> {
   }
 
   bool prevenu = false;
+  Pt? premierePos; // où l'on était en appuyant sur « Je pars »
 
   /// Un seul message par départ : les inscrits reçoivent une notification
   Future<void> previens() async {
@@ -1559,7 +1566,15 @@ class _LiveScreenState extends State<LiveScreen> {
     final l = last;
     final rid = widget.run.id.isEmpty ? 'solo' : widget.run.id;
     try {
-      if (l != null && Prefs.liveShare.value) await sharePosition(rid, Pt(l.latitude, l.longitude), l.speed < 0 ? 0 : l.speed);
+      if (l != null && Prefs.liveShare.value) {
+        final ici = Pt(l.latitude, l.longitude);
+        if (rid == 'solo') {
+          // seul : les autres voient qu'on court, jamais où
+          await sharePosition(rid, const Pt(0, 0), 0);
+        } else if (!await presDeChezMoi(ici)) {
+          await sharePosition(rid, ici, l.speed < 0 ? 0 : l.speed);
+        }
+      }
       if (widget.run.id.isNotEmpty) {
         final o = await positionsFor(widget.run.id);
         if (mounted) setState(() => liveOthers = [for (final x in o) if (x.userId != me?.id) x]);

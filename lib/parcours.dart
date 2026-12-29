@@ -19,6 +19,8 @@ import 'weather.dart' show wLat, wLon;
 import 'draw.dart';
 import 'boucles.dart';
 import 'route_preview.dart';
+import 'prefs.dart';
+import 'privacy.dart';
 
 // ---------------------------------------------------------------------------
 // Parcours du village : parcours enregistrés et partagés entre coureurs
@@ -714,17 +716,26 @@ Future<String> suggestName(List<Pt> pts, double km) async {
 
 Future<void> askSaveParcours(BuildContext context, double km, List<Pt> trail, {int? elev}) async {
   Uint8List? photo;
+  var cacher = Prefs.blurEnds.value;
   final ctrl = TextEditingController(text: await suggestName(trail, km));
   if (!context.mounted) return;
   final name = await showDialog<String>(
     context: context,
     builder: (c) => StatefulBuilder(builder: (c, setD) => AlertDialog(
+      scrollable: true,
       title: const Text('Enregistrer ce parcours'),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('${km.toStringAsFixed(1).replaceAll('.', ',')} km${elev != null ? ' · ↗ $elev m de dénivelé' : ''} · visible par tous les coureurs du village.', style: const TextStyle(color: kMuted)),
         const SizedBox(height: 12),
         TextField(controller: ctrl, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Nom du parcours')),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: cacher,
+          onChanged: (v) => setD(() => cacher = v),
+          title: const Text('Cacher le départ et l\u2019arrivée', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('Pour que personne ne voie où tu habites'),
+        ),
         if (photo != null) ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(photo!, height: 110, width: double.infinity, fit: BoxFit.cover)),
         TextButton.icon(
           icon: const Icon(Icons.add_photo_alternate_outlined),
@@ -753,7 +764,8 @@ Future<void> askSaveParcours(BuildContext context, double km, List<Pt> trail, {i
       url = sb.storage.from('chat').getPublicUrl(path);
     } catch (_) {}
   }
-  final err = await saveParcours(name, km, trail, elev: elev, photo: url);
+  final pub = cacher ? hideEnds(trail) : trail;
+  final err = await saveParcours(name, cacher ? lengthKm(pub) : km, pub, elev: elev, photo: url);
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err == null ? 'Parcours « $name » partagé 🎉' : 'Parcours non enregistré.')));
 }
 

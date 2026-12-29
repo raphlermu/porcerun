@@ -63,6 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Vie privée : ton départ et ton arrivée sont aussi cachés sur les parcours que tu partages et sur ta position en direct',
   'Départ de course : la carte s\u2019affiche en grand dès le compte à rebours, centrée sur toi',
   'Créer ma boucle : le parcours évite de longer les routes, sauf s\u2019il n\u2019y a pas d\u2019autre passage',
   'Un appui sur l\u2019écran ferme les vidéos de démarrage et de présentation',

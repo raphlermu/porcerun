@@ -595,6 +595,15 @@ class _ActivityPageState extends State<ActivityPage> {
                   ]),
                 ),
               ]),
+              if (trace.length > 1 && '${x['user_id']}' == me?.id && x['show_ends'] != true)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Row(children: [
+                    Icon(Icons.lock_outline, size: 16, color: mu),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text('Toi seul vois le départ et l\u2019arrivée : ils sont cachés aux autres.', style: TextStyle(color: mu, fontSize: 13))),
+                  ]),
+                ),
               const SizedBox(height: 18),
               Text(runTitle(start), style: TextStyle(color: fg, fontSize: 28, fontWeight: FontWeight.w800)),
               if ('${x['note'] ?? ''}'.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${x['note']}', style: TextStyle(color: fg, fontSize: 16, height: 1.35))),
