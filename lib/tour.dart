@@ -9,7 +9,7 @@ const _tourVersion = 'v1';
 // image, ratio largeur/hauteur, titre, texte, iPhone seulement ?
 const _slides = <(String, double, String, String, bool)>[
   ('assets/tour/badges.jpg', 720 / 1470, 'Plus de 50 badges \u{1F3C5}', 'Tous tes badges sont rangés par packs. Touche un badge pour voir comment le débloquer et où tu en es. Il y a même les rues de Porcelette que tu as déjà parcourues.', false),
-  ('assets/tour/accueil.jpg', 720 / 1472, 'La radio sur l\u2019accueil \u{1F4FB}', 'Le bouton radio, à côté de « Parcours », te laisse choisir Fun Radio, Skyrock, Chérie FM, Mouv\u2019 ou n\u2019importe quelle autre station.', false),
+  ('assets/tour/accueil.jpg', 720 / 1472, 'La radio pour courir \u{1F4FB}', 'Dans le bouton Courir, « Radio » te laisse choisir Fun Radio, Skyrock, Chérie FM, Mouv\u2019 ou n\u2019importe quelle autre station.', false),
   ('assets/tour/radio.jpg', 720 / 1473, 'Radio ou ta musique ?', 'Au départ d\u2019une sortie, on te demande si tu veux lancer une radio. Tu peux aussi garder ta propre musique.', false),
   ('assets/tour/parcours.jpg', 720 / 1474, 'Trace ton parcours \u270D\uFE0F', 'Dessine ton parcours au doigt ou aimanté aux chemins, avec la distance, le dénivelé et les surfaces en direct. Le bouton est en haut, à droite de « Parcours du village ».', false),
   ('assets/tour/prefs.jpg', 720 / 1459, 'Tes préférences', 'Thème, carte, voix, badges, confettis, radio, économie de batterie, floutage du départ… tout se règle ici, dans ton profil. Sur iPhone, tu as aussi la Sortie en direct sur l\u2019écran verrouillé et une Apple Watch plus lisible, avec la flèche du virage.', false),
