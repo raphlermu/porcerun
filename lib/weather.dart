@@ -1056,9 +1056,9 @@ class _WeekWeatherPageState extends State<WeekWeatherPage> {
                       decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 5))]),
                       child: Row(children: [
                         SizedBox(
-                          width: 86,
+                          width: 94,
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(i == 0 ? 'Aujourd\u2019hui' : i == 1 ? 'Demain' : jours[d[i].date.weekday - 1], style: const TextStyle(fontWeight: FontWeight.w700)),
+                            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(i == 0 ? 'Aujourd\u2019hui' : i == 1 ? 'Demain' : jours[d[i].date.weekday - 1], maxLines: 1, softWrap: false, style: const TextStyle(fontWeight: FontWeight.w700))),
                             Text('${d[i].date.day}/${d[i].date.month}', style: const TextStyle(fontSize: 12, color: Color(0xFF8E9197))),
                           ]),
                         ),
@@ -1068,7 +1068,7 @@ class _WeekWeatherPageState extends State<WeekWeatherPage> {
                           width: 44,
                           child: Text(d[i].pop > 0 ? '${d[i].pop} %' : '', style: const TextStyle(fontSize: 12, color: Color(0xFF4A90D9), fontWeight: FontWeight.w700)),
                         ),
-                        Text('${d[i].tmin.round()}°', style: const TextStyle(color: Color(0xFF8E9197))),
+                        SizedBox(width: 32, child: Text('${d[i].tmin.round()}°', maxLines: 1, softWrap: false, textAlign: TextAlign.right, style: const TextStyle(color: Color(0xFF8E9197)))),
                         const SizedBox(width: 6),
                         Expanded(
                           child: LayoutBuilder(builder: (_, c) {
@@ -1081,7 +1081,7 @@ class _WeekWeatherPageState extends State<WeekWeatherPage> {
                           }),
                         ),
                         const SizedBox(width: 6),
-                        Text('${d[i].tmax.round()}°', style: const TextStyle(fontWeight: FontWeight.w800)),
+                        SizedBox(width: 32, child: Text('${d[i].tmax.round()}°', maxLines: 1, softWrap: false, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w800))),
                       ]),
                     ),
                   const SizedBox(height: 6),
