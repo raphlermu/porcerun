@@ -438,8 +438,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             line(c, Icons.directions_run, 'Sortie libre', 'Je pars maintenant, où je veux', 0),
             line(c, Icons.auto_awesome, 'Créer ma boucle', 'L\u2019appli trace un parcours depuis chez moi', 1),
             line(c, Icons.map, 'Suivre un parcours', 'Ceux du village, ou les miens', 2),
+            line(c, RadioPlayer.I.now.value == null ? Icons.radio_outlined : Icons.radio, 'Radio', RadioPlayer.I.now.value == null ? 'Choisir une radio pour courir' : 'En écoute : ${RadioPlayer.I.now.value}', 4),
             const Divider(height: 16),
-            line(c, Icons.event_available, 'Proposer ou partager', 'Une sortie de groupe, un événement, une course déjà faite', 3),
+            line(c, Icons.event_available, 'Proposer une sortie', 'Sortie de groupe, événement, ou partager une course déjà faite', 3),
             const SizedBox(height: 8),
           ]),
         ),
@@ -452,6 +453,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage()));
     } else if (c == 2) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage()));
+    } else if (c == 4) {
+      showRadioSheet(context);
     } else {
       plusMenu();
     }
@@ -499,7 +502,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onSelectionChanged: (v) => setState(() => onlyMine = v.first),
           ),
         ),
-        Expanded(child: RunsList(key: ValueKey(onlyMine), onChanged: () => setState(() {}), onlyMine: onlyMine, onMembers: goMembers, onPropose: plusMenu)),
+        Expanded(child: RunsList(key: ValueKey(onlyMine), onChanged: () => setState(() {}), onlyMine: onlyMine, onMembers: goMembers)),
       ]),
       const FeedPage(inTab: true),
       const SizedBox(),
@@ -568,47 +571,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
 void startAlone(BuildContext context) => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5)))));
 
-/// Gros bouton de l'accueil : une icône, un titre, une phrase
-class HomeTile extends StatelessWidget {
-  const HomeTile({super.key, required this.icon, required this.title, required this.sub, required this.onTap, this.main = false});
-  final IconData icon;
-  final String title, sub;
-  final VoidCallback onTap;
-  final bool main;
-  @override
-  Widget build(BuildContext context) {
-    final fg = main ? Colors.white : (isDark(context) ? const Color(0xFFF2F2F4) : kAsphalt);
-    final dark = isDark(context);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
-        child: Ink(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            gradient: main ? glassTint(kYellow) : LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: dark ? const [Color(0xD6343A44), Color(0xD61A1D22)] : const [Color(0xF7FFFFFF), Color(0xCCFFFFFF)]),
-            border: Border.all(color: main ? const Color(0x80FFFFFF) : (dark ? const Color(0x3DFFFFFF) : Colors.white), width: 1.2),
-            boxShadow: [BoxShadow(color: main ? kYellow.withValues(alpha: .3) : (dark ? const Color(0x66000000) : const Color(0x14000000)), blurRadius: 14, offset: const Offset(0, 4))],
-          ),
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, size: 30, color: main ? Colors.white : kYellow),
-            const SizedBox(height: 8),
-            Text(title, style: TextStyle(color: fg, fontSize: 17.5, height: 1.15, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 3),
-            Text(sub, style: TextStyle(color: main ? Colors.white : kMuted, fontSize: 14, height: 1.2)),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 class RunsList extends StatefulWidget {
-  const RunsList({super.key, required this.onChanged, required this.onlyMine, required this.onMembers, required this.onPropose});
+  const RunsList({super.key, required this.onChanged, required this.onlyMine, required this.onMembers});
   final VoidCallback onMembers;
-  final VoidCallback onPropose;
   final VoidCallback onChanged;
   final bool onlyMine;
   @override
@@ -636,42 +601,6 @@ class _RunsListState extends State<RunsList> {
           const SizedBox(height: 14),
           const LiveBanner(),
           if (list.isNotEmpty) ...[FeaturedCard(run: list.first, onTap: () => open(list.first)), const SizedBox(height: 12)],
-          IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: HomeTile(main: true, icon: Icons.directions_run, title: 'Courir seul', sub: 'Je pars maintenant', onTap: () => startAlone(context))),
-              const SizedBox(width: 10),
-              Expanded(child: HomeTile(icon: Icons.auto_awesome, title: 'Créer ma boucle', sub: 'Depuis chez moi', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage())))),
-            ]),
-          ),
-          const SizedBox(height: 10),
-          IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: HomeTile(icon: Icons.map, title: 'Parcours', sub: 'Du village et les miens', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage())))),
-              const SizedBox(width: 10),
-              Expanded(child: HomeTile(icon: Icons.groups, title: 'Membres', sub: '${people.length} coureurs', onTap: widget.onMembers)),
-            ]),
-          ),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: isDark(context) ? Colors.white : kAsphalt, side: BorderSide(color: isDark(context) ? Colors.white54 : kAsphalt, width: 1.6), minimumSize: const Size(0, 52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                onPressed: widget.onPropose,
-                icon: const Icon(Icons.event_available),
-                label: const Text('Proposer une sortie', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-              ),
-            ),
-            const SizedBox(width: 10),
-            ValueListenableBuilder<String?>(
-              valueListenable: RadioPlayer.I.now,
-              builder: (_, n, __) => OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: isDark(context) ? Colors.white : kAsphalt, side: BorderSide(color: isDark(context) ? Colors.white54 : kAsphalt, width: 1.6), minimumSize: const Size(0, 52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                onPressed: () => showRadioSheet(context),
-                icon: Icon(n == null ? Icons.radio_outlined : Icons.radio),
-                label: const Text('Radio', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-              ),
-            ),
-          ]),
           if (me?.admin == true) ...[
             const SizedBox(height: 12),
             Glass(
@@ -705,7 +634,7 @@ class _RunsListState extends State<RunsList> {
         if (!widget.onlyMine && list.length <= 1)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Text(list.isEmpty ? 'Aucune sortie du village prévue pour l\u2019instant. Lance-toi avec « Proposer une sortie » !' : 'Pas d\u2019autre sortie prévue pour l\u2019instant. Propose la tienne !', style: TextStyle(color: kMuted)),
+            child: Text(list.isEmpty ? 'Aucune sortie du village prévue pour l\u2019instant. Appuie sur Courir, puis « Proposer une sortie » !' : 'Pas d\u2019autre sortie prévue pour l\u2019instant. Propose la tienne avec le bouton Courir !', style: TextStyle(color: kMuted)),
           ),
         const SizedBox(height: 8),
         for (final r in (widget.onlyMine ? list : list.skip(1)))
