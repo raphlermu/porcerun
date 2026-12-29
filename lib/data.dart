@@ -137,12 +137,7 @@ Future<void> loadAll({bool light = false}) async {
   for (final r in rr) {
     final run = Run.fromRow(r, regs[r['id'] as String] ?? <String>{}, uid);
     // une course reste affichée jusqu'à 22 h le jour même, et au moins 4 h après le départ
-    var start = run.startAt;
-    if (start == null) {
-      final m = RegExp(r'(\d{1,2})\s*[hH:]\s*(\d{0,2})').firstMatch(run.slot);
-      final d = DateTime(run.date.year, run.date.month, run.date.day);
-      start = m == null ? d.add(const Duration(hours: 22)) : d.add(Duration(hours: int.parse(m.group(1)!), minutes: int.tryParse(m.group(2) ?? '') ?? 0));
-    }
+    final start = heureSortie(run) ?? DateTime(run.date.year, run.date.month, run.date.day, 22);
     final soir = DateTime(start.year, start.month, start.day, 22), apres = start.add(const Duration(hours: 4));
     if ((apres.isAfter(soir) ? apres : soir).isAfter(now)) {
       (start.add(const Duration(hours: 2)).isAfter(now) ? list : finies).add(run);
@@ -157,6 +152,42 @@ Future<void> loadAll({bool light = false}) async {
   pastRuns
     ..clear()
     ..addAll(passees);
+}
+
+/// Heure de départ d'une sortie (null si elle n'est pas précisée)
+DateTime? heureSortie(Run run) {
+  if (run.startAt != null) return run.startAt!.toLocal();
+  final m = RegExp(r'(\d{1,2})\s*[hH:]\s*(\d{0,2})').firstMatch(run.slot);
+  return m == null ? null : DateTime(run.date.year, run.date.month, run.date.day, int.parse(m.group(1)!), int.tryParse(m.group(2) ?? '') ?? 0);
+}
+
+/// Sorties du village que j'ai vraiment faites : lancées depuis la sortie, « Je suis là »,
+/// ou inscrit avec une course (montre, sortie libre…) au même moment
+Set<String> mesSortiesVillage(List acts) {
+  final uid = sb.auth.currentUser?.id;
+  final out = <String>{for (final x in acts) if (x['run_id'] != null) '${x['run_id']}'};
+  if (uid == null) return out;
+  for (final run in [...runs, ...pastRuns]) {
+    if (run.status != null || out.contains(run.id)) continue;
+    final h = heureSortie(run);
+    if ((h ?? run.date).isAfter(DateTime.now())) continue;
+    if (checkedIn.contains('${run.id}:$uid')) {
+      out.add(run.id);
+      continue;
+    }
+    if (!run.ids.contains(uid)) continue;
+    for (final x in acts) {
+      final fin = DateTime.tryParse('${x['created_at']}')?.toLocal();
+      if (fin == null) continue;
+      final deb = fin.subtract(Duration(seconds: (x['seconds'] as num?)?.toInt() ?? 0));
+      final memeJour = deb.year == run.date.year && deb.month == run.date.month && deb.day == run.date.day;
+      if (h == null ? memeJour : deb.difference(h).inMinutes.abs() <= 90) {
+        out.add(run.id);
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /// Sorties terminées des 12 derniers mois, la plus récente d'abord

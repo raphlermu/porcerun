@@ -56,8 +56,8 @@ List<(String, String, bool)> packBadges(List r) {
     cnt('⏱', 'Une heure d\u2019affilée', r.where((x) => sec(x) >= 3600).length, 1),
     cnt('🧱', 'Série de 3', bestWeek, 3),
     cnt('⚡', '10 km en moins d\u20191 h', r.where((x) => k(x) >= 10 && sec(x) <= 3600).length, 1),
-    cnt('🤝', 'Première sortie en groupe', r.where((x) => x['run_id'] != null).length, 1),
-    cnt('🏘', 'Habitué du village', r.where((x) => x['run_id'] != null).length, 10),
+    cnt('🤝', 'Première sortie en groupe', mesSortiesVillage(r).length, 1),
+    cnt('🏘', 'Habitué du village', mesSortiesVillage(r).length, 10),
   ];
 }
 

@@ -1106,7 +1106,7 @@ List<(String, String, bool)> humorBadges(List r, double km) {
     cnt('🏔', 'Cap des 250 km', km.round(), 250),
     cnt('✈️', 'Mode avion mental', r.where((x) => sec(x) >= 2700).length, 1),
     cnt('🐢', 'Pas pressé, mais là', r.where((x) => k(x) > 0 && sec(x) / k(x) > 420).length, 10),
-    cnt('🎟', 'Fidèle au poste', r.where((x) => x['run_id'] != null).length, 3),
+    cnt('🎟', 'Fidèle au poste', mesSortiesVillage(r).length, 3),
     cnt('❄️', 'Édition d\u2019hiver', r.where((x) => [12, 1, 2].contains(end(x).month)).length, 5),
     cnt('🦉', 'Oiseau de nuit', r.where((x) => start(x).hour >= 21).length, 1),
     cnt('⛪', 'Messe du dimanche', r.where((x) => end(x).weekday == 7).length, 5),
