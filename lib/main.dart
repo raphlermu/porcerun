@@ -1590,6 +1590,7 @@ class _LiveScreenState extends State<LiveScreen> {
   bool started = false;
   String? gpsError;
   Position? last;
+  Pt? depart; // où l'on est avant le premier point GPS de la course : sert seulement à centrer la carte
   final List<Pt> trail = [];
   final List<List<num>> trailAT = [];
   List<Pt> route = [];
@@ -1614,6 +1615,7 @@ class _LiveScreenState extends State<LiveScreen> {
     super.initState();
     ouverts++;
     cd = countdown();
+    centrer();
     if (Prefs.radioAuto.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted || RadioPlayer.I.now.value != null) return;
@@ -1687,6 +1689,18 @@ class _LiveScreenState extends State<LiveScreen> {
         shareAndListen();
       }
     });
+  }
+
+  /// Position avant le départ, pour que la carte soit déjà centrée sur le coureur (ne compte pas dans la course)
+  Future<void> centrer() async {
+    try {
+      final perm = await Geolocator.checkPermission();
+      if (perm != LocationPermission.always && perm != LocationPermission.whileInUse) return; // demandée au départ
+      final v = await Geolocator.getLastKnownPosition();
+      if (v != null && mounted && trail.isEmpty) setState(() => depart = Pt(v.latitude, v.longitude));
+      final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)));
+      if (mounted && trail.isEmpty) setState(() => depart = Pt(p.latitude, p.longitude));
+    } catch (_) {}
   }
 
   Future<void> startTracking() async {
@@ -1874,7 +1888,7 @@ class _LiveScreenState extends State<LiveScreen> {
     final solo = widget.run.km <= 0;
     final prog = solo ? 0.0 : (km / widget.run.km).clamp(0.0, 1.0);
     final others = widget.run.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id).toList();
-    final here = last == null ? null : Pt(last!.latitude, last!.longitude);
+    final here = last != null ? Pt(last!.latitude, last!.longitude) : (trail.isNotEmpty ? trail.last : depart);
     return Scaffold(
       appBar: AppBar(title: Text(widget.title ?? (solo ? 'Sortie libre' : 'Sortie en direct'), style: const TextStyle(fontWeight: FontWeight.w700)), actions: [
         ValueListenableBuilder<String?>(
@@ -1891,8 +1905,9 @@ class _LiveScreenState extends State<LiveScreen> {
           padding: const EdgeInsets.all(20),
           child: Column(children: [
             turnCard(pace),
-            Stack(children: [
-            RouteMap(points: route, trail: trail, me: here, height: 190, live: true, speedKmh: speed, others: [for (final p in liveOthers) (p.pt, people[p.userId]?.prenom ?? '?')]),
+            // la carte prend toute la place libre
+            Expanded(child: Stack(fit: StackFit.expand, children: [
+            RouteMap(points: route, trail: trail, me: here, height: double.infinity, live: true, speedKmh: speed, others: [for (final p in liveOthers) (p.pt, people[p.userId]?.prenom ?? '?')]),
             if (surface != null)
               Positioned(
                 left: 8,
@@ -1903,8 +1918,9 @@ class _LiveScreenState extends State<LiveScreen> {
                   child: Text(surface!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
                 ),
               ),
-            ]),
-            if (last == null && started)
+            ])),
+            if (gpsError != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(gpsError!, textAlign: TextAlign.center, style: const TextStyle(color: kOrange))),
+            if (trail.isEmpty && started && gpsError == null)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -1927,10 +1943,10 @@ class _LiveScreenState extends State<LiveScreen> {
                       ]),
                     ),
             ),
-            const SizedBox(height: 14),
-            Text(km2(km), style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w800, height: 1)),
+            const SizedBox(height: 10),
+            Text(km2(km), style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w800, height: 1)),
             const Text('kilomètres', style: TextStyle(color: kMuted)),
-            const SizedBox(height: 18),
+            const SizedBox(height: 10),
             Row(children: [
               Stat(fmtTime(sec), 'Temps'),
               const SizedBox(width: 10),
@@ -1947,16 +1963,11 @@ class _LiveScreenState extends State<LiveScreen> {
               Text('reste ${km1(math.max(0.0, widget.run.km - km))} km', style: const TextStyle(fontSize: 12, color: kMuted)),
             ]),
             ],
-            Expanded(
-              child: ListView(children: [
-                if (gpsError != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(gpsError!, style: const TextStyle(color: kOrange))),
-                if (widget.startAt != null && others.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  const Text('Avec toi sur cette sortie', style: TextStyle(fontWeight: FontWeight.w700)),
-                  for (final o in others) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Avatar(o, size: 30), title: Text(o.full), trailing: Text(o.niveau, style: const TextStyle(color: kMuted))),
-                ],
-              ]),
-            ),
+            if (widget.startAt != null && others.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('Avec toi : ${others.map((o) => o.prenom).join(', ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
             const SizedBox(height: 12),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               IconButton.filled(
@@ -1975,17 +1986,22 @@ class _LiveScreenState extends State<LiveScreen> {
             const SizedBox(height: 8),
           ]),
         ),
+        // compte à rebours en bas : la carte reste visible au-dessus
         if (cd > 0)
-          Positioned.fill(
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
             child: Container(
-              color: const Color(0xEB2A2D32),
-              child: Center(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(widget.run.ids.length > 1 && widget.run.id.isNotEmpty ? 'Départ dans' : 'Prêt ? Départ dans', style: const TextStyle(color: Colors.white, fontSize: 20)),
-                  Text('$cd', style: TextStyle(color: kYellow, fontSize: 140, fontWeight: FontWeight.w800, height: 1.1)),
-                  Text(widget.run.id.isEmpty ? 'Range ton téléphone, le GPS démarre tout seul' : 'Tout le monde part en même temps', style: const TextStyle(color: Color(0xFF6B6B66))),
-                ]),
-              ),
+              height: math.max(270.0, MediaQuery.sizeOf(context).height * .42),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(color: Color(0xFF2A2D32), borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(widget.run.ids.length > 1 && widget.run.id.isNotEmpty ? 'Départ dans' : 'Prêt ? Départ dans', style: const TextStyle(color: Colors.white, fontSize: 20)),
+                Text('$cd', style: TextStyle(color: kYellow, fontSize: 120, fontWeight: FontWeight.w800, height: 1.1)),
+                Text(widget.run.id.isEmpty ? 'Range ton téléphone, le GPS démarre tout seul' : 'Tout le monde part en même temps', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+              ]),
             ),
           ),
       ]),

@@ -240,7 +240,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(covariant SatMap old) {
     super.didUpdateWidget(old);
-    if (!widget.live && old.points.length != widget.points.length && ready) fitAll();
+    if ((!widget.live || widget.me == null || zoomedOut) && old.points.length != widget.points.length && ready) fitAll();
     update();
   }
 
