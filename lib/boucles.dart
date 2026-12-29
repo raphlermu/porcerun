@@ -9,6 +9,7 @@ import 'gpx.dart';
 import 'home_address.dart';
 import 'intro.dart';
 import 'village_loops.dart';
+import 'rues.dart';
 import 'route_preview.dart';
 import 'main.dart';
 import 'map.dart';
@@ -28,6 +29,7 @@ class Boucle {
   final double backtrack;
   late final Set<int> cells;
   int tours = 1; // nombre de fois où l'on fait la boucle
+  List<String> nouvelles = const []; // rues de Porcelette jamais courues que cette boucle valide
   String? grade;
   double chemins = 0; // part du trajet sur chemins / voies piétonnes
   double passantes = 0; // part du trajet sur routes passantes
@@ -44,6 +46,7 @@ class Boucle {
       ? this
       : (Boucle([...pts, for (var i = 1; i < n; i++) ...pts.skip(1)], km * n, backtrack)
         ..tours = n
+        ..nouvelles = nouvelles
         ..grade = grade
         ..chemins = chemins
         ..passantes = passantes
@@ -662,7 +665,8 @@ class _BouclesPageState extends State<BouclesPage> {
   /// Le soir et la nuit : rappel de sécurité, sans limiter le choix
   bool get nuit => DateTime.now().hour >= 16 || DateTime.now().hour < 8;
   int tours = 1; // un seul tour, sauf si on en choisit plusieurs
-  int terrain = 0; // 0 peu importe, 1 rues et pistes cyclables, 2 chemins, 3 rues du village
+  int terrain = 0; // 0 peu importe, 1 rues et pistes cyclables, 2 chemins, 3 rues du village, 4 mes rues manquantes
+  bool get village => terrain >= 3;
   RangeValues kmR = const RangeValues(6, 9);
   RangeValues minR = const RangeValues(35, 55);
   bool busy = false;
@@ -788,7 +792,46 @@ class _BouclesPageState extends State<BouclesPage> {
     final found = <Boucle>[];
     var note = '';
     _mapErr = '';
-    if (terrain == 3) {
+    if (terrain == 4) {
+      try {
+        setState(() => status = 'Recherche de tes rues manquantes…');
+        await Rues.refresh();
+        final manque = [for (final v in Rues.manquantes.values) for (final p in v.$1) Pt(p[0], p[1])];
+        if (Rues.total == 0) {
+          note = 'Les rues de Porcelette ne se chargent pas : relance la recherche.';
+        } else if (manque.isEmpty) {
+          note = 'Bravo, tu as déjà couru toutes les rues de Porcelette ! 👑';
+        } else {
+          final rues = await _ruesVillage(s);
+          Future<void> chercher(double a, double b) async {
+            final cand = <Boucle>[];
+            for (final t in (await toursVillage(s, rues, a, b, essais: 500, manque: manque)).take(40)) {
+              final n = Rues.gagnees([for (final p in t.pts) [p.lat, p.lon]]);
+              if (n.isNotEmpty) cand.add(Boucle(t.pts, t.km, t.repete)..nouvelles = n);
+              await Future<void>.delayed(Duration.zero); // l'écran reste fluide
+            }
+            // le plus de nouvelles rues d'abord
+            cand.sort((x, y) => y.nouvelles.length.compareTo(x.nouvelles.length));
+            for (final x in cand) {
+              if (found.length >= 5) break;
+              if (!_similar(found, x, .85)) found.add(x);
+            }
+          }
+
+          await chercher(lo, hi);
+          if (found.isEmpty) {
+            await chercher(.8, hi * 1.5);
+            if (found.isNotEmpty) note = 'Rien à cette distance exacte : voici ce qui s\u2019en approche.';
+          }
+          final reste = '${Rues.done} rue${Rues.done > 1 ? 's' : ''} sur ${Rues.total} déjà courue${Rues.done > 1 ? 's' : ''}.';
+          note = found.isEmpty
+              ? '$reste Aucune boucle ne passe par une rue manquante d\u2019ici : augmente la distance, ou pars de plus près du village.'
+              : note.isEmpty ? reste : '$reste $note';
+        }
+      } catch (_) {
+        note = 'Les rues ne se chargent pas : relance la recherche.';
+      }
+    } else if (terrain == 3) {
       try {
         final rues = await _ruesVillage(s);
         var l = await toursVillage(s, rues, lo, hi);
@@ -848,7 +891,7 @@ class _BouclesPageState extends State<BouclesPage> {
       await _rate(found);
     } catch (_) {}
     // boucles qui longent une route : on cherche le même tour en passant ailleurs
-    for (var essai = 0; terrain != 3 && essai < 2; essai++) {
+    for (var essai = 0; !village && essai < 2; essai++) {
       final longe = found.where((b) => b.bord > _maxBord).toList();
       if (longe.isEmpty || (essai > 0 && found.length - longe.length >= 2)) break;
       if (!mounted) return;
@@ -882,7 +925,7 @@ class _BouclesPageState extends State<BouclesPage> {
       await _elev(found);
     } catch (_) {}
     // on écarte les boucles qui passent par des voies privées
-    final ok = found.where((b) => terrain == 3 || b.prive <= _maxPrive).toList();
+    final ok = found.where((b) => village || b.prive <= _maxPrive).toList();
     if (ok.isEmpty && found.isNotEmpty) {
       note = 'Toutes ces boucles passent par une voie privée, une usine ou un parking. Essaie une autre distance ou un autre départ.';
       ok.addAll(found);
@@ -899,7 +942,7 @@ class _BouclesPageState extends State<BouclesPage> {
       keep = [...ok]..sort((a, b) => (b.pop + b.nature * .6).compareTo(a.pop + a.nature * .6));
     }
     // on ne longe une route que si on n'a pas le choix
-    if (terrain != 3) {
+    if (!village) {
       final tranquilles = keep.where((b) => b.grade != null && b.bord <= _maxBord).toList();
       final longent = keep.where((b) => b.bord > _maxBord).toList();
       if (tranquilles.isNotEmpty) {
@@ -965,6 +1008,10 @@ class _BouclesPageState extends State<BouclesPage> {
                   ]),
                   const SizedBox(height: 8),
                   stats(b),
+                  if (b.nouvelles.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text('Nouvelles rues : ${b.nouvelles.join(', ')}', maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.3)),
+                  ],
                   const SizedBox(height: 10),
                   repart(b),
                   const SizedBox(height: 6),
@@ -995,6 +1042,7 @@ class _BouclesPageState extends State<BouclesPage> {
         );
     final est = estimate(b.km);
     return Wrap(spacing: 6, runSpacing: 6, children: [
+      if (b.nouvelles.isNotEmpty) chip(Icons.add_location_alt, '+${b.nouvelles.length} rue${b.nouvelles.length > 1 ? 's' : ''}', kOrange),
       if (b.tours > 1) chip(Icons.repeat, '${b.tours} tours', kMuted),
       if (df != null) chip(Icons.speed, df, col),
       if (b.dplus != null) chip(Icons.terrain, '+${b.dplus!.round()} m', kMuted),
@@ -1112,6 +1160,7 @@ class _BouclesPageState extends State<BouclesPage> {
             for (final (v, ic, t, d) in const [
               (0, Icons.shuffle, 'Peu importe', 'Rues et chemins mélangés'),
               (3, Icons.holiday_village, 'Rues du village', 'Sans sortir du village, bien pour une nocturne'),
+              (4, Icons.explore, 'Mes rues manquantes', 'Passe par les rues de Porcelette que tu n\u2019as pas encore courues'),
               (1, Icons.add_road, 'Rues et pistes cyclables', 'Sur le goudron, peut aller aux villages voisins'),
               (2, Icons.forest, 'Chemins', 'Forêt et champs'),
             ])
@@ -1147,7 +1196,7 @@ class _BouclesPageState extends State<BouclesPage> {
         const SizedBox(height: 12),
         if (busy)
           Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 10), Expanded(child: Text(status, style: const TextStyle(color: kMuted)))])),
-        if ((nuit || terrain == 3) && res.isNotEmpty && !busy) const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('De nuit, même en ville : prends une frontale et un gilet réfléchissant. En forêt, pars à plusieurs.', style: TextStyle(color: kMuted, height: 1.3))),
+        if ((nuit || village) && res.isNotEmpty && !busy) const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('De nuit, même en ville : prends une frontale et un gilet réfléchissant. En forêt, pars à plusieurs.', style: TextStyle(color: kMuted, height: 1.3))),
         if (warn.isNotEmpty && !busy) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(warn, style: const TextStyle(color: kMuted))),
         for (var i = 0; i < res.length; i++) card(res[i], i + 1),
         if (searched && !busy && res.isEmpty && warn.isEmpty)

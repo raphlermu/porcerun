@@ -87,12 +87,43 @@ class Rues {
     if (key == _key && total > 0) return;
     final st = await streets();
     if (st.isEmpty) return;
-    // grille des points de mes tracés (cases d'environ 45 m)
+    final grid = _grille([for (final r in rows) if (r['trace'] is List) r['trace'] as List]);
+    var n = 0;
+    final reste = <String, (List<List<double>>, int, int)>{};
+    for (final e in st.entries) {
+      if (e.value.isEmpty) continue;
+      final loin = [for (final s in e.value) if (!_pres(grid, s)) s];
+      final hit = e.value.length - loin.length;
+      if (hit / e.value.length >= 0.6) {
+        n++;
+      } else {
+        reste[e.key] = (loin, hit, e.value.length);
+      }
+    }
+    manquantes = reste;
+    done = n;
+    total = st.length;
+    _key = key;
+  }
+
+  /// Rues pas encore parcourues : nom → (points à couvrir, points déjà couverts, points au total)
+  static Map<String, (List<List<double>>, int, int)> manquantes = {};
+
+  /// Rues manquantes qui seraient validées en courant ce trajet
+  static List<String> gagnees(List<List<double>> trajet) {
+    final grid = _grille([trajet]);
+    return [
+      for (final e in manquantes.entries)
+        if ((e.value.$2 + e.value.$1.where((s) => _pres(grid, s)).length) / e.value.$3 >= 0.6) e.key,
+    ];
+  }
+
+  static String _case(int i, int j) => '$i:$j';
+
+  /// Points des tracés rangés par cases d'environ 45 m
+  static Map<String, List<List<double>>> _grille(List<List> traces) {
     final grid = <String, List<List<double>>>{};
-    String cell(double la, double lo) => '${(la * 2500).floor()}:${(lo * 1700).floor()}';
-    for (final r in rows) {
-      final t = r['trace'];
-      if (t is! List) continue;
+    for (final t in traces) {
       double? pa, po;
       for (final p in t) {
         if (p is! List || p.length < 2) continue;
@@ -102,34 +133,25 @@ class Rues {
         final m = d > 15 && d < 150 ? (d / 15).ceil() : 1;
         for (var k = 1; k <= m; k++) {
           final x = m == 1 ? la : pa! + (la - pa) * k / m, y = m == 1 ? lo : po! + (lo - po) * k / m;
-          grid.putIfAbsent(cell(x, y), () => []).add([x, y]);
+          grid.putIfAbsent(_case((x * 2500).floor(), (y * 1700).floor()), () => []).add([x, y]);
         }
         pa = la;
         po = lo;
       }
     }
-    var n = 0;
-    for (final e in st.entries) {
-      var hit = 0;
-      for (final s in e.value) {
-        final ci = (s[0] * 2500).floor(), cj = (s[1] * 1700).floor();
-        var near = false;
-        for (var i = -1; i <= 1 && !near; i++) {
-          for (var j = -1; j <= 1 && !near; j++) {
-            for (final q in grid['${ci + i}:${cj + j}'] ?? const <List<double>>[]) {
-              if (_dist(s[0], s[1], q[0], q[1]) <= 25) {
-                near = true;
-                break;
-              }
-            }
-          }
+    return grid;
+  }
+
+  /// Un de mes tracés passe-t-il à moins de 25 m de ce point ?
+  static bool _pres(Map<String, List<List<double>>> grid, List<double> s) {
+    final ci = (s[0] * 2500).floor(), cj = (s[1] * 1700).floor();
+    for (var i = -1; i <= 1; i++) {
+      for (var j = -1; j <= 1; j++) {
+        for (final q in grid[_case(ci + i, cj + j)] ?? const <List<double>>[]) {
+          if (_dist(s[0], s[1], q[0], q[1]) <= 25) return true;
         }
-        if (near) hit++;
       }
-      if (e.value.isNotEmpty && hit / e.value.length >= 0.6) n++;
     }
-    done = n;
-    total = st.length;
-    _key = key;
+    return false;
   }
 }

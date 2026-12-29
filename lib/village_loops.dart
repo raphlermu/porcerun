@@ -12,12 +12,15 @@ class Rue {
 }
 
 class TourVillage {
-  const TourVillage(this.pts, this.km, this.repete);
+  const TourVillage(this.pts, this.km, this.repete, [this.neuf = 0]);
   final List<Pt> pts;
   final double km;
 
   /// part du tour courue deux fois au même endroit
   final double repete;
+
+  /// mètres de rues pas encore parcourues
+  final double neuf;
 }
 
 class _Arc {
@@ -32,7 +35,8 @@ double _dist(Pt a, Pt b) {
 }
 
 /// Boucles qui restent dans les rues données, sans impasse. Calcul fait sur le téléphone.
-Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, double hi, {int essais = 210, int? graine}) async {
+/// [manque] : points des rues pas encore parcourues ; la boucle va alors les chercher, impasses comprises.
+Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, double hi, {int essais = 210, int? graine, List<Pt> manque = const []}) async {
   final at = <int, Pt>{};
   final g = <int, List<_Arc>>{};
   var nb = 0;
@@ -85,7 +89,7 @@ Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, dou
   // on retire les impasses, sauf le bout de rue où l'on habite
   final deg = <int, int>{for (final n in zone) n: g[n]!.length};
   final morts = <int>{};
-  final file = <int>[for (final n in zone) if (deg[n]! <= 1 && n != start) n];
+  final file = <int>[if (manque.isEmpty) for (final n in zone) if (deg[n]! <= 1 && n != start) n];
   while (file.isNotEmpty) {
     final n = file.removeLast();
     if (!morts.add(n)) continue;
@@ -97,6 +101,25 @@ Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, dou
   }
   final libres = <int>[for (final n in zone) if (!morts.contains(n)) n];
   if (libres.length < 4) return const [];
+
+  // tronçons de rues manquantes, et carrefours à viser
+  final neufs = <int>{};
+  final cibles = <int>{};
+  if (manque.isNotEmpty) {
+    for (final n in zone) {
+      for (final a in g[n]!) {
+        if (neufs.contains(a.id)) continue;
+        final p = at[n]!, q = at[a.to]!;
+        final mid = Pt((p.lat + q.lat) / 2, (p.lon + q.lon) / 2);
+        if (manque.any((m) => _dist(m, mid) <= 15)) {
+          neufs.add(a.id);
+          cibles.addAll([n, a.to]);
+        }
+      }
+    }
+    if (neufs.isEmpty) return const [];
+  }
+  final viser = cibles.toList();
 
   final compte = <int, int>{};
   // plus court chemin, en évitant les rues déjà prises
@@ -111,7 +134,7 @@ Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, dou
       if (!fini.add(n)) continue;
       for (final a in g[n]!) {
         if (morts.contains(a.to) || fini.contains(a.to)) continue;
-        final c = cout[n]! + a.len * a.f * (1 + 8 * (compte[a.id] ?? 0));
+        final c = cout[n]! + a.len * a.f * (neufs.contains(a.id) && (compte[a.id] ?? 0) == 0 ? .4 : 1) * (1 + 8 * (compte[a.id] ?? 0));
         if (c < (cout[a.to] ?? double.infinity)) {
           cout[a.to] = c;
           avant[a.to] = (n, a);
@@ -135,7 +158,7 @@ Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, dou
   for (var t = 0; t < essais; t++) {
     if (t % 4 == 3) await Future<void>.delayed(Duration.zero); // l'écran reste fluide
     final nw = 2 + t % (hi > 5 ? 14 : 7); // plus de points de passage pour un long tour unique
-    final w = [for (var i = 0; i < nw; i++) libres[rnd.nextInt(libres.length)]]..removeWhere((n) => n == start);
+    final w = [for (var i = 0; i < nw; i++) viser.isNotEmpty ? viser[rnd.nextInt(viser.length)] : libres[rnd.nextInt(libres.length)]]..removeWhere((n) => n == start);
     if (w.isEmpty) continue;
     // on tourne dans le même sens autour du milieu
     var cy = at[start]!.lat, cx = at[start]!.lon;
@@ -162,7 +185,7 @@ Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, dou
       }
       for (final x in c) {
         // demi-tour sur place : on annule l'aller au lieu de revenir
-        if (arcs.isNotEmpty && arcs.last.$2.id == x.$2.id) {
+        if (arcs.isNotEmpty && arcs.last.$2.id == x.$2.id && !neufs.contains(x.$2.id)) {
           final v = arcs.removeLast();
           compte[v.$2.id] = compte[v.$2.id]! - 1;
         } else {
@@ -173,18 +196,22 @@ Future<List<TourVillage>> toursVillage(Pt depart, List<Rue> rues, double lo, dou
       cur = n;
     }
     if (!ok || arcs.length < 4) continue;
-    var len = 0.0, rep = 0.0;
+    var len = 0.0, rep = 0.0, neuf = 0.0;
     final deja = <int>{};
     for (final x in arcs) {
       len += x.$2.len;
-      if (!deja.add(x.$2.id)) rep += x.$2.len;
+      if (!deja.add(x.$2.id)) {
+        rep += x.$2.len;
+      } else if (neufs.contains(x.$2.id)) {
+        neuf += x.$2.len;
+      }
     }
     final km = len / 1000;
-    if (km < .8 || rep / len > .35) continue;
+    if (km < .8 || rep / len > (manque.isEmpty ? .35 : .55)) continue;
     if (km < lo * .97 || km > hi * 1.03) continue;
-    res.add(TourVillage([at[start]!, for (final x in arcs) at[x.$2.to]!], km, rep / len));
+    res.add(TourVillage([at[start]!, for (final x in arcs) at[x.$2.to]!], km, rep / len, neuf));
   }
-  res.sort((a, b) => a.repete.compareTo(b.repete));
+  res.sort((a, b) => manque.isEmpty ? a.repete.compareTo(b.repete) : b.neuf.compareTo(a.neuf));
   return res;
 }
 

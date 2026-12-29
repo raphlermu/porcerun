@@ -66,6 +66,7 @@ const kWhatsNew = <String>[
   'Badges « Rues de Porcelette » : les rues que tu as courues sont enfin comptées, avec des paliers adaptés au village',
   'Badges : une animation pour chaque badge gagné, même avec ta montre ; touche un badge gagné pour la revoir',
   'Créer ma boucle : « Rues du village » propose plus de boucles, au moins 5 quand le village le permet',
+  'Créer ma boucle : « Mes rues manquantes » te trace un parcours par les rues de Porcelette que tu n\u2019as pas encore courues',
   'Sorties précédentes : bouton « J\u2019y étais aussi » si tu as oublié de t\u2019inscrire ou de dire « Je suis là »',
   'Badges : une sortie du village où tu es inscrit compte aussi quand tu l\u2019enregistres avec ta montre',
   'Créer ma boucle : un seul tour par défaut, ou choisis 2, 3 ou 4 tours',
