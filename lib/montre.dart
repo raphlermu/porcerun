@@ -7,6 +7,7 @@ import 'fichiers.dart';
 import 'look.dart';
 import 'main.dart' show Glass, kMuted;
 import 'sante.dart';
+import 'social.dart' show me;
 
 /// « Quelle montre as-tu ? » puis les réglages à faire pour cette montre
 Future<String?> choisirMontre(BuildContext context) => showDialog<String>(

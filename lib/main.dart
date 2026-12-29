@@ -18,6 +18,7 @@ import 'map.dart';
 import 'extras.dart';
 import 'look.dart';
 import 'sante.dart';
+import 'montre.dart';
 import 'watch.dart';
 import 'tour.dart';
 import 'intro.dart';
