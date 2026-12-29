@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'boucles.dart';
 import 'coach_plan.dart';
 import 'data.dart';
 import 'look.dart';
@@ -89,7 +90,7 @@ class _RobotCoachState extends State<RobotCoach> with SingleTickerProviderStateM
     final h = widget.hauteur, l = h * .8;
     final calme = MediaQuery.of(context).disableAnimations;
     Widget img(String n) => Image.asset('assets/coach/$n.png', width: l, height: h, gaplessPlayback: true);
-    final corps = img('corps'), bras = img('bras'), tete = img('tete');
+    final corps = img('corps'), bras = img('bras');
     final v = {for (final n in ['f_calme', 'f_content', 'f_parle1', 'f_parle2', 'f_cligne']) n: img(n)};
     return Semantics(
       label: 'Ton coach',
@@ -110,9 +111,9 @@ class _RobotCoachState extends State<RobotCoach> with SingleTickerProviderStateM
                         ? 'f_content'
                         : 'f_calme';
             return Stack(children: [
+              Transform.rotate(angle: salut, alignment: const Alignment(.34, .1), child: bras),
               corps,
-              Transform.rotate(angle: salut, alignment: const Alignment(.395, -.24), child: bras),
-              Transform.translate(offset: Offset(0, souffle * h * .006), child: Transform.rotate(angle: calme ? 0 : math.sin(t * 2 * math.pi) * .03, alignment: const Alignment(0, -.38), child: Stack(children: [tete, v[visage]!]))),
+              Transform.translate(offset: Offset(0, souffle * h * .006), child: Transform.rotate(angle: calme ? 0 : math.sin(t * 2 * math.pi) * .03, alignment: const Alignment(0, -.07), child: v[visage])),
             ]);
           },
         ),
@@ -220,6 +221,46 @@ void lancerSeance(BuildContext context, Seance s) => Navigator.push(
       ),
     ).then((_) => CoachStore.charger());
 
+/// Le coach demande où courir, puis crée une boucle à la bonne distance
+Future<void> choisirChemin(BuildContext context, Seance s) async {
+  final conseil = switch (s.type) {
+    'fractionne' || 'allure' => 'Pour cette séance, du plat et du goudron, c\u2019est l\u2019idéal.',
+    'cotes' => 'Il te faut une montée : pense à une côte que tu connais, ou pars en forêt.',
+    'longue' => 'Les chemins sont plus doux pour tes jambes sur une sortie longue.',
+    _ => 'Choisis ce qui te fait envie.',
+  };
+  final c = await showModalBottomSheet<int>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          CoachParle('Aujourd\u2019hui : ${titreSeance(s.type).toLowerCase()}, ${_km(s.km)} km. Où veux-tu courir ? $conseil'),
+          const SizedBox(height: 8),
+          for (final (v, i, t, d) in const [
+            (2, Icons.forest, 'En forêt', 'Chemins, forêt et champs'),
+            (3, Icons.holiday_village, 'Dans le village', 'Je reste dans les rues'),
+            (1, Icons.add_road, 'Sur le goudron', 'Rues et pistes cyclables, villages voisins'),
+            (4, Icons.explore, 'Mes rues manquantes', 'Des rues que tu n\u2019as pas encore courues'),
+            (0, Icons.shuffle, 'Surprends-moi', 'Rues et chemins mélangés'),
+            (9, Icons.directions_run, 'Je connais mon chemin', 'Je pars sans boucle, le coach m\u2019accompagne'),
+          ])
+            ListTile(leading: Icon(i, color: kYellow, size: 28), title: Text(t, style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: Text(d), onTap: () => Navigator.pop(c, v)),
+        ]),
+      ),
+    ),
+  );
+  if (c == null || !context.mounted) return;
+  if (c == 9) {
+    lancerSeance(context, s);
+    return;
+  }
+  await Navigator.push(context, MaterialPageRoute(builder: (_) => BouclesPage(terrain: c, seance: s)));
+  CoachStore.charger().catchError((_) {});
+}
+
 /// Rappel de la prochaine séance sur l'accueil (rien si aucun programme)
 class CoachTile extends StatefulWidget {
   const CoachTile({super.key});
@@ -295,28 +336,52 @@ class _CoachPageState extends State<CoachPage> {
     final c = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (p.course) ListTile(leading: Icon(Icons.event, color: kYellow), title: const Text('Changer la date de la course', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Reportée ou avancée : je refais la suite du programme'), onTap: () => Navigator.pop(c, 97)),
           for (final (v, i, t, d) in const [
             (3, Icons.bedtime, 'Pause de 3 jours', 'Fatigué, occupé'),
             (7, Icons.beach_access, 'Pause d\u2019une semaine', 'Vacances, malade : on reprendra plus doucement'),
             (14, Icons.healing, 'Pause de deux semaines', 'Blessure : reprends seulement quand la douleur est partie'),
-            (99, Icons.flag, 'Changer d\u2019objectif', 'Le programme actuel sera remplacé'),
+            (99, Icons.flag, 'Changer d\u2019objectif', 'On repart des premières questions'),
+            (98, Icons.stop_circle_outlined, 'Arrêter l\u2019objectif', 'Course annulée, plus envie, autre projet : aucun souci'),
           ])
             ListTile(leading: Icon(i, color: kYellow), title: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(d), onTap: () => Navigator.pop(c, v)),
-        ]),
+        ])),
       ),
     );
     if (c == null || !mounted) return;
-    if (c == 99) {
+    if (c == 97) {
+      final d = await pickDate(context, p.fin.isBefore(jour(DateTime.now())) ? jour(DateTime.now()) : p.fin);
+      if (d == null || !mounted) return;
+      final n = Plan(objectif: p.objectif, fin: jour(d), jours: p.jours, debut: p.debut)
+        ..bilan = p.bilan
+        ..pause = p.pause
+        ..rythme = p.rythme
+        ..seances = [for (final s in p.seances) if (s.type != 'course') s];
+      final pic = construire(n, CoachStore.niveau, jour(DateTime.now()));
+      n.conseil = 'C\u2019est noté : course le ${d.day} ${kMonthsLong[d.month - 1]}. J\u2019ai refait la suite.${delaiSerre(n, pic) ? ' Le délai est court, vise surtout de finir.' : ''}';
+      CoachStore.messages = [];
+      await CoachStore.garder(n);
+      if (mounted) setState(() {});
+      return;
+    }
+    if (c == 99 || c == 98) {
+      final c0 = c;
       final ok = await showDialog<bool>(
         context: context,
-        builder: (c) => AlertDialog(title: const Text('Changer d\u2019objectif ?'), content: const Text('Ton programme sera effacé. Tes sorties, elles, restent enregistrées.'), actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Continuer'))]),
+        builder: (c) => AlertDialog(title: Text(c0 == 98 ? 'Arrêter l\u2019objectif ?' : 'Changer d\u2019objectif ?'), content: const Text('Ton programme sera effacé. Tes sorties, elles, restent enregistrées.'), actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Continuer'))]),
       );
       if (ok == true) {
         await CoachStore.garder(null);
         CoachStore.messages = [];
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        if (c0 == 98) {
+          Navigator.pop(context);
+        } else {
+          setState(() {});
+        }
       }
       return;
     }
@@ -435,7 +500,7 @@ class _CoachPageState extends State<CoachPage> {
           const Text('Séance non faite. Pas besoin de la rattraper, le programme s\u2019adapte.', style: TextStyle(color: kMuted))
         else
           Wrap(spacing: 8, runSpacing: 8, children: [
-            if (s.date == auj) FilledButton.icon(onPressed: () => lancerSeance(context, s), icon: const Icon(Icons.play_arrow), label: const Text('Lancer avec le coach')),
+            if (s.date == auj) FilledButton.icon(onPressed: () => s.type == 'course' ? lancerSeance(context, s) : choisirChemin(context, s), icon: const Icon(Icons.play_arrow), label: const Text('Lancer avec le coach')),
             if (s.type != 'course') OutlinedButton.icon(onPressed: () => deplacer(p, s), icon: const Icon(Icons.event_repeat), label: const Text('Déplacer')),
           ]),
       ]),
@@ -529,6 +594,8 @@ class _CoachQuestionsState extends State<CoachQuestions> {
     final p = _plan(), pic = _construire(p);
     final base = niv.plusLongue > 0 ? 'Tu cours environ ${niv.kmSemaine.round()} km par semaine, ta plus longue sortie du mois fait ${km1(niv.plusLongue)} km. ' : 'Je n\u2019ai pas encore de sortie ce mois-ci, donc on démarre tout doucement. ';
     if (delaiSerre(p, pic)) return '${base}Je préfère être honnête : le délai est court pour un ${p.titre.toLowerCase()}. Je monte sans te brusquer, jusqu\u2019à ${_km(pic)} km. Vise surtout de finir, ou choisis une date plus loin.';
+    final pret = pretLe(p);
+    if (pret != null && joursEntre(pret, p.fin) > 21) return '${base}Bonne nouvelle, on a le temps : si tu suis le programme, tu cours déjà ta distance vers le ${pret.day} ${kMonthsLong[pret.month - 1]}. Ensuite je t\u2019entretiens et on travaille la vitesse jusqu\u2019au jour J.';
     return '${base}On ira jusqu\u2019à une sortie longue de ${_km(pic)} km, et je m\u2019adapterai chaque lundi à ce que tu as vraiment couru.';
   }
 

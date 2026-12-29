@@ -9,6 +9,7 @@ import 'gpx.dart';
 import 'home_address.dart';
 import 'intro.dart';
 import 'village_loops.dart';
+import 'coach_plan.dart' show Seance;
 import 'rues.dart';
 import 'route_preview.dart';
 import 'main.dart';
@@ -652,7 +653,9 @@ Future<void> _rate(List<Boucle> l) async {
 }
 
 class BouclesPage extends StatefulWidget {
-  const BouclesPage({super.key});
+  const BouclesPage({super.key, this.terrain, this.seance});
+  final int? terrain; // choisi avec le coach
+  final Seance? seance; // séance du coach : la boucle est à sa distance
   @override
   State<BouclesPage> createState() => _BouclesPageState();
 }
@@ -678,7 +681,15 @@ class _BouclesPageState extends State<BouclesPage> {
   @override
   void initState() {
     super.initState();
-    load();
+    final s = widget.seance;
+    if (s != null) {
+      terrain = widget.terrain ?? 0;
+      // au plus près de la distance prévue par le coach
+      kmR = RangeValues((s.km * .93).clamp(2.0, 20.0).toDouble(), (s.km * 1.07 + .3).clamp(2.5, 24.0).toDouble());
+    }
+    load().then((_) {
+      if (mounted && s != null) search();
+    });
   }
 
   Future<void> load() async {
@@ -983,6 +994,7 @@ class _BouclesPageState extends State<BouclesPage> {
           startAt: DateTime.now().add(const Duration(seconds: 5)),
           preset: pts,
           title: 'Boucle $n',
+          seance: widget.seance,
         )));
   }
 
@@ -1176,7 +1188,7 @@ class _BouclesPageState extends State<BouclesPage> {
               const Spacer(),
               Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
             ]),
-            if (!byTime) RangeSlider(values: kmR, min: 2, max: 20, divisions: 36, labels: RangeLabels(f1(kmR.start), f1(kmR.end)), onChanged: (v) => setState(() => kmR = v)),
+            if (!byTime) RangeSlider(values: kmR, min: 2, max: 24, divisions: 44, labels: RangeLabels(f1(kmR.start), f1(kmR.end)), onChanged: (v) => setState(() => kmR = v)),
             if (byTime) RangeSlider(values: minR, min: 15, max: 120, divisions: 21, labels: RangeLabels('${minR.start.round()} min', '${minR.end.round()} min'), onChanged: (v) => setState(() => minR = v)),
             if (byTime) Text(myPace == null ? 'Calculé avec une allure de 6’30 /km.' : 'Calculé avec ton allure récente.', style: const TextStyle(color: kMuted, fontSize: 12)),
             const SizedBox(height: 8),

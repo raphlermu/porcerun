@@ -2,6 +2,13 @@ import 'dart:math' as math;
 
 // Coach gratuit : tout est calculé sur le téléphone, à partir des sorties réelles.
 // Ce fichier ne contient que le calcul (aucun écran).
+//
+// Règles tirées d'études publiées :
+// - sortie longue : pas plus de 10 % au-dessus de la plus longue des 30 derniers jours
+//   (Br J Sports Med 2025, 5 205 coureurs, doi 10.1136/bjsports-2024-109380)
+// - avant la course : environ 2 semaines à volume réduit de 41 à 60 %, sans enlever l'intensité
+//   (Bosquet, méta-analyse 2007, doi 10.1249/mss.0b013e31806010e0)
+// - l'essentiel du temps en allure facile, environ 80 % (Muñoz & Seiler 2014, doi 10.1123/ijspp.2012-0350)
 
 DateTime jour(DateTime d) => DateTime(d.year, d.month, d.day);
 DateTime plusJours(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
@@ -18,16 +25,20 @@ class Fait {
 
 /// Niveau actuel, d'après les 4 dernières semaines
 class Niveau {
-  const Niveau(this.kmSemaine, this.plusLongue, [this.derniere = 0]);
+  const Niveau(this.kmSemaine, this.plusLongue, [this.derniere = 0, this.depuis = 0]);
   final double kmSemaine, plusLongue;
   final double derniere; // km des 7 derniers jours
+  final int depuis; // jours écoulés depuis la plus longue sortie
 
   static Niveau de(List<Fait> faits, DateTime auj) {
     final l = [for (final f in faits) if (joursEntre(f.date, auj) >= 0 && joursEntre(f.date, auj) < 28) f];
     if (l.isEmpty) return const Niveau(0, 0);
     // quelqu'un qui débute depuis 2 semaines ne doit pas être divisé par 4
     final anciennete = faits.map((f) => joursEntre(f.date, auj) + 1).reduce(math.max).clamp(7, 28);
-    return Niveau(l.fold<double>(0, (s, f) => s + f.km) / (anciennete / 7), l.map((f) => f.km).reduce(math.max), l.where((f) => joursEntre(f.date, auj) <= 7).fold<double>(0, (s, f) => s + f.km));
+    final max = l.map((f) => f.km).reduce(math.max);
+    // dernière sortie proche de la plus longue
+    final depuis = l.where((f) => f.km >= max * .94).map((f) => joursEntre(f.date, auj)).reduce(math.min);
+    return Niveau(l.fold<double>(0, (s, f) => s + f.km) / (anciennete / 7), l.map((f) => f.km).reduce(math.max), l.where((f) => joursEntre(f.date, auj) <= 7).fold<double>(0, (s, f) => s + f.km), depuis);
   }
 }
 
@@ -90,11 +101,12 @@ class Plan {
     ..seances = [for (final s in j['s'] as List) Seance.fromJson(s as Map)];
 
   /// Sortie longue à atteindre pour l'objectif
-  double cible(double plusLongue) => switch (objectif) {
+  /// Avec du temps devant soi ([sem] semaines), on court la distance complète bien avant le jour J (sauf marathon).
+  double cible(double plusLongue, [int sem = 0]) => switch (objectif) {
         '5' => 6,
         '10' => 11,
-        '15' => 14,
-        'semi' => 18,
+        '15' => sem >= 14 ? 16 : 14,
+        'semi' => sem >= 14 ? 21.1 : 18,
         'marathon' => 30,
         'vite' => math.max(8, plusLongue),
         'loin' => (plusLongue * 1.7).clamp(10, 25).toDouble(),
@@ -129,7 +141,7 @@ double construire(Plan p, Niveau niv, DateTime depuis) {
     if (rapides.length < maxRapides && _ecart(j, longJour) >= 2 && rapides.every((r) => _ecart(r, j) >= 2)) rapides.add(j);
   }
 
-  final cible = p.cible(niv.plusLongue);
+  final cible = p.cible(niv.plusLongue, joursEntre(p.debut, p.fin) ~/ 7);
   final monte = p.objectif == 'forme' || p.rythme != 'monte' ? 0.0 : 1.0;
   final fact = p.rythme == 'baisse' ? .8 : 1.0;
   var longue = (math.max(niv.plusLongue * .9, 3.0) * fact).clamp(3.0, math.max(3.0, cible)).toDouble();
@@ -147,6 +159,9 @@ double construire(Plan p, Niveau niv, DateTime depuis) {
   final n = joursEntre(l0, lf) ~/ 7 + 1;
   final affutage = !p.course ? 0 : p.kmCourse > 40 ? 2 : p.kmCourse > 14 ? 1 : 0;
   var pic = 0.0;
+  // distance atteinte : on l'entretient par vagues de 3 semaines (70 %, 85 %, 100 %) au lieu de forcer chaque dimanche
+  var atteint = p.course && niv.plusLongue >= cible * .95;
+  var vague = atteint ? niv.depuis ~/ 7 : 0;
   for (var i = 0; i < n; i++) {
     final lu = plusJours(l0, 7 * i);
     final num = joursEntre(ld, lu) ~/ 7; // n° de semaine depuis le début du programme
@@ -158,9 +173,16 @@ double construire(Plan p, Niveau niv, DateTime depuis) {
       longue = math.min(cible, longue + (longue * hausse).clamp(0.0, 2.0));
       volume *= 1 + hausse * .9;
     }
+    if (atteint) {
+      longue = cible;
+      volume = math.min(volume, cible * 1.9);
+    }
+    final onde = !atteint || affute ? 1.0 : const [.7, .85, 1.0][math.min(vague, 2)];
+    if (atteint) vague = vague >= 2 ? 0 : vague + 1;
     final k = semCourse ? .45 : affute ? (avantFin == 2 ? .75 : .6) : legere ? .75 : 1.0;
-    final kmLong = _demi(math.max(3, longue * k));
+    final kmLong = _demi(math.max(3, longue * math.min(k, onde)));
     if (!semCourse) pic = math.max(pic, kmLong);
+    if (!atteint && p.course && !semCourse && kmLong >= cible * .95) atteint = true;
     final autres = jours.length - 1;
     final kmAutre = autres == 0 ? 0.0 : _demi(((volume * k - kmLong) / autres).clamp(3.0, math.max(3.0, math.min(12.0, longue * .75))).toDouble());
     for (final j in jours) {
@@ -200,6 +222,9 @@ Seance _rapide(DateTime d, int num, bool affute) {
     _ => Seance(d, 'cotes', km, '$e${6 + x} montées de 30 s en côte, redescente tranquille$f')..rep = 6 + x,
   };
 }
+
+/// Premier jour où la sortie longue couvre déjà la distance de la course
+DateTime? pretLe(Plan p) => p.course ? p.seances.where((s) => s.type == 'longue' && s.km >= p.kmCourse * .94).firstOrNull?.date : null;
 
 /// La préparation atteint-elle une sortie longue suffisante pour la course ?
 bool delaiSerre(Plan p, double pic) => p.course && pic < switch (p.objectif) { '5' => 4, '10' => 8, '15' => 11, 'semi' => 15, _ => 26 };
