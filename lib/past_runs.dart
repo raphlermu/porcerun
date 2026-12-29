@@ -88,6 +88,20 @@ class _PastRunPageState extends State<PastRunPage> {
     if (mounted) setState(() => busy = false);
   }
 
+  /// Après coup : dire qu'on a couru cette sortie, même sans s'être inscrit
+  Future<void> jyEtais(bool v) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      if (v && !widget.run.ids.contains(me!.id)) await joinRun(widget.run);
+      await checkIn(widget.run.id, v);
+      if (v) snack('C\u2019est noté : cette sortie compte pour tes badges.');
+    } catch (_) {
+      snack('Impossible pour le moment. Réessaie.');
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
   Future<void> publier() async {
     final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => NewPostPage(runLabel: runLabel(widget.run), runId: widget.run.id)));
     if (ok == true) load();
@@ -142,6 +156,12 @@ class _PastRunPageState extends State<PastRunPage> {
                 child: SizedBox(width: 62, child: Column(children: [Avatar(p, size: 48), const SizedBox(height: 4), Text(p.prenom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))])),
               ),
           ]),
+          if (me != null) ...[
+            const SizedBox(height: 14),
+            checkedIn.contains('${r.id}:${me!.id}')
+                ? OutlinedButton.icon(onPressed: busy ? null : () => jyEtais(false), icon: const Icon(Icons.check_circle, color: Color(0xFF2E9E5B)), label: const Text('Tu y étais (toucher pour annuler)'))
+                : FilledButton.icon(onPressed: busy ? null : () => jyEtais(true), icon: const Icon(Icons.directions_run), label: const Text('J\u2019y étais aussi')),
+          ],
           const SizedBox(height: 20),
           SectionTitle('Photos et vidéos', Icons.photo_library),
           const SizedBox(height: 10),
