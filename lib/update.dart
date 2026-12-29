@@ -63,6 +63,8 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Ton coach gratuit est là (bouton Courir) : il te prépare à une course ou te fait progresser, avec un calendrier qui s\u2019adapte à tes vraies sorties',
+  'Pendant une séance, le coach te parle dans les écouteurs : ralentir, accélérer, temps de repos',
   'Badges « Rues de Porcelette » : les rues que tu as courues sont enfin comptées, avec des paliers adaptés au village',
   'Badges : une animation pour chaque badge gagné, même avec ta montre ; touche un badge gagné pour la revoir',
   'Créer ma boucle : « Rues du village » propose plus de boucles, au moins 5 quand le village le permet',

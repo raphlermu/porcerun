@@ -38,6 +38,9 @@ import 'radio.dart';
 import 'alerts.dart';
 import 'shoes.dart';
 import 'badges.dart';
+import 'coach.dart';
+import 'coach_live.dart';
+import 'coach_plan.dart' show Seance;
 import 'guard.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'gpx.dart';
@@ -445,6 +448,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             line(c, Icons.directions_run, 'Sortie libre', 'Je pars maintenant, où je veux', 0),
+            line(c, Icons.smart_toy, 'Mon coach', 'Un programme gratuit, adapté à tes sorties', 6),
             line(c, Icons.auto_awesome, 'Créer ma boucle', 'L\u2019appli trace un parcours depuis chez moi', 1),
             line(c, Icons.map, 'Suivre un parcours', 'Ceux du village, ou les miens', 2),
             line(c, RadioPlayer.I.now.value == null ? Icons.radio_outlined : Icons.radio, 'Radio', RadioPlayer.I.now.value == null ? 'Choisir une radio pour courir' : 'En écoute : ${RadioPlayer.I.now.value}', 4),
@@ -462,6 +466,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       Navigator.push(context, MaterialPageRoute(builder: (_) => const BouclesPage()));
     } else if (c == 2) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => const ParcoursPage()));
+    } else if (c == 6) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const CoachPage()));
     } else if (c == 4) {
       showRadioSheet(context);
     } else {
@@ -511,6 +517,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onSelectionChanged: (v) => setState(() => onlyMine = v.first),
           ),
         ),
+        const CoachTile(),
         Expanded(child: RunsList(key: ValueKey(onlyMine), onChanged: () => setState(() {}), onlyMine: onlyMine, onMembers: goMembers)),
       ]),
       const FeedPage(inTab: true),
@@ -1454,7 +1461,8 @@ class _RunDetailState extends State<RunDetail> {
 }
 
 class LiveScreen extends StatefulWidget {
-  const LiveScreen({super.key, required this.run, this.startAt, this.preset, this.title});
+  const LiveScreen({super.key, required this.run, this.startAt, this.preset, this.title, this.seance});
+  final Seance? seance; // séance du coach : il parle pendant la course
   final Run run;
   final DateTime? startAt;
   final List<Pt>? preset;
@@ -1554,6 +1562,8 @@ class _LiveScreenState extends State<LiveScreen> {
   int? turnSaid25;
   double alongM = 0;
 
+  late final CoachLive? coach = widget.seance == null ? null : CoachLive(widget.seance!, CoachStore.allure);
+
   double get km => meters / 1000;
 
   int countdown() {
@@ -1611,17 +1621,22 @@ class _LiveScreenState extends State<LiveScreen> {
       }
       if (!started) {
         started = true;
-        voice.say('C\u2019est parti ! Bonne sortie.');
+        if (coach == null) voice.say('C\u2019est parti ! Bonne sortie.');
         startTracking();
         watchStart(guide?.route ?? const [], widget.title ?? '');
         onWatchStop = () { if (mounted) finish(); };
         liveActStart(widget.title ?? (widget.run.km <= 0 ? 'Sortie libre' : 'Sortie en direct'));
         initGlucoseLow();
       }
-      if (Prefs.autoPause.value && !paused && lastFixAt != null && DateTime.now().difference(lastFixAt!).inSeconds >= 8) {
+      // pendant un fractionné, marcher ou s'arrêter pour récupérer ne doit pas couper le chrono
+      if (Prefs.autoPause.value && !paused && !(coach?.intervalles ?? false) && lastFixAt != null && DateTime.now().difference(lastFixAt!).inSeconds >= 8) {
         togglePause(auto: true);
       }
       setState(() => sec = sw.elapsed.inSeconds);
+      if (!paused && sec > 0) {
+        final mot = coach?.tick(sec, meters);
+        if (mot != null) voice.say(mot);
+      }
       watchLive(meters / 1000, sec);
       liveActUpdate(meters / 1000, sec, paused: paused, elev: elevGain.round());
       if (wBpm > 0 && sec % 5 == 0) hrs.add(wBpm);
@@ -1682,7 +1697,7 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   void autoPauseCheck(Position p) {
-    if (!Prefs.autoPause.value) return;
+    if (!Prefs.autoPause.value || (coach?.intervalles ?? false)) return;
     final v = p.speed < 0 ? 0.0 : p.speed;
     if (!paused) {
       if (v < 0.7) {
@@ -1732,7 +1747,7 @@ class _LiveScreenState extends State<LiveScreen> {
       lastKmSaid = k;
       final pace = sw.elapsed.inSeconds / (meters / 1000);
       final rest = widget.run.km > 0 ? widget.run.km - meters / 1000 : 0.0;
-      voice.say('$k kilomètre${k > 1 ? 's' : ''}. Allure ${paceWords(pace)}.${rest > 0.2 ? ' Encore ${rest.toStringAsFixed(1).replaceAll('.', ',')} kilomètres.' : ''}');
+      if (!(coach?.intervalles ?? false)) voice.say('$k kilomètre${k > 1 ? 's' : ''}. Allure ${paceWords(pace)}.${rest > 0.2 ? ' Encore ${rest.toStringAsFixed(1).replaceAll('.', ',')} kilomètres.' : ''}');
     }
     final g = guide;
     if (g != null) {
@@ -1805,6 +1820,31 @@ class _LiveScreenState extends State<LiveScreen> {
     super.dispose();
   }
 
+  /// Étape en cours de la séance du coach
+  Widget coachCard() {
+    final c = coach;
+    if (c == null) return const SizedBox();
+    final e = c.etape, r = c.reste(sec);
+    final apres = e != null && c.i + 1 < c.etapes.length ? nomEtape(c.etapes[c.i + 1]) : null;
+    final rapide = e != null && (e.type == 'vite' || e.type == 'cote' || e.type == 'soutenu');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
+      decoration: BoxDecoration(color: kAsphalt, borderRadius: BorderRadius.circular(20)),
+      child: Row(children: [
+        RobotCoach(hauteur: 62, content: c.fini),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(c.fini ? 'Séance terminée, bravo !' : e == null ? 'Prêt ?' : nomEtape(e), style: TextStyle(color: rapide ? kYellow : Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(apres != null ? 'Ensuite : $apres' : c.fini ? 'Finis en marchant' : 'Objectif : ${km1(c.seance.km)} km', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          ]),
+        ),
+        if (e != null && e.duree > 0) Text(fmtTime(r), style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
+      ]),
+    );
+  }
+
   Widget turnCard(double pace) {
     final g = guide;
     if (g == null || last == null) return const SizedBox();
@@ -1858,6 +1898,7 @@ class _LiveScreenState extends State<LiveScreen> {
           padding: const EdgeInsets.all(20),
           child: Column(children: [
             turnCard(pace),
+            coachCard(),
             // la carte prend toute la place libre
             Expanded(child: Stack(fit: StackFit.expand, children: [
             RouteMap(points: route, trail: trail, me: here, height: double.infinity, live: true, speedKmh: speed, others: [for (final p in liveOthers) (p.pt, people[p.userId]?.prenom ?? '?')]),

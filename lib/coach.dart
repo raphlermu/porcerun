@@ -1,0 +1,637 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'coach_plan.dart';
+import 'data.dart';
+import 'look.dart';
+import 'main.dart';
+import 'nav.dart';
+
+// ---------------------------------------------------------------------------
+// Coach gratuit : programme calculé sur le téléphone à partir des vraies sorties
+// ---------------------------------------------------------------------------
+
+class CoachStore {
+  static final plan = ValueNotifier<Plan?>(null);
+  static List<Fait> faits = [];
+  static Niveau niveau = const Niveau(0, 0);
+  static double allure = 0; // allure moyenne des 5 dernières sorties (s/km)
+  static List<String> messages = [];
+
+  static String get _cle => 'coach_${sb.auth.currentUser?.id}';
+
+  static Future<void> charger() async {
+    final uid = sb.auth.currentUser?.id;
+    if (uid == null) return;
+    final p = await SharedPreferences.getInstance();
+    Plan? pl;
+    try {
+      final s = p.getString(_cle);
+      if (s != null) pl = Plan.fromJson(jsonDecode(s) as Map);
+    } catch (_) {}
+    try {
+      final rows = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport,run_id,source').eq('user_id', uid).order('created_at', ascending: false).timeout(const Duration(seconds: 12));
+      final r = dedupeActs([for (final x in rows) if (x['sport'] != 'marche') x]);
+      faits = [for (final x in r) Fait('${x['id']}', DateTime.parse('${x['created_at']}').toLocal(), (x['km'] as num?)?.toDouble() ?? 0)];
+      niveau = Niveau.de(faits, DateTime.now());
+      final al = [for (final x in r) if (((x['km'] as num?) ?? 0) >= 1 && ((x['seconds'] as num?) ?? 0) > 0) (x['seconds'] as num) / (x['km'] as num)].take(5).toList();
+      allure = al.isEmpty ? 0 : al.reduce((a, b) => a + b) / al.length;
+      if (pl != null) {
+        messages = ajuster(pl, faits, DateTime.now());
+        await p.setString(_cle, jsonEncode(pl.toJson()));
+      }
+    } catch (_) {
+      // pas de réseau : on montre le plan tel quel, sans rien déclarer loupé
+    }
+    plan.value = null;
+    plan.value = pl;
+  }
+
+  static Future<void> garder(Plan? pl) async {
+    final p = await SharedPreferences.getInstance();
+    if (pl == null) {
+      await p.remove(_cle);
+    } else {
+      await p.setString(_cle, jsonEncode(pl.toJson()));
+    }
+    plan.value = null; // force l'affichage
+    plan.value = pl;
+  }
+
+  static Seance? prochaine(Plan p) {
+    final auj = jour(DateTime.now());
+    return p.seances.where((s) => s.etat == 'prevue' && !s.date.isBefore(auj)).firstOrNull;
+  }
+}
+
+/// Le robot coach : il respire, cligne des yeux, salue et bouge la bouche quand il parle
+class RobotCoach extends StatefulWidget {
+  const RobotCoach({super.key, this.hauteur = 190, this.parle = false, this.content = false});
+  final double hauteur;
+  final bool parle, content;
+  @override
+  State<RobotCoach> createState() => _RobotCoachState();
+}
+
+class _RobotCoachState extends State<RobotCoach> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = widget.hauteur, l = h * .8;
+    final calme = MediaQuery.of(context).disableAnimations;
+    Widget img(String n) => Image.asset('assets/coach/$n.png', width: l, height: h, gaplessPlayback: true);
+    final corps = img('corps'), bras = img('bras'), tete = img('tete');
+    final v = {for (final n in ['f_calme', 'f_content', 'f_parle1', 'f_parle2', 'f_cligne']) n: img(n)};
+    return Semantics(
+      label: 'Ton coach',
+      child: SizedBox(
+        width: l,
+        height: h,
+        child: AnimatedBuilder(
+          animation: c,
+          builder: (_, __) {
+            final t = calme ? 0.0 : c.value;
+            final souffle = math.sin(t * 2 * math.pi * 2);
+            final salut = t < .3 || widget.parle ? math.sin(t * 2 * math.pi * 6) * .13 : 0.0;
+            final visage = widget.parle
+                ? ((t * 40).floor().isEven ? 'f_parle1' : 'f_parle2')
+                : (t % .5) > .47
+                    ? 'f_cligne'
+                    : widget.content
+                        ? 'f_content'
+                        : 'f_calme';
+            return Stack(children: [
+              corps,
+              Transform.rotate(angle: salut, alignment: const Alignment(.395, -.24), child: bras),
+              Transform.translate(offset: Offset(0, souffle * h * .006), child: Transform.rotate(angle: calme ? 0 : math.sin(t * 2 * math.pi) * .03, alignment: const Alignment(0, -.38), child: Stack(children: [tete, v[visage]!]))),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Le robot et sa bulle ; touche-le pour l'entendre
+class CoachParle extends StatefulWidget {
+  const CoachParle(this.texte, {super.key, this.content = false});
+  final String texte;
+  final bool content;
+  @override
+  State<CoachParle> createState() => _CoachParleState();
+}
+
+class _CoachParleState extends State<CoachParle> {
+  final voix = Voice();
+  bool parle = false;
+  Timer? fin;
+
+  Future<void> ecouter() async {
+    if (parle) {
+      voix.stop();
+      fin?.cancel();
+      setState(() => parle = false);
+      return;
+    }
+    setState(() => parle = true);
+    voix.say(widget.texte);
+    // environ 13 lettres par seconde
+    fin = Timer(Duration(milliseconds: 900 + widget.texte.length * 75), () {
+      if (mounted) setState(() => parle = false);
+    });
+  }
+
+  @override
+  void didUpdateWidget(CoachParle old) {
+    super.didUpdateWidget(old);
+    if (old.texte != widget.texte && parle) {
+      voix.stop();
+      fin?.cancel();
+      parle = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    fin?.cancel();
+    voix.stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: ecouter,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          RobotCoach(hauteur: 176, parle: parle, content: widget.content),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              decoration: BoxDecoration(color: cardColor(context), borderRadius: const BorderRadius.only(topLeft: Radius.circular(20), topRight: Radius.circular(20), bottomRight: Radius.circular(20), bottomLeft: Radius.circular(4)), border: Border.all(color: kYellow, width: 1.5)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(widget.texte, style: const TextStyle(fontSize: 15.5, height: 1.35, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Row(mainAxisSize: MainAxisSize.min, children: [Icon(parle ? Icons.stop : Icons.volume_up, size: 17, color: kMuted), const SizedBox(width: 5), Text(parle ? 'Arrêter' : 'Écouter', style: const TextStyle(color: kMuted, fontSize: 13, fontWeight: FontWeight.w700))]),
+              ]),
+            ),
+          ),
+        ]),
+      );
+}
+
+(IconData, Color) styleSeance(String t) => switch (t) {
+      'longue' => (Icons.route, const Color(0xFF2F7DE1)),
+      'fractionne' => (Icons.bolt, const Color(0xFFD13B2E)),
+      'cotes' => (Icons.landscape, const Color(0xFF9B51E0)),
+      'allure' => (Icons.speed, const Color(0xFFE08A00)),
+      'recup' => (Icons.spa, const Color(0xFF1E9E9A)),
+      'course' => (Icons.emoji_events, const Color(0xFFC79200)),
+      _ => (Icons.directions_run, const Color(0xFF2E9E4F)),
+    };
+
+String titreSeance(String t) => switch (t) { 'longue' => 'Sortie longue', 'fractionne' => 'Fractionné', 'cotes' => 'Côtes', 'allure' => 'Allure soutenue', 'recup' => 'Récupération', 'course' => 'Jour de course', _ => 'Footing' };
+
+String quand(DateTime d) {
+  final n = joursEntre(DateTime.now(), d);
+  return n == 0 ? 'aujourd\u2019hui' : n == 1 ? 'demain' : '${nomJour(d)} ${d.day} ${kMonthsLong[d.month - 1]}';
+}
+
+String _km(double k) => k == k.roundToDouble() ? '${k.round()}' : k.toStringAsFixed(1).replaceAll('.', ',');
+
+void lancerSeance(BuildContext context, Seance s) => Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LiveScreen(
+          run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true),
+          startAt: DateTime.now().add(const Duration(seconds: 5)),
+          title: titreSeance(s.type),
+          seance: s,
+        ),
+      ),
+    ).then((_) => CoachStore.charger());
+
+/// Rappel de la prochaine séance sur l'accueil (rien si aucun programme)
+class CoachTile extends StatefulWidget {
+  const CoachTile({super.key});
+  @override
+  State<CoachTile> createState() => _CoachTileState();
+}
+
+class _CoachTileState extends State<CoachTile> {
+  @override
+  void initState() {
+    super.initState();
+    CoachStore.charger().catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Plan?>(
+        valueListenable: CoachStore.plan,
+        builder: (_, p, __) {
+          final s = p == null ? null : CoachStore.prochaine(p);
+          if (s == null) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Glass(
+              padding: EdgeInsets.zero,
+              child: ListTile(
+                leading: const RobotCoach(hauteur: 54),
+                title: Text('${titreSeance(s.type)} · ${_km(s.km)} km', style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text('Ton coach : ${quand(s.date)}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoachPage())),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+class CoachPage extends StatefulWidget {
+  const CoachPage({super.key});
+  @override
+  State<CoachPage> createState() => _CoachPageState();
+}
+
+class _CoachPageState extends State<CoachPage> {
+  bool pret = false;
+  late DateTime mois = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime choisi = jour(DateTime.now());
+
+  @override
+  void initState() {
+    super.initState();
+    CoachStore.charger().catchError((_) {}).whenComplete(() {
+      if (mounted) setState(() => pret = true);
+    });
+  }
+
+  void snack(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+
+  String discours(Plan p) {
+    final s = CoachStore.prochaine(p);
+    final b = <String>[];
+    if (jour(DateTime.now()).isAfter(p.fin)) return 'Programme terminé, bravo ! On se fixe un nouvel objectif ?';
+    if (CoachStore.messages.isNotEmpty) {
+      b.addAll(CoachStore.messages.take(2));
+    } else if (p.conseil.isNotEmpty) {
+      b.add(p.conseil);
+    }
+    if (s != null) b.add('${joursEntre(DateTime.now(), s.date) == 0 ? 'Au programme aujourd\u2019hui' : 'Prochaine séance ${quand(s.date)}'} : ${titreSeance(s.type).toLowerCase()}, ${_km(s.km)} km.');
+    return b.isEmpty ? 'Tout est à jour. Repose-toi bien !' : b.join(' ');
+  }
+
+  Future<void> menu(Plan p) async {
+    final c = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (v, i, t, d) in const [
+            (3, Icons.bedtime, 'Pause de 3 jours', 'Fatigué, occupé'),
+            (7, Icons.beach_access, 'Pause d\u2019une semaine', 'Vacances, malade : on reprendra plus doucement'),
+            (14, Icons.healing, 'Pause de deux semaines', 'Blessure : reprends seulement quand la douleur est partie'),
+            (99, Icons.flag, 'Changer d\u2019objectif', 'Le programme actuel sera remplacé'),
+          ])
+            ListTile(leading: Icon(i, color: kYellow), title: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(d), onTap: () => Navigator.pop(c, v)),
+        ]),
+      ),
+    );
+    if (c == null || !mounted) return;
+    if (c == 99) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(title: const Text('Changer d\u2019objectif ?'), content: const Text('Ton programme sera effacé. Tes sorties, elles, restent enregistrées.'), actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Continuer'))]),
+      );
+      if (ok == true) {
+        await CoachStore.garder(null);
+        CoachStore.messages = [];
+        if (mounted) setState(() {});
+      }
+      return;
+    }
+    final auj = jour(DateTime.now());
+    p
+      ..pause = plusJours(auj, c)
+      ..rythme = c >= 7 ? 'baisse' : 'garde'
+      ..conseil = 'Pause jusqu\u2019au ${plusJours(auj, c).day} ${kMonthsLong[plusJours(auj, c).month - 1]}. J\u2019ai refait ton calendrier.';
+    construire(p, CoachStore.niveau, auj);
+    CoachStore.messages = [];
+    await CoachStore.garder(p);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> deplacer(Plan p, Seance s) async {
+    final d0 = await pickDate(context, s.date.isBefore(jour(DateTime.now())) ? jour(DateTime.now()) : s.date);
+    if (d0 == null || !mounted) return;
+    final d = jour(d0);
+    if (d == s.date) return;
+    if (p.seances.any((x) => x != s && x.date == d && x.etat != 'manquee')) return snack('Il y a déjà une séance ce jour-là.');
+    if (d.isAfter(p.fin) || (p.course && joursEntre(d, p.fin) <= 1)) return snack('Trop près de la course : garde ce jour pour te reposer.');
+    final colle = s.dure && p.seances.any((x) => x != s && x.dure && x.etat != 'manquee' && joursEntre(x.date, d).abs() == 1);
+    s
+      ..date = d
+      ..deplacee = true;
+    p.seances.sort((a, b) => a.date.compareTo(b.date));
+    CoachStore.messages = [];
+    await CoachStore.garder(p);
+    if (!mounted) return;
+    setState(() => choisi = d);
+    snack(colle ? 'Déplacée. Attention : deux séances dures se suivent, vas-y doucement.' : 'Séance déplacée à ${quand(d)}.');
+  }
+
+  Widget calendrier(Plan p) {
+    final premier = DateTime(mois.year, mois.month), nb = DateTime(mois.year, mois.month + 1, 0).day, vide = premier.weekday - 1;
+    final auj = jour(DateTime.now());
+    final par = {for (final s in p.seances) s.date: s};
+    final courus = {for (final f in CoachStore.faits) jour(f.date)};
+    return Glass(
+      child: Column(children: [
+        Row(children: [
+          IconButton(tooltip: 'Mois précédent', onPressed: () => setState(() => mois = DateTime(mois.year, mois.month - 1)), icon: const Icon(Icons.chevron_left)),
+          Expanded(child: Text('${kMonthsLong[mois.month - 1]} ${mois.year}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
+          IconButton(tooltip: 'Mois suivant', onPressed: () => setState(() => mois = DateTime(mois.year, mois.month + 1)), icon: const Icon(Icons.chevron_right)),
+        ]),
+        Row(children: [for (final j in const ['L', 'M', 'M', 'J', 'V', 'S', 'D']) Expanded(child: Center(child: Text(j, style: const TextStyle(color: kMuted, fontWeight: FontWeight.w700))))]),
+        const SizedBox(height: 4),
+        for (var l = 0; l * 7 < vide + nb; l++)
+          Row(children: [
+            for (var k = 0; k < 7; k++)
+              Expanded(
+                child: Builder(builder: (_) {
+                  final n = l * 7 + k - vide + 1;
+                  if (n < 1 || n > nb) return const SizedBox(height: 50);
+                  final d = DateTime(mois.year, mois.month, n), s = par[d];
+                  final st = s == null ? null : styleSeance(s.type);
+                  final loupee = s?.etat == 'manquee';
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() => choisi = d),
+                    child: Container(
+                      height: 50,
+                      margin: const EdgeInsets.all(1.5),
+                      decoration: BoxDecoration(
+                        color: st == null || loupee ? null : st.$2.withValues(alpha: s!.etat == 'faite' ? .32 : .13),
+                        borderRadius: BorderRadius.circular(12),
+                        border: d == choisi ? Border.all(color: kYellow, width: 2) : null,
+                      ),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Text('$n', style: TextStyle(fontSize: 13, fontWeight: d == auj ? FontWeight.w900 : FontWeight.w600, color: d == auj ? kYellow : null)),
+                        if (st != null) Icon(s!.etat == 'faite' ? Icons.check_circle : loupee ? Icons.remove : st.$1, size: 19, color: loupee ? kMuted : st.$2) else if (courus.contains(d)) const Icon(Icons.circle, size: 7, color: kMuted) else const SizedBox(height: 7),
+                      ]),
+                    ),
+                  );
+                }),
+              ),
+          ]),
+      ]),
+    );
+  }
+
+  Widget carte(Plan p, Seance s) {
+    final (ic, col) = styleSeance(s.type);
+    final auj = jour(DateTime.now());
+    return Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          CircleAvatar(backgroundColor: col, child: Icon(ic, color: Colors.white)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(titreSeance(s.type), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              Text('${_km(s.km)} km · ${quand(s.date)}${s.deplacee ? ' · déplacée' : ''}', style: const TextStyle(color: kMuted)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        Text(s.detail, style: const TextStyle(height: 1.35)),
+        const SizedBox(height: 10),
+        if (s.etat == 'faite') ...[
+          const Text('✅ Faite ! Comment c\u2019était ?', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, children: [
+            for (final (v, t) in const [(1, '😀 Facile'), (2, '🙂 Bien'), (3, '😮‍💨 Dur')])
+              ChoiceChip(
+                label: Text(t),
+                selected: s.ressenti == v,
+                onSelected: (_) async {
+                  s.ressenti = v;
+                  await CoachStore.garder(p);
+                  if (mounted) setState(() {});
+                },
+              ),
+          ]),
+        ] else if (s.etat == 'manquee')
+          const Text('Séance non faite. Pas besoin de la rattraper, le programme s\u2019adapte.', style: TextStyle(color: kMuted))
+        else
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            if (s.date == auj) FilledButton.icon(onPressed: () => lancerSeance(context, s), icon: const Icon(Icons.play_arrow), label: const Text('Lancer avec le coach')),
+            if (s.type != 'course') OutlinedButton.icon(onPressed: () => deplacer(p, s), icon: const Icon(Icons.event_repeat), label: const Text('Déplacer')),
+          ]),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Plan?>(
+        valueListenable: CoachStore.plan,
+        builder: (_, p, __) {
+          if (!pret) return Scaffold(appBar: AppBar(title: const Text('Mon coach')), body: const Center(child: CircularProgressIndicator()));
+          if (p == null) return CoachQuestions(onFini: () => setState(() => choisi = jour(DateTime.now())));
+          final auj = jour(DateTime.now()), lu = lundi(auj);
+          final sem = [for (final s in p.seances) if (!s.date.isBefore(lu) && s.date.isBefore(plusJours(lu, 7)) && s.etat != 'manquee') s];
+          final prevu = sem.fold<double>(0, (a, s) => a + s.km);
+          final couru = CoachStore.faits.where((f) => !jour(f.date).isBefore(lu)).fold<double>(0, (a, f) => a + f.km);
+          final duJour = [for (final s in p.seances) if (s.date == choisi) s];
+          final reste = joursEntre(auj, p.fin);
+          return Scaffold(
+            appBar: AppBar(title: const Text('Mon coach', style: TextStyle(fontWeight: FontWeight.w700)), actions: [IconButton(tooltip: 'Pause ou nouvel objectif', icon: const Icon(Icons.tune), onPressed: () => menu(p))]),
+            body: ListView(padding: const EdgeInsets.all(16), children: [
+              CoachParle(discours(p), content: p.rythme == 'monte'),
+              const SizedBox(height: 12),
+              Glass(
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(p.titre, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                      Text(reste < 0 ? 'Terminé' : p.course ? 'Course dans $reste jour${reste > 1 ? 's' : ''}' : 'Encore ${(reste / 7).ceil()} semaine${reste > 7 ? 's' : ''}', style: const TextStyle(color: kMuted)),
+                    ]),
+                  ),
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text('${km1(couru)} / ${_km(prevu)} km', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                    Text(switch (p.rythme) { 'monte' => '↗ on augmente', 'baisse' => '↘ on allège', _ => '→ on garde le rythme' }, style: const TextStyle(color: kMuted)),
+                  ]),
+                ]),
+              ),
+              const SizedBox(height: 12),
+              calendrier(p),
+              const SizedBox(height: 12),
+              if (duJour.isEmpty) Glass(child: Text('Repos ${quand(choisi)}. C\u2019est là que tes jambes progressent.', style: const TextStyle(fontWeight: FontWeight.w600))),
+              for (final s in duJour) carte(p, s),
+              const SizedBox(height: 12),
+              const Text('Le coach se base sur tes sorties et fait le point chaque lundi. Douleur, malaise ou fièvre : arrête-toi. En cas de problème de santé, demande l\u2019avis de ton médecin avant de suivre un programme.', style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.35)),
+              const SizedBox(height: 24),
+            ]),
+          );
+        },
+      );
+}
+
+/// Premières questions du coach
+class CoachQuestions extends StatefulWidget {
+  const CoachQuestions({super.key, required this.onFini});
+  final VoidCallback onFini;
+  @override
+  State<CoachQuestions> createState() => _CoachQuestionsState();
+}
+
+class _CoachQuestionsState extends State<CoachQuestions> {
+  int etape = 0;
+  bool course = true;
+  String? objectif;
+  DateTime? date;
+  int semaines = 8;
+  int nb = 3;
+  List<int> jours = joursConseilles(3);
+  bool occupe = false;
+
+  Niveau get niv => CoachStore.niveau;
+
+  Plan _plan() {
+    final auj = jour(DateTime.now());
+    return Plan(objectif: objectif!, fin: course ? jour(date!) : plusJours(lundi(auj), semaines * 7 - 1), jours: [...jours]..sort(), debut: auj)..bilan = lundi(auj);
+  }
+
+  double _construire(Plan p) {
+    final auj = jour(DateTime.now());
+    final dejaCouru = CoachStore.faits.any((f) => jour(f.date) == auj);
+    return construire(p, niv, dejaCouru ? plusJours(auj, 1) : auj);
+  }
+
+  String get question => switch (etape) {
+        0 => 'Salut ! Je suis ton coach. On prépare une course, ou tu veux progresser ?',
+        1 => course ? 'Super ! Quelle distance, et à quelle date ?' : 'D\u2019accord ! Quel est ton objectif, et sur combien de temps ?',
+        2 => niv.kmSemaine < 1 ? 'Combien de séances par semaine ? Pour débuter, 2 ou 3 c\u2019est très bien.' : 'Combien de séances par semaine, et quels jours ? En ce moment tu cours environ ${niv.kmSemaine.round()} km par semaine.',
+        _ => resume(),
+      };
+
+  String resume() {
+    final p = _plan(), pic = _construire(p);
+    final base = niv.plusLongue > 0 ? 'Tu cours environ ${niv.kmSemaine.round()} km par semaine, ta plus longue sortie du mois fait ${km1(niv.plusLongue)} km. ' : 'Je n\u2019ai pas encore de sortie ce mois-ci, donc on démarre tout doucement. ';
+    if (delaiSerre(p, pic)) return '${base}Je préfère être honnête : le délai est court pour un ${p.titre.toLowerCase()}. Je monte sans te brusquer, jusqu\u2019à ${_km(pic)} km. Vise surtout de finir, ou choisis une date plus loin.';
+    return '${base}On ira jusqu\u2019à une sortie longue de ${_km(pic)} km, et je m\u2019adapterai chaque lundi à ce que tu as vraiment couru.';
+  }
+
+  bool get ok => switch (etape) { 1 => objectif != null && (!course || date != null), 2 => jours.length == nb, _ => true };
+
+  Widget choix(bool on, String e, String t, String d, VoidCallback f) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: on ? kYellow.withValues(alpha: .12) : cardColor(context),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: on ? kYellow : const Color(0x558E9197), width: on ? 2 : 1.2)),
+          child: ListTile(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)), leading: Text(e, style: const TextStyle(fontSize: 28)), title: Text(t, style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: Text(d), onTap: () => setState(f)),
+        ),
+      );
+
+  Future<void> valider() async {
+    if (occupe) return;
+    setState(() => occupe = true);
+    final p = _plan();
+    _construire(p);
+    p.conseil = 'Ton programme est prêt.';
+    CoachStore.messages = [];
+    await CoachStore.garder(p);
+    widget.onFini();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const noms = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+    return PopScope(
+      canPop: etape == 0,
+      onPopInvokedWithResult: (fait, _) {
+        if (!fait) setState(() => etape--);
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Mon coach', style: TextStyle(fontWeight: FontWeight.w700))),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          LinearProgressIndicator(value: (etape + 1) / 4, color: kYellow, backgroundColor: const Color(0x338E9197), borderRadius: BorderRadius.circular(6), minHeight: 6),
+          const SizedBox(height: 14),
+          CoachParle(question, content: etape == 3),
+          const SizedBox(height: 16),
+          if (etape == 0) ...[
+            choix(false, '🏁', 'Préparer une course', '5 km, 10 km, semi, marathon… à une date précise', () {
+              course = true;
+              objectif = null;
+              etape = 1;
+            }),
+            choix(false, '📈', 'Progresser', 'Vitesse, endurance ou garder la forme', () {
+              course = false;
+              objectif = null;
+              etape = 1;
+            }),
+          ],
+          if (etape == 1 && course) ...[
+            Wrap(spacing: 8, runSpacing: 4, children: [for (final o in objectifsCourse) ChoiceChip(label: Text(o.$3), selected: objectif == o.$1, onSelected: (_) => setState(() => objectif = o.$1))]),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final d = await pickDate(context, date ?? plusJours(DateTime.now(), 70));
+                if (d != null && mounted) setState(() => date = d);
+              },
+              icon: const Icon(Icons.event),
+              label: Text(date == null ? 'Choisir la date de la course' : 'Course le ${date!.day} ${kMonthsLong[date!.month - 1]} ${date!.year}'),
+            ),
+          ],
+          if (etape == 1 && !course) ...[
+            for (final o in objectifsProgres) choix(objectif == o.$1, o.$2, o.$3, o.$4, () => objectif = o.$1),
+            const Text('Sur combien de temps ?', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [for (final n in const [4, 8, 12, 16]) ChoiceChip(label: Text('$n semaines'), selected: semaines == n, onSelected: (_) => setState(() => semaines = n))]),
+          ],
+          if (etape == 2) ...[
+            Wrap(spacing: 8, children: [
+              for (var n = 2; n <= 5; n++)
+                ChoiceChip(
+                    label: Text('$n séances'),
+                    selected: nb == n,
+                    onSelected: (_) => setState(() {
+                          nb = n;
+                          jours = joursConseilles(n);
+                        })),
+            ]),
+            const SizedBox(height: 14),
+            const Text('Tes jours', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 4, children: [
+              for (var j = 1; j <= 7; j++)
+                FilterChip(label: Text(noms[j - 1]), selected: jours.contains(j), onSelected: (v) => setState(() => jours = v ? [...jours, j] : [for (final x in jours) if (x != j) x])),
+            ]),
+            const SizedBox(height: 8),
+            Text(jours.length == nb ? 'Un jour de repos entre les séances, c\u2019est l\u2019idéal.' : 'Choisis $nb jours (${jours.length} pour l\u2019instant).', style: const TextStyle(color: kMuted)),
+            if (nb >= 4 && niv.kmSemaine < 15) const Padding(padding: EdgeInsets.only(top: 8), child: Text('C\u2019est beaucoup par rapport à ce que tu cours en ce moment : 3 séances suffisent pour bien progresser.', style: TextStyle(color: kOrange, fontWeight: FontWeight.w600))),
+          ],
+          if (etape == 3)
+            const Glass(child: Text('Footing, sortie longue, fractionné, côtes, allure soutenue : je varie les séances et je garde des jours de repos.\n\nSéance loupée ? Je la décale si un jour convient, sinon on passe à la suite.\n\nEn cas de problème de santé, de douleur ou de longue pause, demande l\u2019avis de ton médecin avant de commencer.', style: TextStyle(height: 1.4))),
+          const SizedBox(height: 18),
+          if (etape > 0)
+            Row(children: [
+              TextButton(onPressed: () => setState(() => etape--), child: const Text('Retour')),
+              const Spacer(),
+              FilledButton(onPressed: !ok || occupe ? null : () => etape < 3 ? setState(() => etape++) : valider(), child: Text(etape < 3 ? 'Suivant' : 'C\u2019est parti !')),
+            ]),
+        ]),
+      ),
+    );
+  }
+}
