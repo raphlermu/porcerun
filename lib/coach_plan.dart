@@ -69,6 +69,7 @@ class Seance {
 const objectifsProgres = <(String, String, String, String)>[
   ('vite', '⚡', 'Courir plus vite', 'Plus de fractionné et d\u2019allure soutenue'),
   ('loin', '🛣', 'Courir plus longtemps', 'La sortie longue grandit petit à petit'),
+  ('cardio', '❤️', 'Améliorer mon cardio', 'Que le cœur batte moins vite à la même allure'),
   ('forme', '💚', 'Garder la forme', 'On reste à ton niveau, sans augmenter'),
 ];
 const objectifsCourse = <(String, double, String)>[('5', 5, '5 km'), ('10', 10, '10 km'), ('15', 15, '15 km'), ('semi', 21.1, 'Semi-marathon'), ('marathon', 42.2, 'Marathon')];
@@ -125,6 +126,7 @@ class Plan {
         'semi' => sem >= 14 ? 21.1 : 18,
         'marathon' => 30,
         'vite' => math.max(8, plusLongue),
+        'cardio' => (plusLongue * 1.4).clamp(8, 16).toDouble(),
         'loin' => (plusLongue * 1.7).clamp(10, 25).toDouble(),
         _ => plusLongue.clamp(4, 14).toDouble(),
       };
@@ -170,7 +172,7 @@ double construire(Plan p, Niveau niv, DateTime depuis) {
   // séance rapide : jamais la veille ni le lendemain de la sortie longue ou d'une autre séance dure
   final rapides = <int>[];
   final libres = [for (final j in jours) if (j != longJour) j]..sort((a, b) => _ecart(b, longJour).compareTo(_ecart(a, longJour)));
-  final maxRapides = jours.length < 3 ? 0 : (p.objectif == 'vite' && jours.length >= 4 ? 2 : 1);
+  final maxRapides = jours.length < (p.objectif == 'cardio' ? 4 : 3) ? 0 : (p.objectif == 'vite' && jours.length >= 4 ? 2 : 1);
   for (final j in libres) {
     if (rapides.length < maxRapides && _ecart(j, longJour) >= 2 && rapides.every((r) => _ecart(r, j) >= 2)) rapides.add(j);
   }
@@ -187,7 +189,7 @@ double construire(Plan p, Niveau niv, DateTime depuis) {
   }
   // la sortie longue ne prend pas toute la semaine
   if (jours.length > 1) longue = math.min(longue, math.max(3.0, volume * .6));
-  final hausse = p.objectif == 'forme' ? 0.0 : p.objectif == 'vite' ? .03 : .10;
+  final hausse = p.objectif == 'forme' ? 0.0 : p.objectif == 'vite' ? .03 : p.objectif == 'cardio' ? .06 : .10;
 
   final l0 = lundi(depuis), lf = lundi(p.fin), ld = lundi(p.debut);
   final n = joursEntre(l0, lf) ~/ 7 + 1;

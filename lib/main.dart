@@ -448,7 +448,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             line(c, Icons.directions_run, 'Sortie libre', 'Je pars maintenant, où je veux', 0),
-            line(c, Icons.smart_toy, 'Mon coach', 'Un programme gratuit, adapté à tes sorties', 6),
+            line(c, Icons.smart_toy, 'Mon coach', 'Mon programme, adapté à mes sorties', 6),
             line(c, Icons.auto_awesome, 'Créer ma boucle', 'L\u2019appli trace un parcours depuis chez moi', 1),
             line(c, Icons.map, 'Suivre un parcours', 'Ceux du village, ou les miens', 2),
             line(c, RadioPlayer.I.now.value == null ? Icons.radio_outlined : Icons.radio, 'Radio', RadioPlayer.I.now.value == null ? 'Choisir une radio pour courir' : 'En écoute : ${RadioPlayer.I.now.value}', 4),
@@ -1562,7 +1562,7 @@ class _LiveScreenState extends State<LiveScreen> {
   int? turnSaid25;
   double alongM = 0;
 
-  late final CoachLive? coach = widget.seance == null ? null : CoachLive(widget.seance!, CoachStore.allure, CoachStore.plan.value?.allureVisee(DateTime.now()) ?? 0);
+  late final CoachLive? coach = widget.seance == null ? null : CoachLive(widget.seance!, CoachStore.allure, CoachStore.plan.value?.allureVisee(DateTime.now()) ?? 0, CoachStore.plan.value?.objectif == 'cardio' ? CoachStore.bpmFacile : 0);
 
   double get km => meters / 1000;
 
@@ -1634,7 +1634,7 @@ class _LiveScreenState extends State<LiveScreen> {
       }
       setState(() => sec = sw.elapsed.inSeconds);
       if (!paused && sec > 0) {
-        final mot = coach?.tick(sec, meters);
+        final mot = coach?.tick(sec, meters, wBpm);
         if (mot != null) voice.say(mot);
       }
       watchLive(meters / 1000, sec);

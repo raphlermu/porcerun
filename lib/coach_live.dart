@@ -30,11 +30,13 @@ String nomEtape(Etape e) => switch (e.type) {
 
 /// Le coach pendant la course : annonce les étapes et corrige l'allure dans les écouteurs
 class CoachLive {
-  CoachLive(this.seance, this.allure, [this.visee = 0]) : etapes = etapesDe(seance);
+  CoachLive(this.seance, this.allure, [this.visee = 0, this.bpmFacile = 0]) : etapes = etapesDe(seance);
   final Seance seance;
   final double allure; // allure moyenne récente en s/km (0 : inconnue)
   final double visee; // allure soutenue visée ce jour (0 : pas d'objectif de vitesse)
+  final int bpmFacile; // cœur à ne pas dépasser en allure facile (0 : inconnu)
   final List<Etape> etapes;
+  int _haut = 0; // secondes de suite au-dessus
   int i = -1;
   int debut = 0; // seconde de début de l'étape
   int _dernier = 0; // dernière correction d'allure
@@ -62,7 +64,7 @@ class CoachLive {
       };
 
   /// À appeler chaque seconde ; renvoie ce que le coach doit dire (ou null)
-  String? tick(int sec, double metres) {
+  String? tick(int sec, double metres, [int bpm = 0]) {
     if (fini || sec == _vu) return null;
     _vu = sec;
     _pts.add((sec, metres));
@@ -84,6 +86,14 @@ class CoachLive {
     } else if (!_dix && e.duree - t <= 10 && e.duree >= 30) {
       _dix = true;
       return e.type == 'repos' ? (e.n == e.sur ? null : 'Prépare-toi, dix secondes.') : e.type == 'chauffe' ? 'On va accélérer dans dix secondes.' : e.type == 'retour' ? null : 'Encore dix secondes, tiens bon !';
+    }
+    // cœur trop haut pendant 30 s sur une allure facile
+    final facile = seance.type != 'course' && (e.type == 'facile' || e.type == 'retour');
+    _haut = facile && bpmFacile > 0 && bpm > bpmFacile ? _haut + 1 : 0;
+    if (_haut >= 30 && t > 300 && sec - _dernier >= 90) {
+      _haut = 0;
+      _dernier = sec;
+      return 'Ton cœur monte. Ralentis, ou marche une minute.';
     }
     return _corrige(e, sec, t);
   }

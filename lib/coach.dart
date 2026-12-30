@@ -20,6 +20,9 @@ class CoachStore {
   static Niveau niveau = const Niveau(0, 0);
   static double allure = 0; // allure moyenne des 5 dernières sorties (s/km)
   static double meilleure = 0; // meilleure allure sur au moins 3 km, 8 dernières semaines (s/km)
+  /// Sorties avec le cœur mesuré, de la plus ancienne à la plus récente : (bpm, battements par km)
+  static List<(int, double)> coeur = [];
+  static int bpmFacile = 0; // 80 % du cœur le plus haut vu pendant tes sorties
   static List<String> messages = [];
 
   static String get _cle => 'coach_${sb.auth.currentUser?.id}';
@@ -34,7 +37,7 @@ class CoachStore {
       if (s != null) pl = Plan.fromJson(jsonDecode(s) as Map);
     } catch (_) {}
     try {
-      final rows = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport,run_id,source').eq('user_id', uid).order('created_at', ascending: false).timeout(const Duration(seconds: 12));
+      final rows = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport,run_id,source,bpm,bpm_max').eq('user_id', uid).order('created_at', ascending: false).timeout(const Duration(seconds: 12));
       final r = dedupeActs([for (final x in rows) if (x['sport'] != 'marche') x]);
       faits = [for (final x in r) Fait('${x['id']}', DateTime.parse('${x['created_at']}').toLocal(), (x['km'] as num?)?.toDouble() ?? 0)];
       niveau = Niveau.de(faits, DateTime.now());
@@ -47,6 +50,11 @@ class CoachStore {
             (x['seconds'] as num) / (x['km'] as num),
       ].where((a) => a >= 165).toList(); // plus vite que 2'45 : c'était du vélo ou une erreur GPS
       meilleure = rap.isEmpty ? 0 : rap.reduce(math.min).toDouble();
+      final cu = [for (final x in r) if (x['bpm'] is num && ((x['km'] as num?) ?? 0) >= 2 && ((x['seconds'] as num?) ?? 0) > 0 && DateTime.parse('${x['created_at']}').isAfter(lim)) x];
+      coeur = [for (final x in cu.reversed) ((x['bpm'] as num).round(), (x['bpm'] as num) * (x['seconds'] as num) / 60 / (x['km'] as num))];
+      // il faut quelques sorties pour que le maximum observé veuille dire quelque chose
+      final mx = [for (final x in cu) if (x['bpm_max'] is num) (x['bpm_max'] as num).round()].where((v) => v >= 140 && v <= 215).toList();
+      bpmFacile = mx.length < 3 ? 0 : (mx.reduce(math.max) * .8).round();
       if (pl != null) {
         messages = ajuster(pl, faits, DateTime.now());
         await p.setString(_cle, jsonEncode(pl.toJson()));
@@ -397,6 +405,32 @@ class _CoachPageState extends State<CoachPage> {
     if (mounted) setState(() {});
   }
 
+  /// Objectif cardio : le cœur travaille-t-il moins pour la même distance ?
+  Widget carteCoeur() {
+    final c = CoachStore.coeur;
+    double moy(Iterable<double> l) => l.reduce((a, b) => a + b) / l.length;
+    Widget corps;
+    if (c.length < 6) {
+      corps = Text('Il me faut 6 sorties avec le cœur mesuré par ta montre pour comparer (${c.length} pour l\u2019instant).', style: const TextStyle(color: kMuted, height: 1.35));
+    } else {
+      final avant = moy(c.take(3).map((x) => x.$2)), apres = moy(c.skip(c.length - 3).map((x) => x.$2));
+      final d = ((apres - avant) / avant * 100).round();
+      corps = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(d <= -2 ? '↘ ${-d} % de battements en moins par km : ton cardio progresse !' : d >= 2 ? '↗ $d % de battements en plus par km. Fatigue, chaleur ou parcours plus dur : on y va doucement.' : '→ Stable pour l\u2019instant.', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        const SizedBox(height: 6),
+        Text('${avant.round()} battements par km sur tes 3 premières sorties des 8 dernières semaines, ${apres.round()} sur les 3 dernières.', style: const TextStyle(color: kMuted, height: 1.35)),
+      ]);
+    }
+    return Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Mon cardio', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        const SizedBox(height: 6),
+        corps,
+        if (CoachStore.bpmFacile > 0) Padding(padding: const EdgeInsets.only(top: 8), child: Text('En footing, reste sous ${CoachStore.bpmFacile} bpm environ. Le plus sûr : pouvoir parler sans t\u2019essouffler.', style: const TextStyle(height: 1.35))),
+      ]),
+    );
+  }
+
   Widget carteSemaine(Plan p) {
     final (l, couru, reste) = semaine(p);
     Widget chiffre(String v, String t) => Expanded(
@@ -635,6 +669,7 @@ class _CoachPageState extends State<CoachPage> {
               for (final s in seancesAuj) carte(p, s),
               const SizedBox(height: 12),
               carteSemaine(p),
+              if (p.objectif == 'cardio') ...[const SizedBox(height: 12), carteCoeur()],
               if (p.objectif == 'vite' && !auj.isAfter(p.fin)) ...[const SizedBox(height: 12), carteVitesse(p)],
               const SizedBox(height: 12),
               Glass(
