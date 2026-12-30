@@ -19,6 +19,7 @@ class CoachStore {
   static List<Fait> faits = [];
   static Niveau niveau = const Niveau(0, 0);
   static double allure = 0; // allure moyenne des 5 dernières sorties (s/km)
+  static double meilleure = 0; // meilleure allure sur au moins 3 km, 8 dernières semaines (s/km)
   static List<String> messages = [];
 
   static String get _cle => 'coach_${sb.auth.currentUser?.id}';
@@ -39,6 +40,13 @@ class CoachStore {
       niveau = Niveau.de(faits, DateTime.now());
       final al = [for (final x in r) if (((x['km'] as num?) ?? 0) >= 1 && ((x['seconds'] as num?) ?? 0) > 0) (x['seconds'] as num) / (x['km'] as num)].take(5).toList();
       allure = al.isEmpty ? 0 : al.reduce((a, b) => a + b) / al.length;
+      final lim = DateTime.now().subtract(const Duration(days: 56));
+      final rap = [
+        for (final x in r)
+          if (((x['km'] as num?) ?? 0) >= 3 && ((x['seconds'] as num?) ?? 0) > 0 && DateTime.parse('${x['created_at']}').isAfter(lim))
+            (x['seconds'] as num) / (x['km'] as num),
+      ].where((a) => a >= 165).toList(); // plus vite que 2'45 : c'était du vélo ou une erreur GPS
+      meilleure = rap.isEmpty ? 0 : rap.reduce(math.min).toDouble();
       if (pl != null) {
         messages = ajuster(pl, faits, DateTime.now());
         await p.setString(_cle, jsonEncode(pl.toJson()));
@@ -287,8 +295,8 @@ class _CoachTileState extends State<CoachTile> {
               padding: EdgeInsets.zero,
               child: ListTile(
                 leading: const RobotCoach(hauteur: 54),
-                title: Text('${titreSeance(s.type)} · ${_km(s.km)} km', style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text('Ton coach : ${quand(s.date)}'),
+                title: const Text('Mon programme', style: TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text('${quand(s.date)[0].toUpperCase()}${quand(s.date).substring(1)} : ${titreSeance(s.type).toLowerCase()}, ${_km(s.km)} km'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoachPage())),
               ),
@@ -330,6 +338,65 @@ class _CoachPageState extends State<CoachPage> {
     );
   }
 
+  /// Objectif de vitesse : départ, maintenant, arrivée
+  Widget carteVitesse(Plan p) {
+    if (p.gain <= 0) {
+      return Glass(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Combien veux-tu gagner en vitesse ?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+          const SizedBox(height: 4),
+          Text(CoachStore.meilleure > 0 ? 'Je calcule un gain réaliste d\u2019après tes sorties et le temps qu\u2019il reste.' : 'Il me faut d\u2019abord une sortie d\u2019au moins 3 km pour l\u2019estimer.', style: const TextStyle(color: kMuted)),
+          if (CoachStore.meilleure > 0) ...[const SizedBox(height: 10), FilledButton.icon(onPressed: () => fixerVitesse(p), icon: const Icon(Icons.speed), label: const Text('Estimer mon gain'))],
+        ]),
+      );
+    }
+    Widget v(String t, double a, {bool fort = false}) => Expanded(
+          child: Column(children: [Text(a > 0 ? '${fmtPace(a)} /km' : '—', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: fort ? kYellow : null)), Text(t, textAlign: TextAlign.center, style: const TextStyle(color: kMuted, fontSize: 12.5))]),
+        );
+    final atteint = CoachStore.meilleure > 0 && CoachStore.meilleure <= p.allureFinale;
+    return Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(child: Text('Mon objectif de vitesse', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18))),
+          TextButton(onPressed: () => fixerVitesse(p), child: const Text('Modifier')),
+        ]),
+        Row(children: [v('au départ', p.depart), v('ma meilleure\nrécente', CoachStore.meilleure), v('à la fin', p.allureFinale, fort: true)]),
+        const SizedBox(height: 8),
+        Text(atteint ? 'Objectif déjà atteint, bravo ! Tu peux en fixer un nouveau.' : 'Soit ${(p.depart - p.allureFinale).round()} s de moins par km. Allure soutenue visée en ce moment : ${fmtPace(p.allureVisee(DateTime.now()))} /km.', style: const TextStyle(color: kMuted, height: 1.35)),
+      ]),
+    );
+  }
+
+  Future<void> fixerVitesse(Plan p) async {
+    final sem = math.max(0, joursEntre(DateTime.now(), p.fin)) / 7;
+    final ref = CoachStore.meilleure;
+    if (ref <= 0) return snack('Il me faut une sortie d\u2019au moins 3 km.');
+    if (sem < 2) return snack('Il reste moins de deux semaines : trop court pour viser un gain.');
+    final g = await showModalBottomSheet<double>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            CoachParle('Ta meilleure allure récente est de ${ditAllure(ref)}. Voici ce que tu peux viser en ${sem.round()} semaines.'),
+            const SizedBox(height: 10),
+            for (final n in niveauxGain) ChoixGain(n, ref, sem, false, () => Navigator.pop(c, n.$2 * gainRealiste(sem))),
+            const Text('C\u2019est une estimation, pas une promesse : elle dépend de ta régularité, du sommeil et du terrain.', style: TextStyle(color: kMuted, fontSize: 12.5)),
+          ]),
+        ),
+      ),
+    );
+    if (g == null) return;
+    p
+      ..gain = g
+      ..depart = ref
+      ..gainDepuis = jour(DateTime.now());
+    await CoachStore.garder(p);
+    if (mounted) setState(() {});
+  }
+
   Widget carteSemaine(Plan p) {
     final (l, couru, reste) = semaine(p);
     Widget chiffre(String v, String t) => Expanded(
@@ -343,6 +410,8 @@ class _CoachPageState extends State<CoachPage> {
         const SizedBox(height: 8),
         if (l.isEmpty) const Text('Aucune séance prévue d\u2019ici dimanche.', style: TextStyle(color: kMuted)),
         for (final s in l) LigneSeance(s, onTap: () => setState(() => choisi = s.date)),
+        const SizedBox(height: 8),
+        SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProgrammePage(p))), icon: const Icon(Icons.list_alt), label: const Text('Voir tout mon programme'))),
       ]),
     );
   }
@@ -517,6 +586,8 @@ class _CoachPageState extends State<CoachPage> {
         ]),
         const SizedBox(height: 10),
         Text(s.detail, style: const TextStyle(height: 1.35)),
+        if (p.gain > 0 && s.type == 'allure') Text('Allure visée : environ ${fmtPace(p.allureVisee(s.date))} /km pendant les blocs.', style: const TextStyle(fontWeight: FontWeight.w700, height: 1.5)),
+        if (p.gain > 0 && s.type == 'fractionne') Text('Pendant les minutes vite : plus vite que ${fmtPace(p.allureVisee(s.date))} /km.', style: const TextStyle(fontWeight: FontWeight.w700, height: 1.5)),
         const SizedBox(height: 10),
         if (s.etat == 'faite') ...[
           const Text('✅ Faite ! Comment c\u2019était ?', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -564,6 +635,7 @@ class _CoachPageState extends State<CoachPage> {
               for (final s in seancesAuj) carte(p, s),
               const SizedBox(height: 12),
               carteSemaine(p),
+              if (p.objectif == 'vite' && !auj.isAfter(p.fin)) ...[const SizedBox(height: 12), carteVitesse(p)],
               const SizedBox(height: 12),
               Glass(
                 child: Row(children: [
@@ -588,6 +660,78 @@ class _CoachPageState extends State<CoachPage> {
           );
         },
       );
+}
+
+/// « 5 minutes 40 au kilomètre », pour la voix
+String ditAllure(double a) => '${a.round() ~/ 60} minutes ${(a.round() % 60).toString().padLeft(2, '0')} au kilomètre';
+
+/// Un niveau d'ambition, avec l'allure visée et le temps gagné sur 5 km
+class ChoixGain extends StatelessWidget {
+  const ChoixGain(this.n, this.reference, this.semaines, this.choisi, this.onTap, {super.key});
+  final (String, double, String) n;
+  final double reference, semaines;
+  final bool choisi;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final g = n.$2 * gainRealiste(semaines), a = reference * (1 - g);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: choisi ? kYellow.withValues(alpha: .12) : cardColor(context),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: choisi ? kYellow : const Color(0x558E9197), width: choisi ? 2 : 1.2)),
+        child: ListTile(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Text('${n.$1} : ${fmtPace(a)} /km', style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text('${n.$3} · environ ${((reference - a) * 5).round()} s de moins sur 5 km'),
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+}
+
+/// Tout le programme, semaine par semaine
+class ProgrammePage extends StatelessWidget {
+  const ProgrammePage(this.p, {super.key});
+  final Plan p;
+  @override
+  Widget build(BuildContext context) {
+    final sem = <DateTime, List<Seance>>{};
+    for (final s in p.seances) {
+      sem.putIfAbsent(lundi(s.date), () => []).add(s);
+    }
+    final lu = lundi(DateTime.now());
+    final cles = sem.keys.toList()..sort();
+    String j(DateTime d) => '${d.day} ${kMonthsLong[d.month - 1]}';
+    return Scaffold(
+      appBar: AppBar(title: const Text('Mon programme', style: TextStyle(fontWeight: FontWeight.w700))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text('${p.titre} · jusqu\u2019au ${j(p.fin)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        const SizedBox(height: 4),
+        const Text('Les semaines à venir peuvent bouger : je les ajuste chaque lundi selon ce que tu as couru.', style: TextStyle(color: kMuted, height: 1.35)),
+        const SizedBox(height: 12),
+        for (var i = 0; i < cles.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Glass(
+              padding: EdgeInsets.zero,
+              child: Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  initiallyExpanded: cles[i] == lu,
+                  title: Text(cles[i] == lu ? 'Cette semaine' : 'Semaine ${i + 1}', style: TextStyle(fontWeight: FontWeight.w800, color: cles[i] == lu ? kYellow : null)),
+                  subtitle: Text('Du ${j(cles[i])} au ${j(plusJours(cles[i], 6))}'),
+                  trailing: Text('${_km(sem[cles[i]]!.fold<double>(0, (a, s) => a + s.km))} km', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  children: [for (final s in sem[cles[i]]!) LigneSeance(s)],
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
 }
 
 /// Une séance sur une ligne : jour, type, km
@@ -634,6 +778,7 @@ class _CoachQuestionsState extends State<CoachQuestions> {
   String? objectif;
   DateTime? date;
   int semaines = 8;
+  int gain = 1; // choix dans niveauxGain
   int nb = 3;
   List<int> jours = joursConseilles(3);
   bool occupe = false;
@@ -642,7 +787,11 @@ class _CoachQuestionsState extends State<CoachQuestions> {
 
   Plan _plan() {
     final auj = jour(DateTime.now());
-    return Plan(objectif: objectif!, fin: course ? jour(date!) : plusJours(lundi(auj), semaines * 7 - 1), jours: [...jours]..sort(), debut: auj)..bilan = lundi(auj);
+    return Plan(objectif: objectif!, fin: course ? jour(date!) : plusJours(lundi(auj), semaines * 7 - 1), jours: [...jours]..sort(), debut: auj)
+      ..bilan = lundi(auj)
+      ..gain = objectif == 'vite' && CoachStore.meilleure > 0 ? niveauxGain[gain].$2 * gainRealiste(semaines.toDouble()) : 0
+      ..depart = CoachStore.meilleure
+      ..gainDepuis = auj;
   }
 
   double _construire(Plan p) {
@@ -748,6 +897,17 @@ class _CoachQuestionsState extends State<CoachQuestions> {
             const Text('Sur combien de temps ?', style: TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Wrap(spacing: 8, children: [for (final n in const [4, 8, 12, 16]) ChoiceChip(label: Text('$n semaines'), selected: semaines == n, onSelected: (_) => setState(() => semaines = n))]),
+            if (objectif == 'vite') ...[
+              const SizedBox(height: 14),
+              const Text('Combien veux-tu gagner ?', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              if (CoachStore.meilleure > 0) ...[
+                Text('Ta meilleure allure récente : ${fmtPace(CoachStore.meilleure)} /km (sorties d\u2019au moins 3 km)', style: const TextStyle(color: kMuted)),
+                const SizedBox(height: 8),
+                for (var i = 0; i < niveauxGain.length; i++) ChoixGain(niveauxGain[i], CoachStore.meilleure, semaines.toDouble(), gain == i, () => setState(() => gain = i)),
+              ] else
+                const Text('Dès ta première sortie de 3 km, je pourrai estimer ton gain.', style: TextStyle(color: kMuted)),
+            ],
           ],
           if (etape == 2) ...[
             Wrap(spacing: 8, children: [

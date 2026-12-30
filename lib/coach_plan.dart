@@ -84,6 +84,19 @@ class Plan {
   String conseil = ''; // dernière décision du coach, avec la raison
   String rythme = 'garde'; // monte, garde, baisse
   List<Seance> seances = [];
+  double gain = 0; // objectif de vitesse (0.03 = 3 % plus vite), 0 : pas fixé
+  double depart = 0; // allure de référence au moment où l'objectif est fixé (s/km)
+  DateTime? gainDepuis;
+
+  /// Allure à atteindre à la fin du programme (s/km)
+  double get allureFinale => depart * (1 - gain);
+
+  /// Allure soutenue visée ce jour-là : on s'en approche petit à petit
+  double allureVisee(DateTime d) {
+    if (gain <= 0 || depart <= 0) return 0;
+    final a = gainDepuis ?? debut, t = math.max(1, joursEntre(a, fin));
+    return depart * (1 - gain * (joursEntre(a, d) / t).clamp(0.0, 1.0));
+  }
 
   double get kmCourse => objectifsCourse.where((o) => o.$1 == objectif).firstOrNull?.$2 ?? 0;
   bool get course => kmCourse > 0;
@@ -91,13 +104,16 @@ class Plan {
 
   Map<String, dynamic> toJson() => {
         'o': objectif, 'f': fin.toIso8601String(), 'j': jours, 'd': debut.toIso8601String(), 'b': bilan?.toIso8601String(), 'p': pause?.toIso8601String(), //
-        'c': conseil, 'y': rythme, 's': [for (final s in seances) s.toJson()],
+        'c': conseil, 'y': rythme, 'g': gain, 'a': depart, 'q': gainDepuis?.toIso8601String(), 's': [for (final s in seances) s.toJson()],
       };
   static Plan fromJson(Map j) => Plan(objectif: '${j['o']}', fin: jour(DateTime.parse('${j['f']}')), jours: [for (final x in j['j'] as List) (x as num).toInt()], debut: jour(DateTime.parse('${j['d']}')))
     ..bilan = j['b'] == null ? null : jour(DateTime.parse('${j['b']}'))
     ..pause = j['p'] == null ? null : jour(DateTime.parse('${j['p']}'))
     ..conseil = '${j['c'] ?? ''}'
     ..rythme = '${j['y'] ?? 'garde'}'
+    ..gain = (j['g'] as num?)?.toDouble() ?? 0
+    ..depart = (j['a'] as num?)?.toDouble() ?? 0
+    ..gainDepuis = j['q'] == null ? null : jour(DateTime.parse('${j['q']}'))
     ..seances = [for (final s in j['s'] as List) Seance.fromJson(s as Map)];
 
   /// Sortie longue à atteindre pour l'objectif
@@ -113,6 +129,24 @@ class Plan {
         _ => plusLongue.clamp(4, 14).toDouble(),
       };
 }
+
+/// Gain de vitesse réaliste (part de l'allure) selon le nombre de semaines.
+/// Repères publiés chez des coureurs amateurs, tous déjà entraînés :
+/// 38 s sur 5 km en 8 semaines (doi 10.1111/sms.12356), 3 à 5 % sur 10 km en 10 semaines (doi 10.1123/ijspp.2012-0350).
+double gainRealiste(double semaines) {
+  const l = [(0.0, 0.0), (4.0, .015), (8.0, .03), (12.0, .04), (16.0, .05)];
+  for (var i = 1; i < l.length; i++) {
+    if (semaines <= l[i].$1) return l[i - 1].$2 + (l[i].$2 - l[i - 1].$2) * (semaines - l[i - 1].$1) / (l[i].$1 - l[i - 1].$1);
+  }
+  return .05;
+}
+
+/// (nom, part du gain réaliste, explication)
+const niveauxGain = <(String, double, String)>[
+  ('Prudent', .6, 'Presque sûr si tu suis les séances'),
+  ('Réaliste', 1, 'Ce qu\u2019on observe en moyenne'),
+  ('Ambitieux', 1.4, 'Possible, mais pas garanti'),
+];
 
 double _demi(double k) => (k * 2).round() / 2;
 

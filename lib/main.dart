@@ -1562,7 +1562,7 @@ class _LiveScreenState extends State<LiveScreen> {
   int? turnSaid25;
   double alongM = 0;
 
-  late final CoachLive? coach = widget.seance == null ? null : CoachLive(widget.seance!, CoachStore.allure);
+  late final CoachLive? coach = widget.seance == null ? null : CoachLive(widget.seance!, CoachStore.allure, CoachStore.plan.value?.allureVisee(DateTime.now()) ?? 0);
 
   double get km => meters / 1000;
 
