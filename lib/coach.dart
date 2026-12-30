@@ -57,6 +57,11 @@ class CoachStore {
       bpmFacile = mx.length < 3 ? 0 : (mx.reduce(math.max) * .8).round();
       if (pl != null) {
         messages = ajuster(pl, faits, DateTime.now());
+        if (pl.version < 2 && !jour(DateTime.now()).isAfter(pl.fin)) {
+          // programme créé avec l'ancien calcul : on refait la suite, sans toucher à la séance du jour
+          construire(pl, niveau, plusJours(jour(DateTime.now()), 1));
+          if (pl.course) messages = ['J\u2019ai revu ton programme : regarde tes étapes.'];
+        }
         await p.setString(_cle, jsonEncode(pl.toJson()));
       }
     } catch (_) {
@@ -431,6 +436,35 @@ class _CoachPageState extends State<CoachPage> {
     );
   }
 
+  /// Étapes vers la course : on voit quand la distance est courue pour la première fois
+  Widget carteEtapes(Plan p) {
+    final l = etapesCles(p), auj = jour(DateTime.now());
+    final pret = pretLe(p);
+    Widget ligne(IconData i, Color c, String t, String d, {bool fort = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            Icon(i, color: c, size: 24),
+            const SizedBox(width: 10),
+            Expanded(child: Text(t, style: TextStyle(fontWeight: fort ? FontWeight.w900 : FontWeight.w700, fontSize: fort ? 16.5 : 15))),
+            Text(d, style: TextStyle(color: fort ? null : kMuted, fontWeight: FontWeight.w700)),
+          ]),
+        );
+    String j(DateTime d) => '${d.day} ${kMonthsLong[d.month - 1]}${d.year != auj.year ? ' ${d.year}' : ''}';
+    return Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Mes étapes', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        const SizedBox(height: 4),
+        Text(pret != null && joursEntre(pret, p.fin) > 13 ? 'Tu cours la distance complète ${(joursEntre(pret, p.fin) / 7).round()} semaines avant le jour J.' : 'Le délai ne permet pas de courir toute la distance avant : c\u2019est normal, la fraîcheur du jour J fait le reste.', style: const TextStyle(color: kMuted, height: 1.35)),
+        const SizedBox(height: 6),
+        for (final (k, d) in l)
+          k == p.kmCourse
+              ? ligne(CoachStore.faits.any((f) => f.km >= k * .94) ? Icons.check_circle : Icons.star, kYellow, '${_km(k)} km : toute la distance !', j(d), fort: true)
+              : ligne(CoachStore.faits.any((f) => f.km >= k) ? Icons.check_circle : Icons.radio_button_unchecked, const Color(0xFF2F7DE1), 'Sortie de ${_km(k)} km', CoachStore.faits.any((f) => f.km >= k) ? 'déjà fait' : j(d)),
+        ligne(Icons.emoji_events, const Color(0xFFC79200), 'Jour de course', j(p.fin), fort: true),
+      ]),
+    );
+  }
+
   Widget carteSemaine(Plan p) {
     final (l, couru, reste) = semaine(p);
     Widget chiffre(String v, String t) => Expanded(
@@ -669,6 +703,7 @@ class _CoachPageState extends State<CoachPage> {
               for (final s in seancesAuj) carte(p, s),
               const SizedBox(height: 12),
               carteSemaine(p),
+              if (p.course && !auj.isAfter(p.fin)) ...[const SizedBox(height: 12), carteEtapes(p)],
               if (p.objectif == 'cardio') ...[const SizedBox(height: 12), carteCoeur()],
               if (p.objectif == 'vite' && !auj.isAfter(p.fin)) ...[const SizedBox(height: 12), carteVitesse(p)],
               const SizedBox(height: 12),
@@ -739,6 +774,14 @@ class ProgrammePage extends StatelessWidget {
     final lu = lundi(DateTime.now());
     final cles = sem.keys.toList()..sort();
     String j(DateTime d) => '${d.day} ${kMonthsLong[d.month - 1]}';
+    // la plus grande sortie se voit sans déplier la semaine
+    String resumeSemaine(List<Seance> l) {
+      if (l.any((s) => s.type == 'course')) return '\n🏁 Jour de course';
+      final g = l.where((s) => s.type == 'longue').firstOrNull;
+      if (g == null) return '';
+      return p.course && g.km >= p.kmCourse * .94 ? '\n⭐ Sortie longue : ${_km(g.km)} km, toute la distance' : '\nSortie longue : ${_km(g.km)} km';
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Mon programme', style: TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
@@ -756,7 +799,7 @@ class ProgrammePage extends StatelessWidget {
                 child: ExpansionTile(
                   initiallyExpanded: cles[i] == lu,
                   title: Text(cles[i] == lu ? 'Cette semaine' : 'Semaine ${i + 1}', style: TextStyle(fontWeight: FontWeight.w800, color: cles[i] == lu ? kYellow : null)),
-                  subtitle: Text('Du ${j(cles[i])} au ${j(plusJours(cles[i], 6))}'),
+                  subtitle: Text('Du ${j(cles[i])} au ${j(plusJours(cles[i], 6))}${resumeSemaine(sem[cles[i]]!)}'),
                   trailing: Text('${_km(sem[cles[i]]!.fold<double>(0, (a, s) => a + s.km))} km', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
                   childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                   children: [for (final s in sem[cles[i]]!) LigneSeance(s)],

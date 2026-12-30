@@ -85,6 +85,7 @@ class Plan {
   String conseil = ''; // dernière décision du coach, avec la raison
   String rythme = 'garde'; // monte, garde, baisse
   List<Seance> seances = [];
+  int version = 1; // version du calcul ; 2 : cycles calés sur la course
   double gain = 0; // objectif de vitesse (0.03 = 3 % plus vite), 0 : pas fixé
   double depart = 0; // allure de référence au moment où l'objectif est fixé (s/km)
   DateTime? gainDepuis;
@@ -105,13 +106,14 @@ class Plan {
 
   Map<String, dynamic> toJson() => {
         'o': objectif, 'f': fin.toIso8601String(), 'j': jours, 'd': debut.toIso8601String(), 'b': bilan?.toIso8601String(), 'p': pause?.toIso8601String(), //
-        'c': conseil, 'y': rythme, 'g': gain, 'a': depart, 'q': gainDepuis?.toIso8601String(), 's': [for (final s in seances) s.toJson()],
+        'c': conseil, 'y': rythme, 'v': version, 'g': gain, 'a': depart, 'q': gainDepuis?.toIso8601String(), 's': [for (final s in seances) s.toJson()],
       };
   static Plan fromJson(Map j) => Plan(objectif: '${j['o']}', fin: jour(DateTime.parse('${j['f']}')), jours: [for (final x in j['j'] as List) (x as num).toInt()], debut: jour(DateTime.parse('${j['d']}')))
     ..bilan = j['b'] == null ? null : jour(DateTime.parse('${j['b']}'))
     ..pause = j['p'] == null ? null : jour(DateTime.parse('${j['p']}'))
     ..conseil = '${j['c'] ?? ''}'
     ..rythme = '${j['y'] ?? 'garde'}'
+    ..version = (j['v'] as num?)?.toInt() ?? 1
     ..gain = (j['g'] as num?)?.toDouble() ?? 0
     ..depart = (j['a'] as num?)?.toDouble() ?? 0
     ..gainDepuis = j['q'] == null ? null : jour(DateTime.parse('${j['q']}'))
@@ -195,16 +197,17 @@ double construire(Plan p, Niveau niv, DateTime depuis) {
   final n = joursEntre(l0, lf) ~/ 7 + 1;
   final affutage = !p.course ? 0 : p.kmCourse > 40 ? 2 : p.kmCourse > 14 ? 1 : 0;
   var pic = 0.0;
-  // distance atteinte : on l'entretient par vagues de 3 semaines (70 %, 85 %, 100 %) au lieu de forcer chaque dimanche
-  var atteint = p.course && niv.plusLongue >= cible * .95;
-  var vague = atteint ? niv.depuis ~/ 7 : 0;
+  // distance atteinte : on l'entretient par cycles de 4 semaines calés sur la course (75 %, 90 %, 100 %, repos),
+  // la dernière grande sortie tombant 3 semaines avant le jour J
+  var atteint = p.course && (niv.plusLongue >= cible * .95 || p.seances.any((s) => s.type == 'longue' && s.etat == 'faite' && s.km >= cible * .95) && niv.plusLongue >= cible * .6);
+  var depuisPic = atteint ? niv.depuis ~/ 7 + 1 : 9; // semaines depuis la dernière grande sortie
   for (var i = 0; i < n; i++) {
     final lu = plusJours(l0, 7 * i);
     final num = joursEntre(ld, lu) ~/ 7; // n° de semaine depuis le début du programme
     final avantFin = n - 1 - i;
     final semCourse = p.course && avantFin == 0;
     final affute = p.course && !semCourse && avantFin <= affutage;
-    final legere = !semCourse && !affute && num % 4 == 3; // une semaine sur 4 pour récupérer
+    final legere = !semCourse && !affute && (atteint ? avantFin % 4 == 2 : num % 4 == 3); // une semaine sur 4 pour récupérer
     if (i > 0 && !semCourse && !affute && !legere) {
       longue = math.min(cible, longue + (longue * hausse).clamp(0.0, 2.0));
       volume *= 1 + hausse * .9;
@@ -213,12 +216,15 @@ double construire(Plan p, Niveau niv, DateTime depuis) {
       longue = cible;
       volume = math.min(volume, cible * 1.9);
     }
-    final onde = !atteint || affute ? 1.0 : const [.7, .85, 1.0][math.min(vague, 2)];
-    if (atteint) vague = vague >= 2 ? 0 : vague + 1;
+    final onde = !atteint || affute ? 1.0 : switch (avantFin % 4) { 3 => depuisPic < 2 ? .75 : 1.0, 0 => depuisPic < 2 ? .75 : .9, 1 => .75, _ => .7 };
+    depuisPic = onde == 1.0 && atteint ? 1 : depuisPic + 1;
     final k = semCourse ? .45 : affute ? (avantFin == 2 ? .75 : .6) : legere ? .75 : 1.0;
     final kmLong = _demi(math.max(3, longue * math.min(k, onde)));
     if (!semCourse) pic = math.max(pic, kmLong);
-    if (!atteint && p.course && !semCourse && kmLong >= cible * .95) atteint = true;
+    if (!atteint && p.course && !semCourse && kmLong >= cible * .95) {
+      atteint = true;
+      depuisPic = 1;
+    }
     final autres = jours.length - 1;
     final kmAutre = autres == 0 ? 0.0 : _demi(((volume * k - kmLong) / autres).clamp(3.0, math.max(3.0, math.min(12.0, longue * .75))).toDouble());
     for (final j in jours) {
@@ -243,6 +249,7 @@ double construire(Plan p, Niveau niv, DateTime depuis) {
   }
   if (p.course && !p.seances.any((s) => s.type == 'course')) p.seances.add(Seance(p.fin, 'course', p.kmCourse, 'C\u2019est le grand jour ! Pars plus doucement que tu n\u2019en as envie.'));
   p.seances.sort((a, b) => a.date.compareTo(b.date));
+  p.version = 2;
   return pic;
 }
 
@@ -260,7 +267,21 @@ Seance _rapide(DateTime d, int num, bool affute) {
 }
 
 /// Premier jour où la sortie longue couvre déjà la distance de la course
-DateTime? pretLe(Plan p) => p.course ? p.seances.where((s) => s.type == 'longue' && s.km >= p.kmCourse * .94).firstOrNull?.date : null;
+DateTime? pretLe(Plan p) => p.course ? p.seances.where((s) => s.type == 'longue' && s.etat != 'manquee' && s.km >= p.kmCourse * .94).firstOrNull?.date : null;
+
+/// Grandes étapes vers la course : (km, date prévue de la première sortie longue de cette distance)
+List<(double, DateTime)> etapesCles(Plan p) {
+  if (!p.course) return const [];
+  final out = <(double, DateTime)>[];
+  for (final k in [5.0, 10.0, 15.0, 20.0, 25.0, 30.0]) {
+    if (k >= p.kmCourse * .94) break;
+    final s = p.seances.where((s) => s.type == 'longue' && s.etat != 'manquee' && s.km >= k).firstOrNull;
+    if (s != null) out.add((k, s.date));
+  }
+  final d = pretLe(p);
+  if (d != null) out.add((p.kmCourse, d));
+  return out;
+}
 
 /// La préparation atteint-elle une sortie longue suffisante pour la course ?
 bool delaiSerre(Plan p, double pic) => p.course && pic < switch (p.objectif) { '5' => 4, '10' => 8, '15' => 11, 'semi' => 15, _ => 26 };
