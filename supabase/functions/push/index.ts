@@ -116,7 +116,17 @@ function jour(d: string) {
   return new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 }
 
-// Nouvelle version publiée → notification « mise à jour disponible » (Android tout de suite, iPhone 30 min après, le temps qu'Apple la valide)
+// Nouvelle version publiée → notification « mise à jour disponible » (Android tout de suite, iPhone 50 min après, le temps qu'Apple la valide)
+// Le début du texte se change dans supabase/message-maj.txt, sans remettre la fonction en ligne
+async function texteMaj() {
+  try {
+    const r = await fetch("https://raw.githubusercontent.com/raphlermu/porcerun/main/supabase/message-maj.txt");
+    const t = r.ok ? (await r.text()).trim() : "";
+    if (t && t.length <= 150) return t;
+  } catch (_) { /* texte habituel */ }
+  return "🎉 Nouvelle mise à jour disponible !";
+}
+
 async function checkUpdates() {
   let sent = 0;
   for (const [plat, file] of [["android", "android-build.txt"], ["ios", "ios-build.txt"]]) {
@@ -135,12 +145,13 @@ async function checkUpdates() {
         continue;
       }
       const waited = Date.now() - new Date(st.seen_at).getTime();
-      if (st.notified === b || (plat === "ios" && waited < 30 * 60000)) continue;
+      if (st.notified === b || (plat === "ios" && waited < 50 * 60000)) continue;
+      const texte = await texteMaj();
       const { data: us } = await db.from("profiles").select("id,platform");
       const ids = (us ?? []).filter((u) => u.platform === plat || (!u.platform && plat === "android")).map((u) => u.id);
       sent += await sendTo(ids, "Porce'run", plat === "ios"
-        ? "🎉 Nouvelle mise à jour disponible ! Ouvre TestFlight pour l'installer."
-        : "🎉 Nouvelle mise à jour disponible ! Ouvre Porce'run pour l'installer.", { type: "update" });
+        ? `${texte} Ouvre TestFlight pour l'installer.`
+        : `${texte} Ouvre Porce'run pour l'installer.`, { type: "update" });
       await db.from("app_state").update({ notified: b }).eq("key", plat);
     } catch (e) {
       console.log("maj", plat, String(e));
