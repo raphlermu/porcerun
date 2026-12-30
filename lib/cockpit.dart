@@ -231,7 +231,8 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
     return Bounce(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoachPage())),
       child: CarteVive(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: Stack(clipBehavior: Clip.none, children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('MA SEMAINE', style: TextStyle(color: kYellow, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 1)),
           const SizedBox(height: 10),
           Row(children: [
@@ -269,6 +270,9 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
               Icon(Icons.chevron_right, color: doux(context)),
             ]),
           ],
+        ]),
+          // le robot du coach, dans le coin libre à droite : il salue, respire et cligne des yeux
+          Positioned(top: -18, right: -6, child: RobotCoach(hauteur: 88, content: part >= 1)),
         ]),
       ),
     );
