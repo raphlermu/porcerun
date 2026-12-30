@@ -1,0 +1,23 @@
+name: Contrôle de toutes les pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['test/toutes_pages_test.dart', '.github/workflows/toutes-pages.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test test/toutes_pages_test.dart --reporter expanded
