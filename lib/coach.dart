@@ -319,6 +319,34 @@ class _CoachPageState extends State<CoachPage> {
 
   void snack(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
 
+  /// Cette semaine : séances, km courus depuis lundi, km encore prévus
+  (List<Seance>, double, double) semaine(Plan p) {
+    final lu = lundi(DateTime.now()), fin = plusJours(lu, 7);
+    final l = [for (final s in p.seances) if (!s.date.isBefore(lu) && s.date.isBefore(fin)) s];
+    return (
+      l,
+      CoachStore.faits.where((f) => !jour(f.date).isBefore(lu)).fold<double>(0, (a, f) => a + f.km),
+      l.where((s) => s.etat == 'prevue').fold<double>(0, (a, s) => a + s.km),
+    );
+  }
+
+  Widget carteSemaine(Plan p) {
+    final (l, couru, reste) = semaine(p);
+    Widget chiffre(String v, String t) => Expanded(
+          child: Column(children: [Text(v, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22)), Text(t, textAlign: TextAlign.center, style: const TextStyle(color: kMuted, fontSize: 12.5))]),
+        );
+    return Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Cette semaine', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        const SizedBox(height: 10),
+        Row(children: [chiffre('${km1(couru)} km', 'déjà courus'), chiffre('${_km(reste)} km', 'encore prévus'), chiffre('${km1(couru + reste)} km', 'au total')]),
+        const SizedBox(height: 8),
+        if (l.isEmpty) const Text('Aucune séance prévue d\u2019ici dimanche.', style: TextStyle(color: kMuted)),
+        for (final s in l) LigneSeance(s, onTap: () => setState(() => choisi = s.date)),
+      ]),
+    );
+  }
+
   String discours(Plan p) {
     final s = CoachStore.prochaine(p);
     final b = <String>[];
@@ -328,7 +356,16 @@ class _CoachPageState extends State<CoachPage> {
     } else if (p.conseil.isNotEmpty) {
       b.add(p.conseil);
     }
-    if (s != null) b.add('${joursEntre(DateTime.now(), s.date) == 0 ? 'Au programme aujourd\u2019hui' : 'Prochaine séance ${quand(s.date)}'} : ${titreSeance(s.type).toLowerCase()}, ${_km(s.km)} km.');
+    final auj = jour(DateTime.now());
+    final faite = p.seances.where((x) => x.date == auj && x.etat == 'faite').firstOrNull;
+    if (faite != null) {
+      b.add('Séance du jour faite, bravo !');
+    } else if (s == null || s.date != auj) {
+      b.add('Aujourd\u2019hui, c\u2019est repos.');
+    }
+    if (s != null) b.add('${s.date == auj ? 'Aujourd\u2019hui' : 'Prochaine séance ${quand(s.date)}'} : ${titreSeance(s.type).toLowerCase()}, ${_km(s.km)} km.');
+    final (_, _, reste) = semaine(p);
+    if (reste > 0) b.add('Encore ${_km(reste)} km à courir cette semaine.');
     return b.isEmpty ? 'Tout est à jour. Repose-toi bien !' : b.join(' ');
   }
 
@@ -513,16 +550,20 @@ class _CoachPageState extends State<CoachPage> {
         builder: (_, p, __) {
           if (!pret) return Scaffold(appBar: AppBar(title: const Text('Mon coach')), body: const Center(child: CircularProgressIndicator()));
           if (p == null) return CoachQuestions(onFini: () => setState(() => choisi = jour(DateTime.now())));
-          final auj = jour(DateTime.now()), lu = lundi(auj);
-          final sem = [for (final s in p.seances) if (!s.date.isBefore(lu) && s.date.isBefore(plusJours(lu, 7)) && s.etat != 'manquee') s];
-          final prevu = sem.fold<double>(0, (a, s) => a + s.km);
-          final couru = CoachStore.faits.where((f) => !jour(f.date).isBefore(lu)).fold<double>(0, (a, f) => a + f.km);
+          final auj = jour(DateTime.now());
           final duJour = [for (final s in p.seances) if (s.date == choisi) s];
+          final seancesAuj = [for (final s in p.seances) if (s.date == auj) s];
           final reste = joursEntre(auj, p.fin);
           return Scaffold(
             appBar: AppBar(title: const Text('Mon coach', style: TextStyle(fontWeight: FontWeight.w700)), actions: [IconButton(tooltip: 'Pause ou nouvel objectif', icon: const Icon(Icons.tune), onPressed: () => menu(p))]),
             body: ListView(padding: const EdgeInsets.all(16), children: [
               CoachParle(discours(p), content: p.rythme == 'monte'),
+              const SizedBox(height: 12),
+              const Padding(padding: EdgeInsets.only(left: 4, bottom: 6), child: Text('Aujourd\u2019hui', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18))),
+              if (seancesAuj.isEmpty) const Glass(child: Text('Repos : 0 km. C\u2019est là que tes jambes progressent.', style: TextStyle(fontWeight: FontWeight.w600))),
+              for (final s in seancesAuj) carte(p, s),
+              const SizedBox(height: 12),
+              carteSemaine(p),
               const SizedBox(height: 12),
               Glass(
                 child: Row(children: [
@@ -532,17 +573,14 @@ class _CoachPageState extends State<CoachPage> {
                       Text(reste < 0 ? 'Terminé' : p.course ? 'Course dans $reste jour${reste > 1 ? 's' : ''}' : 'Encore ${(reste / 7).ceil()} semaine${reste > 7 ? 's' : ''}', style: const TextStyle(color: kMuted)),
                     ]),
                   ),
-                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text('${km1(couru)} / ${_km(prevu)} km', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-                    Text(switch (p.rythme) { 'monte' => '↗ on augmente', 'baisse' => '↘ on allège', _ => '→ on garde le rythme' }, style: const TextStyle(color: kMuted)),
-                  ]),
+                  Text(switch (p.rythme) { 'monte' => '↗ on augmente', 'baisse' => '↘ on allège', _ => '→ on garde le rythme' }, style: const TextStyle(color: kMuted, fontWeight: FontWeight.w700)),
                 ]),
               ),
               const SizedBox(height: 12),
               calendrier(p),
               const SizedBox(height: 12),
-              if (duJour.isEmpty) Glass(child: Text('Repos ${quand(choisi)}. C\u2019est là que tes jambes progressent.', style: const TextStyle(fontWeight: FontWeight.w600))),
-              for (final s in duJour) carte(p, s),
+              if (choisi != auj && duJour.isEmpty) Glass(child: Text('Repos ${quand(choisi)}. C\u2019est là que tes jambes progressent.', style: const TextStyle(fontWeight: FontWeight.w600))),
+              if (choisi != auj) for (final s in duJour) carte(p, s),
               const SizedBox(height: 12),
               const Text('Le coach se base sur tes sorties et fait le point chaque lundi. Douleur, malaise ou fièvre : arrête-toi. En cas de problème de santé, demande l\u2019avis de ton médecin avant de suivre un programme.', style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.35)),
               const SizedBox(height: 24),
@@ -550,6 +588,36 @@ class _CoachPageState extends State<CoachPage> {
           );
         },
       );
+}
+
+/// Une séance sur une ligne : jour, type, km
+class LigneSeance extends StatelessWidget {
+  const LigneSeance(this.s, {super.key, this.onTap});
+  final Seance s;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final (ic, col) = styleSeance(s.type);
+    final j = quand(s.date);
+    final loupee = s.etat == 'manquee';
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(children: [
+          Icon(s.etat == 'faite' ? Icons.check_circle : ic, color: loupee ? kMuted : col, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(titreSeance(s.type), style: TextStyle(fontWeight: FontWeight.w700, color: loupee ? kMuted : null)),
+              Text('${j[0].toUpperCase()}${j.substring(1)}${s.etat == 'faite' ? ' · faite' : loupee ? ' · non faite' : ''}', style: const TextStyle(color: kMuted, fontSize: 13)),
+            ]),
+          ),
+          Text('${_km(s.km)} km', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: loupee ? kMuted : null)),
+        ]),
+      ),
+    );
+  }
 }
 
 /// Premières questions du coach
@@ -597,6 +665,21 @@ class _CoachQuestionsState extends State<CoachQuestions> {
     final pret = pretLe(p);
     if (pret != null && joursEntre(pret, p.fin) > 21) return '${base}Bonne nouvelle, on a le temps : si tu suis le programme, tu cours déjà ta distance vers le ${pret.day} ${kMonthsLong[pret.month - 1]}. Ensuite je t\u2019entretiens et on travaille la vitesse jusqu\u2019au jour J.';
     return '${base}On ira jusqu\u2019à une sortie longue de ${_km(pic)} km, et je m\u2019adapterai chaque lundi à ce que tu as vraiment couru.';
+  }
+
+  /// Les 7 premiers jours, avant de valider
+  Widget apercu() {
+    final p = _plan();
+    _construire(p);
+    final fin = plusJours(jour(DateTime.now()), 7);
+    final l = [for (final s in p.seances) if (s.date.isBefore(fin)) s];
+    return Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Tes 7 premiers jours : ${_km(l.fold<double>(0, (a, s) => a + s.km))} km', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+        const SizedBox(height: 4),
+        for (final s in l) LigneSeance(s),
+      ]),
+    );
   }
 
   bool get ok => switch (etape) { 1 => objectif != null && (!course || date != null), 2 => jours.length == nb, _ => true };
@@ -688,8 +771,11 @@ class _CoachQuestionsState extends State<CoachQuestions> {
             Text(jours.length == nb ? 'Un jour de repos entre les séances, c\u2019est l\u2019idéal.' : 'Choisis $nb jours (${jours.length} pour l\u2019instant).', style: const TextStyle(color: kMuted)),
             if (nb >= 4 && niv.kmSemaine < 15) const Padding(padding: EdgeInsets.only(top: 8), child: Text('C\u2019est beaucoup par rapport à ce que tu cours en ce moment : 3 séances suffisent pour bien progresser.', style: TextStyle(color: kOrange, fontWeight: FontWeight.w600))),
           ],
-          if (etape == 3)
+          if (etape == 3) ...[
+            apercu(),
+            const SizedBox(height: 12),
             const Glass(child: Text('Footing, sortie longue, fractionné, côtes, allure soutenue : je varie les séances et je garde des jours de repos.\n\nSéance loupée ? Je la décale si un jour convient, sinon on passe à la suite.\n\nEn cas de problème de santé, de douleur ou de longue pause, demande l\u2019avis de ton médecin avant de commencer.', style: TextStyle(height: 1.4))),
+          ],
           const SizedBox(height: 18),
           if (etape > 0)
             Row(children: [
