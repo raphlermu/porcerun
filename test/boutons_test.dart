@@ -136,7 +136,7 @@ void main() {
   });
 
   testWidgets('Actus : Publier propose aussi une sortie et un événement', (t) async {
-    await ecran(t, const FeedPage());
+    await ecran(t, const Scaffold(body: FeedPage(inTab: true)));
     await _garde(t, () async {
       await t.tap(find.text('Publier').first);
       await attend(t);
