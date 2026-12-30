@@ -24,6 +24,8 @@ import 'update.dart';
 import 'guard.dart';
 import 'account.dart';
 import 'shoes.dart';
+import 'cockpit.dart';
+import 'prefs.dart';
 
 final kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
@@ -293,7 +295,7 @@ class _MessagesPageState extends State<MessagesPage> {
   String q = '';
   String? g;
   late bool members = widget.members;
-  bool showSearch = false;
+  bool showSearch = Prefs.nouvelleVue.value;
   bool okG(Profile? p) => g == null || p?.genre == g;
   Timer? poll;
 
@@ -427,7 +429,7 @@ class _MessagesPageState extends State<MessagesPage> {
           onTap: p.id == me?.id ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => MemberPage(p: p))).then((_) => refresh()),
           onLongPress: (me?.admin ?? false) && p.id != me?.id ? () => removeMember(p) : null,
           child: Container(
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE2E2DE)))),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: isDark(context) ? const Color(0x1FFFFFFF) : const Color(0xFFE2E2DE)))),
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
             child: Row(children: [
               Avatar(p, size: 48),
@@ -454,7 +456,7 @@ class _MessagesPageState extends State<MessagesPage> {
                   );
                 }),
               if ((me?.admin ?? false) && p.platform != null)
-                Padding(padding: const EdgeInsets.only(right: 10), child: Icon(p.platform == 'ios' ? Icons.apple : Icons.android, size: 20, color: p.platform == 'ios' ? Colors.black87 : const Color(0xFF3DDC84))),
+                Padding(padding: const EdgeInsets.only(right: 10), child: Icon(p.platform == 'ios' ? Icons.apple : Icons.android, size: 20, color: p.platform == 'ios' ? (isDark(context) ? Colors.white70 : Colors.black87) : const Color(0xFF3DDC84))),
               if (p.id != me?.id) IconButton(icon: const Icon(Icons.chat_bubble_outline, size: 20, color: kMuted), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh())),
             ]),
           ),
@@ -485,7 +487,7 @@ class _MessagesPageState extends State<MessagesPage> {
       borderRadius: BorderRadius.circular(16),
       onTap: () => openConv(c),
       child: Container(
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE2E2DE)))),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: isDark(context) ? const Color(0x1FFFFFFF) : const Color(0xFFE2E2DE)))),
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
         child: Row(children: [
           avatar,
@@ -513,7 +515,7 @@ class _MessagesPageState extends State<MessagesPage> {
     return ListView(padding: EdgeInsets.fromLTRB(16, 20, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
       Row(children: [
         Expanded(child: Text('Messages', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
-        IconButton(
+        if (!Prefs.nouvelleVue.value) IconButton(
           tooltip: 'Rechercher',
           onPressed: () => setState(() {
             showSearch = !showSearch;
@@ -536,7 +538,7 @@ class _MessagesPageState extends State<MessagesPage> {
         showSelectedIcon: false,
         style: SegmentedButton.styleFrom(selectedBackgroundColor: kYellow, selectedForegroundColor: Colors.white),
         segments: [
-          const ButtonSegment(value: false, icon: Icon(Icons.forum_outlined), label: Text('Discussions')),
+          ButtonSegment(value: false, icon: const Icon(Icons.forum_outlined), label: Text(Prefs.nouvelleVue.value ? 'Discussions (${convs.length})' : 'Discussions')),
           ButtonSegment(value: true, icon: const Icon(Icons.groups_outlined), label: Text('Membres (${people.length})')),
         ],
         selected: {members},
@@ -545,7 +547,7 @@ class _MessagesPageState extends State<MessagesPage> {
       if (showSearch) ...[
       const SizedBox(height: 10),
       TextField(
-        autofocus: true,
+        autofocus: !Prefs.nouvelleVue.value,
         onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
         decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Rechercher', contentPadding: const EdgeInsets.symmetric(vertical: 10), border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)),
       ),
@@ -1137,10 +1139,60 @@ class _ProfilePageState extends State<ProfilePage> {
     final p = me;
     if (p == null) return const SizedBox();
     final preview = Profile(id: '', prenom: prenom.text.isEmpty ? '?' : prenom.text, nom: nom.text, age: 0, niveau: niveau, color: kAvatarColors[colorIdx], photo: photo);
+    final neuf = Prefs.nouvelleVue.value;
+    final formulaire = <Widget>[
+      Row(children: [
+        Expanded(child: TextField(controller: prenom, textCapitalization: TextCapitalization.words, decoration: deco('Prénom'), onChanged: (_) => setState(() {}))),
+        const SizedBox(width: 10),
+        Expanded(child: TextField(controller: nom, textCapitalization: TextCapitalization.words, decoration: deco('Nom'), onChanged: (_) => setState(() {}))),
+      ]),
+      const SizedBox(height: 10),
+      TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge (facultatif, privé)')),
+      const SizedBox(height: 14),
+      const Text('Niveau', style: TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      Wrap(spacing: 8, children: [
+        for (final n in const ['Tranquille', 'Régulier', 'Rapide'])
+          ChoiceChip(label: Text(n), selected: niveau == n, selectedColor: kYellow, onSelected: (_) => setState(() => niveau = n)),
+      ]),
+            const SizedBox(height: 6),
+            Text(const {
+              'Tranquille': 'Allure plus lente que 6\'30 /km (moins de 9,2 km/h).',
+              'Régulier': 'Allure entre 5\'30 et 6\'30 /km (9,2 à 10,9 km/h).',
+              'Rapide': 'Allure plus rapide que 5\'30 /km (plus de 10,9 km/h).',
+            }[niveau] ?? '', style: const TextStyle(fontSize: 13, color: kMuted)),
+      const SizedBox(height: 14),
+      const Text('Genre (facultatif)', style: TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      GenreChoice(value: genre, onChanged: (v) => setState(() => genre = v)),
+      const SizedBox(height: 16),
+      const Text('Pour te contacter (facultatif)', style: TextStyle(fontWeight: FontWeight.w700)),
+      const Text('Ton téléphone reste privé : toi seul le vois. La ville, le club et la présentation sont visibles par les autres coureurs.', style: TextStyle(fontSize: 12, color: kMuted)),
+      const SizedBox(height: 8),
+      TextField(controller: tel, keyboardType: TextInputType.phone, decoration: deco('Téléphone (privé)')),
+      const SizedBox(height: 10),
+      TextField(controller: ville, textCapitalization: TextCapitalization.words, decoration: deco('Ville ou quartier')),
+      const SizedBox(height: 10),
+      TextField(controller: club, decoration: deco('Club ou groupe de sortie')),
+      const SizedBox(height: 10),
+      TextField(controller: bio, maxLines: 3, decoration: deco('Présentation')),
+      if (msg != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(msg!, style: TextStyle(color: msg == 'Profil enregistré' || msg == 'Photo enregistrée' ? Colors.green.shade700 : kOrange))),
+      const SizedBox(height: 18),
+      FilledButton(
+        style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), elevation: 6, shadowColor: const Color(0x66F5C518), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+        onPressed: saving ? null : save,
+        child: saving ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Enregistrer', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+      ),
+    ];
     return ListView(padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.paddingOf(context).bottom), children: [
-      Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
-      const SizedBox(height: 12),
-      const Text('Mon profil', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+      if (!neuf) ...[
+        Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
+        const SizedBox(height: 12),
+      ],
+      Row(children: [
+        const Expanded(child: Text('Mon profil', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
+        if (neuf) IconButton(tooltip: 'Préférences', icon: Icon(Icons.settings_outlined, color: kYellow, size: 28), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsPage(onReset: widget.onReset)))),
+      ]),
       const SizedBox(height: 16),
       Center(
         child: GestureDetector(
@@ -1163,14 +1215,16 @@ class _ProfilePageState extends State<ProfilePage> {
         const Center(child: Text('Touche ta pastille pour ajouter une photo', style: TextStyle(fontSize: 12, color: kMuted))),
       ],
       const SizedBox(height: 16),
+      if (neuf) ...[const IdentiteProfil(), const SizedBox(height: 16)],
       const StatsCard(),
       const BadgesRow(),
       const SizedBox(height: 10),
+      if (neuf) ...[const ChaussuresCarte(), const Connectes(), const SizedBox(height: 4)],
       const SanteTile(),
       const FichiersTile(),
       const Glass(padding: EdgeInsets.zero, child: GlucoseTile()),
       const SizedBox(height: 10),
-      Glass(
+      if (!neuf) Glass(
         padding: EdgeInsets.zero,
         child: ListTile(
           tileColor: Colors.transparent,
@@ -1239,48 +1293,23 @@ class _ProfilePageState extends State<ProfilePage> {
         ]),
       ),
       const SizedBox(height: 18),
-      Row(children: [
-        Expanded(child: TextField(controller: prenom, textCapitalization: TextCapitalization.words, decoration: deco('Prénom'), onChanged: (_) => setState(() {}))),
-        const SizedBox(width: 10),
-        Expanded(child: TextField(controller: nom, textCapitalization: TextCapitalization.words, decoration: deco('Nom'), onChanged: (_) => setState(() {}))),
-      ]),
-      const SizedBox(height: 10),
-      TextField(controller: age, keyboardType: TextInputType.number, decoration: deco('Âge (facultatif, privé)')),
-      const SizedBox(height: 14),
-      const Text('Niveau', style: TextStyle(fontWeight: FontWeight.w700)),
-      const SizedBox(height: 6),
-      Wrap(spacing: 8, children: [
-        for (final n in const ['Tranquille', 'Régulier', 'Rapide'])
-          ChoiceChip(label: Text(n), selected: niveau == n, selectedColor: kYellow, onSelected: (_) => setState(() => niveau = n)),
-      ]),
-            const SizedBox(height: 6),
-            Text(const {
-              'Tranquille': 'Allure plus lente que 6\'30 /km (moins de 9,2 km/h).',
-              'Régulier': 'Allure entre 5\'30 et 6\'30 /km (9,2 à 10,9 km/h).',
-              'Rapide': 'Allure plus rapide que 5\'30 /km (plus de 10,9 km/h).',
-            }[niveau] ?? '', style: const TextStyle(fontSize: 13, color: kMuted)),
-      const SizedBox(height: 14),
-      const Text('Genre (facultatif)', style: TextStyle(fontWeight: FontWeight.w700)),
-      const SizedBox(height: 6),
-      GenreChoice(value: genre, onChanged: (v) => setState(() => genre = v)),
-      const SizedBox(height: 16),
-      const Text('Pour te contacter (facultatif)', style: TextStyle(fontWeight: FontWeight.w700)),
-      const Text('Ton téléphone reste privé : toi seul le vois. La ville, le club et la présentation sont visibles par les autres coureurs.', style: TextStyle(fontSize: 12, color: kMuted)),
-      const SizedBox(height: 8),
-      TextField(controller: tel, keyboardType: TextInputType.phone, decoration: deco('Téléphone (privé)')),
-      const SizedBox(height: 10),
-      TextField(controller: ville, textCapitalization: TextCapitalization.words, decoration: deco('Ville ou quartier')),
-      const SizedBox(height: 10),
-      TextField(controller: club, decoration: deco('Club ou groupe de sortie')),
-      const SizedBox(height: 10),
-      TextField(controller: bio, maxLines: 3, decoration: deco('Présentation')),
-      if (msg != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(msg!, style: TextStyle(color: msg == 'Profil enregistré' || msg == 'Photo enregistrée' ? Colors.green.shade700 : kOrange))),
-      const SizedBox(height: 18),
-      FilledButton(
-        style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: const Color(0xFF1B1B1B), padding: const EdgeInsets.symmetric(vertical: 16), elevation: 6, shadowColor: const Color(0x66F5C518), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-        onPressed: saving ? null : save,
-        child: saving ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Enregistrer', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-      ),
+      if (neuf)
+        Glass(
+          padding: EdgeInsets.zero,
+          child: Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              leading: Icon(Icons.badge_outlined, color: kYellow),
+              title: const Text('Modifier mes informations', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Nom, âge, téléphone, présentation'),
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+              childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              children: formulaire,
+            ),
+          ),
+        )
+      else
+        ...formulaire,
       const SizedBox(height: 8),
       OutlinedButton.icon(
         style: OutlinedButton.styleFrom(foregroundColor: kOrange, side: const BorderSide(color: kOrange), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
@@ -1438,7 +1467,7 @@ class _StatsCardState extends State<StatsCard> {
                 Row(children: [
                   cell(km1(x.longestKm), 'plus longue\nsortie (km)'),
                   cell(endurance, 'distance\nmaîtrisée'),
-                  cell(x.recentPace > 0 ? (x.recentPace < 270 ? 'Expert' : x.recentPace < 330 ? 'Confirmé' : x.recentPace < 400 ? 'Intermédiaire' : 'Débutant') : '—', 'ton niveau'),
+                  cell(x.recentPace > 0 ? niveauAllure(x.recentPace) : '—', 'ton niveau'),
                 ]),
               ],
             ]),

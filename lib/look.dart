@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs.dart';
 
 const _yellow = Color(0xFFFF5A1F);
 
@@ -9,21 +10,22 @@ class StripesBackdrop extends StatelessWidget {
   const StripesBackdrop({super.key});
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(child: CustomPaint(painter: _TopoPainter(Theme.of(context).brightness == Brightness.dark), child: const SizedBox.expand()));
+    return RepaintBoundary(child: ValueListenableBuilder<bool>(valueListenable: Prefs.nouvelleVue, builder: (_, v, __) => CustomPaint(painter: _TopoPainter(Theme.of(context).brightness == Brightness.dark, v), child: const SizedBox.expand())));
   }
 }
 
 class _TopoPainter extends CustomPainter {
-  const _TopoPainter(this.dark);
-  final bool dark;
+  const _TopoPainter(this.dark, this.nouvelle);
+  final bool dark, nouvelle;
   @override
   void paint(Canvas canvas, Size s) {
-    canvas.drawRect(Offset.zero & s, Paint()..color = dark ? const Color(0xFF121418) : const Color(0xFFF2F2F0));
+    canvas.drawRect(Offset.zero & s, Paint()..color = dark ? (nouvelle ? const Color(0xFF0F131C) : const Color(0xFF121418)) : const Color(0xFFF2F2F0));
     // lueurs
     void glow(Offset c, double r, Color col) {
       canvas.drawCircle(c, r, Paint()..shader = RadialGradient(colors: [col, col.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: c, radius: r)));
     }
-    glow(Offset(s.width * .9, s.height * .08), s.width * .8, _yellow.withValues(alpha: .07));
+    glow(Offset(s.width * .9, s.height * .08), s.width * .8, _yellow.withValues(alpha: dark && nouvelle ? .16 : .07));
+    if (dark && nouvelle) glow(Offset(s.width * .05, s.height * .95), s.width * .7, _yellow.withValues(alpha: .10));
     
     // courbes de niveau (formes ondulées emboîtées)
     void topo(Offset c, double base, int n, double rot, Color col) {
@@ -50,7 +52,7 @@ class _TopoPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _TopoPainter old) => old.dark != dark;
+  bool shouldRepaint(covariant _TopoPainter old) => old.dark != dark || old.nouvelle != nouvelle;
 }
 
 /// Traces de pas qui traversent l'écran à chaque changement d'onglet.

@@ -7,6 +7,8 @@ import 'look.dart';
 import 'posts.dart';
 import 'vocal.dart';
 import 'main.dart';
+import 'cockpit.dart';
+import 'prefs.dart';
 import 'social.dart';
 import 'gpx.dart';
 import 'badges.dart';
@@ -161,8 +163,122 @@ class _FeedPageState extends State<FeedPage> {
         child: Row(children: [Icon(i, color: kYellow), const SizedBox(width: 8), Text(t, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800))]),
       );
 
+  String q = '';
+  int montrees = 8;
+
+  Future<void> choisirPublication() async {
+    final c = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(tileColor: Colors.transparent, leading: Icon(Icons.add_a_photo, color: kYellow, size: 28), title: const Text('Une photo, une vidéo, un mot', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)), onTap: () => Navigator.pop(c, 0)),
+          ListTile(tileColor: Colors.transparent, leading: Icon(Icons.directions_run, color: kYellow, size: 28), title: const Text('Une de mes sorties', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)), subtitle: const Text('Avec le tracé et le temps'), onTap: () => Navigator.pop(c, 1)),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (!mounted || c == null) return;
+    if (c == 0) return publier();
+    await sharePost(context);
+    load();
+  }
+
+  /// Nouvelle présentation : classement en haut, puis sorties et publications mélangées par date
+  Widget neuf(BuildContext context) {
+    bool ok(String id, String texte) => q.isEmpty || '${people[id]?.full ?? ''} $texte'.toLowerCase().contains(q);
+    final fil = <(DateTime, Widget)>[
+      for (final p in posts)
+        if (ok(p.userId, '${p.titre} ${p.body}')) (p.at, PostCard(key: ValueKey(p.id), p: p, onDeleted: load)),
+      for (final a in acts)
+        if (people['${a['user_id']}'] != null && ok('${a['user_id']}', '${a['note'] ?? ''}'))
+          (
+            DateTime.parse('${a['created_at']}').toLocal(),
+            ActivityCard(key: ValueKey(a['id']), a: a, comments: coms['${a['id']}'] ?? const [], onBack: load, kudos: kudos['${a['id']}']?.length ?? 0, liked: kudos['${a['id']}']?.contains(me?.id) ?? false, onBravo: () => bravo('${a['id']}')),
+          ),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
+        child: Row(children: [
+          const Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('Actus · Porcelette', maxLines: 1, style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800)))),
+          if (me?.admin == true) IconButton(tooltip: 'Message à tout le monde', icon: Icon(Icons.campaign_outlined, color: kYellow, size: 28), onPressed: () => broadcast(context).then((_) => load())),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              onChanged: (t) => setState(() => q = t.trim().toLowerCase()),
+              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Rechercher', isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 12), border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
+            ),
+          ),
+          const SizedBox(width: 10),
+          FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13)), onPressed: choisirPublication, icon: const Icon(Icons.add, size: 20), label: const Text('Publier', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+        ]),
+      ),
+      Expanded(
+        child: loading
+            ? const Center(child: CircularProgressIndicator())
+            : RefreshIndicator(
+                onRefresh: load,
+                child: ListView(padding: EdgeInsets.fromLTRB(16, 4, 16, 30 + MediaQuery.paddingOf(context).bottom), children: [
+                  if (q.isEmpty) ...[
+                if (annonce != null)
+                  Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(18)),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('📣', style: TextStyle(fontSize: 26)),
+                      const SizedBox(width: 10),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        if ('${annonce!['title'] ?? ''}'.isNotEmpty) Text('${annonce!['title']}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+                        Text('${annonce!['body']}', style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.3)),
+                      ])),
+                      if (me?.admin == true) IconButton(tooltip: 'Enlever l\u2019annonce', onPressed: enleverAnnonce, icon: const Icon(Icons.close, color: Colors.white)),
+                    ]),
+                  ),
+                if (live.isNotEmpty) ...[
+                  title(Icons.directions_run, 'En sortie maintenant'),
+                  for (final r in live)
+                    if (people['${r['user_id']}'] != null)
+                      Glass(
+                        child: Row(children: [
+                          Avatar(people['${r['user_id']}']!, size: 40),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text('${people['${r['user_id']}']!.prenom} court en ce moment 🔴', style: const TextStyle(fontWeight: FontWeight.w700))),
+                          FilledButton(style: FilledButton.styleFrom(backgroundColor: kYellow), onPressed: () => encourage(context, people['${r['user_id']}']!), child: const Text('Encourager')),
+                        ]),
+                      ),
+                ],
+                const SizedBox(height: 10),
+                PodiumCarte([for (final m in month) if (people[m['id']] != null) (people[m['id']]!, m['km'] as double)]),
+                  ],
+                  const Rubrique('Dernières sorties'),
+                  if (fil.isEmpty) Text(q.isEmpty ? 'Aucune sortie ces 14 derniers jours.' : 'Rien trouvé pour « $q ».', style: TextStyle(color: doux(context), fontSize: 15)),
+                  for (final x in fil.take(montrees)) Padding(padding: const EdgeInsets.only(bottom: 12), child: x.$2),
+                  if (fil.length > montrees) TextButton(onPressed: () => setState(() => montrees += 10), child: const Text('Voir plus', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+                  if (q.isEmpty) ...[
+                if (news.isNotEmpty) ...[
+                  title(Icons.campaign, 'Les nouvelles du village'),
+                  Glass(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      for (final n in news) Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Text(n, style: const TextStyle(fontSize: 15, height: 1.3))),
+                    ]),
+                  ),
+                ],
+                  ],
+                ]),
+              ),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.inTab && Prefs.nouvelleVue.value) return neuf(context);
     return Scaffold(
       backgroundColor: widget.inTab ? Colors.transparent : null,
       appBar: AppBar(

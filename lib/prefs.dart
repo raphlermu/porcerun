@@ -24,6 +24,9 @@ class Prefs {
   /// Apparence : 0 auto (nuit le soir), 1 comme le téléphone, 2 clair, 3 sombre
   static final darkMode = ValueNotifier<int>(0);
 
+  /// Nouvelle présentation (cockpit, onglet Courir, fond nuit) ; coupée : l'ancienne
+  static final nouvelleVue = ValueNotifier<bool>(true);
+
   /// Retour tactile (badge débloqué, fin de sortie)
   static final haptics = ValueNotifier<bool>(true);
 
@@ -48,6 +51,7 @@ class Prefs {
   static Future<void> load() async {
     try {
       final p = await SharedPreferences.getInstance();
+      nouvelleVue.value = p.getBool('pf_vue2') ?? true;
       voice.value = p.getBool('pf_voice') ?? true;
       satellite.value = p.getBool('pf_sat') ?? false;
       badgePopup.value = p.getBool('pf_badges') ?? true;

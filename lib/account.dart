@@ -30,6 +30,10 @@ class SettingsPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Préférences', style: TextStyle(fontWeight: FontWeight.w800))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        const SectionTitle('Présentation', Icons.dashboard_outlined),
+        const SizedBox(height: 8),
+        Glass(padding: EdgeInsets.zero, child: sw('Nouvelle présentation', 'Accueil « cockpit », onglet Courir et fond nuit. Désactive pour retrouver l\u2019ancienne', 'pf_vue2', Prefs.nouvelleVue)),
+        const SizedBox(height: 16),
         const SectionTitle('Sortie', Icons.directions_run),
         const SizedBox(height: 8),
         Glass(
@@ -103,7 +107,7 @@ class SettingsPage extends StatelessWidget {
                     },
                   ),
               ]),
-              if (m == 0) const Padding(padding: EdgeInsets.only(top: 6), child: Text('Sombre de 19 h à 7 h, clair le reste du temps.', style: TextStyle(color: kMuted, fontSize: 12.5))),
+              if (m == 0) Padding(padding: EdgeInsets.only(top: 6), child: Text(Prefs.nouvelleVue.value ? 'Avec la nouvelle présentation : toujours sombre.' : 'Sombre de 19 h à 7 h, clair le reste du temps.', style: TextStyle(color: kMuted, fontSize: 12.5))),
             ]),
           ),
         ),

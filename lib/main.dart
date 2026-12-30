@@ -39,6 +39,7 @@ import 'alerts.dart';
 import 'shoes.dart';
 import 'badges.dart';
 import 'coach.dart';
+import 'cockpit.dart';
 import 'coach_live.dart';
 import 'coach_plan.dart' show Seance;
 import 'guard.dart';
@@ -55,7 +56,7 @@ const kMap = Color(0xFFEDE8D8);
 const kMuted = Color(0xFF70777F);
 
 bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
-Color cardColor(BuildContext c) => isDark(c) ? const Color(0xE61E2126) : const Color(0xF2FFFFFF);
+Color cardColor(BuildContext c) => isDark(c) ? (Prefs.nouvelleVue.value ? const Color(0xF01A202C) : const Color(0xE61E2126)) : const Color(0xF2FFFFFF);
 Color cardBorder(BuildContext c) => isDark(c) ? const Color(0x22FFFFFF) : const Color(0xB3FFFFFF);
 
 ThemeData buildTheme(Brightness b) {
@@ -81,10 +82,10 @@ ThemeData buildTheme(Brightness b) {
       hintStyle: const TextStyle(color: kMuted),
     ),
     textTheme: TextTheme(bodyMedium: TextStyle(fontSize: 15, color: ink), bodySmall: TextStyle(fontSize: 13, color: ink), bodyLarge: TextStyle(color: ink), titleMedium: TextStyle(color: ink)),
-    listTileTheme: ListTileThemeData(tileColor: dark ? const Color(0xE61E2126) : const Color(0xF2FFFFFF), textColor: ink, iconColor: ink),
+    listTileTheme: ListTileThemeData(tileColor: dark ? (Prefs.nouvelleVue.value ? const Color(0xF01A202C) : const Color(0xE61E2126)) : const Color(0xF2FFFFFF), textColor: ink, iconColor: ink),
     chipTheme: ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: Color(0x33000000), selectedColor: kYellow, checkmarkColor: kAsphalt, secondaryLabelStyle: const TextStyle(color: kAsphalt, fontWeight: FontWeight.w700), labelStyle: TextStyle(color: ink)),
     scaffoldBackgroundColor: Colors.transparent,
-    colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: Colors.white, surface: dark ? const Color(0xFF121418) : const Color(0xFFF2F2F0), onSurface: ink),
+    colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: Colors.white, surface: dark ? (Prefs.nouvelleVue.value ? const Color(0xFF121722) : const Color(0xFF121418)) : const Color(0xFFF2F2F0), onSurface: ink),
     appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0),
     iconTheme: IconThemeData(color: ink),
     navigationBarTheme: NavigationBarThemeData(
@@ -133,14 +134,14 @@ class _PorceRunAppState extends State<PorceRunApp> {
   ThemeMode _mode(int m) {
     if (m == 1) return ThemeMode.system;
     if (m == 2) return ThemeMode.light;
-    if (m == 3) return ThemeMode.dark;
+    if (m == 3 || Prefs.nouvelleVue.value) return ThemeMode.dark;
     final h = DateTime.now().hour;
     return (h >= 19 || h < 7) ? ThemeMode.dark : ThemeMode.light;
   }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(valueListenable: Prefs.darkMode, builder: (_, dm, __) => ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, ti, __) => MaterialApp(
+    return ValueListenableBuilder<bool>(valueListenable: Prefs.nouvelleVue, builder: (_, nv, __) => ValueListenableBuilder<int>(valueListenable: Prefs.darkMode, builder: (_, dm, __) => ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, ti, __) => MaterialApp(
       title: "Porce'run",
       locale: const Locale('fr', 'FR'),
       supportedLocales: const [Locale('fr', 'FR')],
@@ -151,7 +152,7 @@ class _PorceRunAppState extends State<PorceRunApp> {
       darkTheme: buildTheme(Brightness.dark),
       builder: (context, child) => Stack(children: [const Positioned.fill(child: StripesBackdrop()), if (child != null) Positioned.fill(child: child)]),
       home: const SplashGate(child: Root()),
-    )));
+    ))));
   }
 }
 
@@ -506,8 +507,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final neuf = Prefs.nouvelleVue.value;
     final pages = [
-      Column(children: [
+      if (neuf) RunsList(
+        onChanged: () => setState(() {}),
+        onlyMine: false,
+        onMembers: goMembers,
+        haut: (ouvrir) => CockpitHaut(onReset: widget.onReset, onMessages: () => setState(() => tab = 3), onActus: () => setState(() => tab = 1), onRun: ouvrir, onChanged: () => setState(() {})),
+      ) else Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: SegmentedButton<bool>(
@@ -521,7 +528,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         Expanded(child: RunsList(key: ValueKey(onlyMine), onChanged: () => setState(() {}), onlyMine: onlyMine, onMembers: goMembers)),
       ]),
       const FeedPage(inTab: true),
-      const SizedBox(),
+      neuf ? CourirPage(onProposer: plusMenu) : const SizedBox(),
       MessagesPage(key: ValueKey('msg$openMembers'), onReset: widget.onReset, members: openMembers),
       ProfilePage(onReset: widget.onReset),
     ];
@@ -552,10 +559,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         elevation: 0,
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: kYellow,
+        indicatorColor: neuf ? Colors.transparent : kYellow,
         selectedIndex: tab,
         onDestinationSelected: (i) async {
-          if (i == 2) {
+          if (i == 2 && !neuf) {
             runMenu();
             return;
           }
@@ -570,14 +577,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           });
         },
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Accueil'),
-          const NavigationDestination(icon: Icon(Icons.newspaper), label: 'Actus'),
+          NavigationDestination(icon: const Icon(Icons.home_rounded), selectedIcon: neuf ? iconeVive(Icons.home_rounded) : null, label: 'Accueil'),
+          NavigationDestination(icon: const Icon(Icons.newspaper), selectedIcon: neuf ? iconeVive(Icons.newspaper) : null, label: 'Actus'),
           NavigationDestination(
-            icon: Container(width: 62, height: 42, decoration: BoxDecoration(gradient: glassTint(kYellow), border: Border.all(color: const Color(0x88FFFFFF)), borderRadius: BorderRadius.circular(21), boxShadow: [BoxShadow(color: kYellow.withValues(alpha: .4), blurRadius: 10, offset: const Offset(0, 3))]), child: const Icon(Icons.directions_run, color: Colors.white, size: 32)),
+            icon: neuf ? Container(width: 48, height: 48, decoration: BoxDecoration(gradient: glassTint(kYellow), shape: BoxShape.circle, boxShadow: [BoxShadow(color: kYellow.withValues(alpha: tab == 2 ? .75 : .4), blurRadius: tab == 2 ? 18 : 10)]), child: const Icon(Icons.directions_run, color: Colors.white, size: 30)) : Container(width: 62, height: 42, decoration: BoxDecoration(gradient: glassTint(kYellow), border: Border.all(color: const Color(0x88FFFFFF)), borderRadius: BorderRadius.circular(21), boxShadow: [BoxShadow(color: kYellow.withValues(alpha: .4), blurRadius: 10, offset: const Offset(0, 3))]), child: const Icon(Icons.directions_run, color: Colors.white, size: 32)),
             label: 'Courir',
           ),
-          NavigationDestination(icon: Badge(isLabelVisible: unreadCount > 0, label: Text('$unreadCount'), child: const Icon(Icons.chat_bubble)), label: 'Messages'),
-          const NavigationDestination(icon: Icon(Icons.person), label: 'Profil'),
+          NavigationDestination(icon: Badge(isLabelVisible: unreadCount > 0, label: Text('$unreadCount'), child: const Icon(Icons.chat_bubble)), selectedIcon: neuf ? Badge(isLabelVisible: unreadCount > 0, label: Text('$unreadCount'), child: iconeVive(Icons.chat_bubble)) : null, label: 'Messages'),
+          NavigationDestination(icon: const Icon(Icons.person), selectedIcon: neuf ? iconeVive(Icons.person) : null, label: 'Profil'),
         ],
             ),
       ),
@@ -585,10 +592,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 }
 
+/// Icône de l'onglet ouvert : orange et lumineuse
+Widget iconeVive(IconData i) => Icon(i, color: kYellow, shadows: [Shadow(color: kYellow.withValues(alpha: .8), blurRadius: 16)]);
+
 void startAlone(BuildContext context) => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5)))));
 
 class RunsList extends StatefulWidget {
-  const RunsList({super.key, required this.onChanged, required this.onlyMine, required this.onMembers});
+  const RunsList({super.key, required this.onChanged, required this.onlyMine, required this.onMembers, this.haut});
+
+  /// Nouvelle présentation : remplace la météo et la carte « prochaine sortie »
+  final Widget Function(void Function(Run) ouvrir)? haut;
   final VoidCallback onMembers;
   final VoidCallback onChanged;
   final bool onlyMine;
@@ -610,6 +623,7 @@ class _RunsListState extends State<RunsList> {
       padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.paddingOf(context).bottom),
       children: [
         if (!widget.onlyMine) ...[
+          if (widget.haut != null) widget.haut!(open) else ...[
           Stack(clipBehavior: Clip.none, children: [
             Positioned(left: -6, right: -6, top: -6, bottom: -12, child: ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, i, __) => i > 0 ? Garland(key: ValueKey(i)) : const SizedBox())),
             GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
@@ -617,6 +631,7 @@ class _RunsListState extends State<RunsList> {
           const SizedBox(height: 14),
           const LiveBanner(),
           if (list.isNotEmpty) ...[FeaturedCard(run: list.first, onTap: () => open(list.first)), const SizedBox(height: 12)],
+          ],
           if (me?.admin == true) ...[
             const SizedBox(height: 12),
             Glass(
@@ -647,7 +662,7 @@ class _RunsListState extends State<RunsList> {
           ),
         SizedBox(height: widget.onlyMine ? 18 : 12),
         if (!widget.onlyMine && list.length > 1) const SectionTitle('À venir', Icons.event),
-        if (!widget.onlyMine && list.length <= 1)
+        if (!widget.onlyMine && list.length <= 1 && widget.haut == null)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(list.isEmpty ? 'Aucune sortie du village prévue pour l\u2019instant. Appuie sur Courir, puis « Proposer une sortie » !' : 'Pas d\u2019autre sortie prévue pour l\u2019instant. Propose la tienne avec le bouton Courir !', style: TextStyle(color: kMuted)),
@@ -2517,7 +2532,7 @@ class Glass extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           // reflet en haut à gauche ; assez opaque pour que le texte reste net
-          colors: isDark(context) ? const [Color(0xD6343A44), Color(0xD61A1D22)] : const [Color(0xF7FFFFFF), Color(0xCCFFFFFF)],
+          colors: isDark(context) ? (Prefs.nouvelleVue.value ? const [Color(0xE6262E3D), Color(0xE6151A25)] : const [Color(0xD6343A44), Color(0xD61A1D22)]) : const [Color(0xF7FFFFFF), Color(0xCCFFFFFF)],
         ),
         border: Border.all(color: isDark(context) ? const Color(0x3DFFFFFF) : Colors.white, width: 1.2),
         boxShadow: [
