@@ -16,6 +16,48 @@ import 'montre.dart';
 /// Détail technique du dernier import (affiché quand aucune séance n'est trouvée)
 String santeDiag = '';
 
+/// Pourquoi la dernière lecture n'a rien donné
+enum Souci { aucun, pasInstalle, droits, lecture, vide, pasCourse, sansDistance, delai, envoi }
+
+Souci santeSouci = Souci.aucun;
+int _nbSeances = 0, _nbSansDistance = 0;
+Set<String> _sources = {};
+
+/// La raison en clair, puis quoi faire
+(String, String) raisonSante(String? montre) {
+  final ios = Platform.isIOS, hub = ios ? 'Apple Santé' : 'Health Connect';
+  final garmin = montre == 'Garmin';
+  final appli = garmin ? 'Garmin Connect' : montre == 'Apple Watch' ? 'l\u2019app Exercice de ta montre' : 'l\u2019appli de ta montre';
+  switch (santeSouci) {
+    case Souci.pasInstalle:
+      return ('Health Connect n\u2019est pas prêt sur ton téléphone.', 'C\u2019est lui qui fait le lien entre ta montre et Porce\u2019run. Installe-le ou mets-le à jour depuis le Play Store, puis recommence.');
+    case Souci.droits:
+      return ('Porce\u2019run n\u2019a pas le droit de lire tes courses.', ios ? 'Ouvre Santé, touche ta photo, puis Apps, puis Porce\u2019run, et active tout.' : 'Ouvre Health Connect, puis Autorisations des applis, puis Porce\u2019run, et active au moins « Exercice » et « Distance ».');
+    case Souci.lecture:
+      return ('$hub n\u2019a pas répondu.', 'Ferme complètement Porce\u2019run, rouvre-la et recommence. Si ça continue, redémarre le téléphone.');
+    case Souci.delai:
+      return ('La recherche a pris trop de temps.', 'Vérifie ta connexion internet, garde l\u2019appli ouverte et recommence.');
+    case Souci.envoi:
+      return ('Tes courses n\u2019ont pas pu être enregistrées.', 'C\u2019est sûrement la connexion internet. Vérifie-la et recommence.');
+    case Souci.pasCourse:
+      return ('J\u2019ai trouvé $_nbSeances activité${_nbSeances > 1 ? 's' : ''}, mais aucune n\u2019est une course à pied.', 'Sur ta montre, choisis « Course à pied » au départ. Une activité enregistrée en marche, vélo ou autre n\u2019est pas reprise. Tu peux aussi changer son type dans $appli.');
+    case Souci.sansDistance:
+      return ('J\u2019ai trouvé $_nbSansDistance course${_nbSansDistance > 1 ? 's' : ''}, mais sans distance ou de moins de 500 m.', 'La distance n\u2019est pas partagée : dans $appli, active aussi « Distance » dans le partage vers $hub, puis vérifie que Porce\u2019run a le droit de la lire.');
+    case Souci.vide:
+      return (
+        garmin ? 'Garmin n\u2019a envoyé aucune activité à $hub.' : '$hub ne contient aucune activité que je peux lire.',
+        ios
+            ? 'Il y a deux raisons possibles, et l\u2019iPhone ne me dit pas laquelle : ${montre == 'Apple Watch' ? 'aucune course n\u2019est encore arrivée de la montre' : 'le partage vers Apple Santé n\u2019est pas activé dans $appli'}, ou Porce\u2019run n\u2019a pas le droit de lire Santé. Fais les étapes ci-dessous dans l\u2019ordre.'
+            : 'Le partage vers Health Connect n\u2019est pas activé dans $appli, ou aucune course n\u2019a été faite depuis que tu l\u2019as activé. Fais les étapes ci-dessous dans l\u2019ordre.',
+      );
+    case Souci.aucun:
+      return ('Je n\u2019ai pas pu lire tes courses.', 'Recommence dans un moment.');
+  }
+}
+
+/// Garmin choisi, mais rien ne vient de Garmin dans ce qui a été lu
+bool garminAbsent(String? montre) => montre == 'Garmin' && _sources.isNotEmpty && !_sources.any((x) => x.toLowerCase().contains('garmin') || x.toLowerCase() == 'connect');
+
 /// Dernière lecture réussie de Santé / Health Connect
 final santeLu = ValueNotifier<DateTime?>(null);
 
@@ -67,13 +109,19 @@ class _SynchroFeuilleState extends State<_SynchroFeuille> {
     try {
       x = await importSante().timeout(const Duration(seconds: 90));
     } on TimeoutException {
+      santeSouci = Souci.delai;
       x = 'C\u2019est trop long : vérifie ta connexion et réessaie.';
     } catch (_) {
       x = 'La synchronisation n\u2019a pas marché. Réessaie.';
     }
     if (!mounted) return;
-    setState(() => r = x);
     if (Prefs.haptics.value) HapticFeedback.mediumImpact();
+    // rien trouvé : la page qui explique pourquoi s'ouvre toute seule
+    if (!x.contains('✅')) {
+      if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context, x);
+      return;
+    }
+    setState(() => r = x);
   }
 
   @override
@@ -90,21 +138,19 @@ class _SynchroFeuilleState extends State<_SynchroFeuille> {
             child: Center(
               child: x == null
                   ? SizedBox(width: 56, height: 56, child: CircularProgressIndicator(strokeWidth: 5, color: kYellow))
-                  : Icon(ok ? Icons.check_circle : Icons.info_outline, size: 72, color: ok ? const Color(0xFF38E08C) : const Color(0xFFFFB020)),
+                  : const Icon(Icons.check_circle, size: 72, color: Color(0xFF38E08C)),
             ),
           ),
           const SizedBox(height: 12),
           Semantics(
             liveRegion: true,
-            child: Text(x == null ? 'Synchronisation en cours…' : ok ? 'Synchronisation OK' : 'Rien trouvé', textAlign: TextAlign.center, style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, height: 1.25, color: ok ? const Color(0xFF38E08C) : null)),
+            child: Text(x == null ? 'Synchronisation en cours…' : 'Synchronisation OK', textAlign: TextAlign.center, style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, height: 1.25, color: ok ? const Color(0xFF38E08C) : null)),
           ),
           const SizedBox(height: 8),
           Text(
             x == null
                 ? 'Lecture de $hub. Ça peut prendre quelques secondes.'
-                : ok
-                    ? '${x.replaceAll(' ✅', '')}.\nDernière course trouvée : ${d == null ? '—' : '${km1(d.$2)} km, ${quandLu(d.$1)}'}.\nIl en manque une ? Ouvre l\u2019appli de ta montre, attends que la course y soit, puis recommence.'
-                    : '$x.\nOn peut régler ça ensemble, étape par étape.',
+                : '${x.replaceAll(' ✅', '')}.\nDernière course trouvée : ${d == null ? '—' : '${km1(d.$2)} km, ${quandLu(d.$1)}'}.',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 16, height: 1.35),
           ),
@@ -114,9 +160,14 @@ class _SynchroFeuilleState extends State<_SynchroFeuille> {
               width: double.infinity,
               child: FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, minimumSize: const Size(0, 54)),
-                onPressed: () => Navigator.pop(context, ok ? null : x),
-                child: Text(ok ? 'OK' : 'Régler ma montre', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('OK', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
               ),
+            ),
+          if (x != null)
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'manque'),
+              child: const Text('Il manque une course', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
             ),
           if (x != null) TextButton(onPressed: lance, child: const Text('Recommencer', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
         ]),
@@ -185,9 +236,12 @@ Future<String> importSante({int days = 60, bool auto = false}) async {
   final end = DateTime.now(), start = end.subtract(Duration(days: days));
   var l = <_Seance>[];
   var droits = '';
+  santeSouci = Souci.lecture;
+  santeDiag = '';
   if (Platform.isAndroid) {
     final st = await h.getHealthConnectSdkStatus();
     if (st != HealthConnectSdkStatus.sdkAvailable) {
+      santeSouci = Souci.pasInstalle;
       if (!auto) await h.installHealthConnect();
       return 'Installe Health Connect puis réessaie';
     }
@@ -195,6 +249,7 @@ Future<String> importSante({int days = 60, bool auto = false}) async {
     bool a(String n) => g.contains('android.permission.health.READ_$n');
     droits = 'Autorisations : exercice ${a('EXERCISE') ? 'oui' : 'NON'}, distance ${a('DISTANCE') ? 'oui' : 'NON'}, cardio ${a('HEART_RATE') ? 'oui' : 'non'}, tracé ${a('EXERCISE_ROUTES') ? 'oui' : 'non'}';
     if (!a('EXERCISE') || !a('DISTANCE')) {
+      santeSouci = Souci.droits;
       santeDiag = 'Plateforme : Android\n$droits';
       return 'Autorise au moins « Exercice » et « Distance » pour Porce\u2019run dans Health Connect';
     }
@@ -212,7 +267,10 @@ Future<String> importSante({int days = 60, bool auto = false}) async {
   } else {
     final types = [HealthDataType.WORKOUT, HealthDataType.HEART_RATE, HealthDataType.DISTANCE_WALKING_RUNNING, HealthDataType.STEPS];
     final ok = await h.requestAuthorization(types, permissions: types.map((_) => HealthDataAccess.READ).toList());
-    if (!ok) return 'Autorise Porce\u2019run dans Santé : ton profil › Apps › Porce\u2019run';
+    if (!ok) {
+      santeSouci = Souci.droits;
+      return 'Autorise Porce\u2019run dans Santé : ton profil › Apps › Porce\u2019run';
+    }
     l = await _seancesIos(h, start, end);
   }
   // l'autorisation est donnée : la synchro automatique tourne désormais, même si aucune course n'est encore arrivée
@@ -248,6 +306,16 @@ Future<String> importSante({int days = 60, bool auto = false}) async {
   }
   final sources = l.map((s) => s.source).toSet();
   final trouvees = rows.length;
+  _nbSeances = l.length;
+  _nbSansDistance = sansDistance;
+  _sources = sources;
+  santeSouci = trouvees > 0
+      ? Souci.envoi
+      : l.isEmpty
+          ? Souci.vide
+          : sansDistance > 0
+              ? Souci.sansDistance
+              : Souci.pasCourse;
   // pour montrer que la lecture a bien eu lieu, même sans rien de nouveau
   santeLu.value = DateTime.now();
   await prefs.setString('santeLu', santeLu.value!.toIso8601String());
@@ -265,6 +333,7 @@ Future<String> importSante({int days = 60, bool auto = false}) async {
   if (trouvees == 0) return 'Aucune séance trouvée sur $days jours';
   await enregistrerSeances(rows, start); // retire de la liste celles déjà présentes
   await backfillRoutes();
+  santeSouci = Souci.aucun;
   await prefs.setString('santeSync', end.toIso8601String());
   return rows.isEmpty ? 'Tout est à jour : $trouvees sorties retrouvées ✅' : '${rows.length} sorties importées ✅';
 }

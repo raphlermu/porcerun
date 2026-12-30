@@ -1,0 +1,23 @@
+name: Contrôle des boutons
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['lib/**', 'test/**', '.github/workflows/boutons.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  boutons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test test/boutons_test.dart --reporter expanded
