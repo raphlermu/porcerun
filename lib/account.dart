@@ -116,7 +116,7 @@ class SettingsPage extends StatelessWidget {
           child: ValueListenableBuilder<int>(
             valueListenable: themeIdx,
             builder: (_, cur, __) => Row(children: [
-              const Text('🎄 Thème', style: TextStyle(fontWeight: FontWeight.w700)),
+              const Text('🎨 Couleurs', style: TextStyle(fontWeight: FontWeight.w700)),
               const Spacer(),
               DropdownButton<int>(
                 value: cur,

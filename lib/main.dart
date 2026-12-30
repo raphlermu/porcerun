@@ -2563,7 +2563,12 @@ class _BounceState extends State<Bounce> {
       onPointerDown: (_) => setState(() => down = true),
       onPointerUp: (_) => setState(() => down = false),
       onPointerCancel: (_) => setState(() => down = false),
-      child: AnimatedScale(scale: down ? .96 : 1, duration: const Duration(milliseconds: 140), curve: Curves.easeOut, child: widget.child),
+      // un bouton à l'intérieur de la carte garde la priorité sur l'appui de la carte
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedScale(scale: down ? .96 : 1, duration: const Duration(milliseconds: 140), curve: Curves.easeOut, child: widget.child),
+      ),
     );
   }
 }
