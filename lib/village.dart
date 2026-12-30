@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -622,7 +623,7 @@ class _ActivityPageState extends State<ActivityPage> {
               const SizedBox(height: 18),
               Text(runTitle(start), style: TextStyle(color: fg, fontSize: 28, fontWeight: FontWeight.w800)),
               if ('${x['note'] ?? ''}'.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${x['note']}', style: TextStyle(color: fg, fontSize: 16, height: 1.35))),
-              if (x['photo'] != null) Padding(padding: const EdgeInsets.only(top: 12), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network('${x['photo']}', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))),
+              if (x['photo'] != null) Padding(padding: const EdgeInsets.only(top: 12), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: estLienVideo('${x['photo']}') ? SizedBox(height: 380, width: double.infinity, child: PostVideo(url: '${x['photo']}')) : Image.network('${x['photo']}', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))),
               const SizedBox(height: 14),
               GridView.count(
                 crossAxisCount: 3,
@@ -850,38 +851,86 @@ class _PostEditorState extends State<PostEditor> {
 
   bool get dirty => ctl.text.trim() != note0 || photo != photo0;
 
-  Future<void> addPhoto(ImageSource src) async {
+  void snack(String t) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+  }
+
+  /// Photo ou vidéo : envoyée tout de suite, publiée seulement avec le bouton du bas
+  Future<void> ajoute(Future<XFile?> Function() choisir) async {
     try {
-      final x = await ImagePicker().pickImage(source: src, maxWidth: 1600, maxHeight: 1600, imageQuality: 75);
+      final x = await choisir();
       if (x == null) return;
-      setState(() => busy = true);
-      final path = '${me!.id}/post_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      await sb.storage.from('chat').uploadBinary(path, await x.readAsBytes(), fileOptions: const FileOptions(contentType: 'image/jpeg'));
-      setState(() => photo = sb.storage.from('chat').getPublicUrl(path));
+      final video = estVideo(x);
+      if (await x.length() > maxFichier) {
+        snack('Vidéo trop lourde (50 Mo maximum). Raccourcis-la dans Photos, puis réessaie.');
+        return;
+      }
+      if (mounted) setState(() => busy = true);
+      final t = DateTime.now().millisecondsSinceEpoch;
+      if (video) {
+        final ext = x.path.contains('.') ? x.path.split('.').last.toLowerCase() : 'mp4';
+        final path = '${me!.id}/sortie_$t.$ext';
+        await sb.storage.from('posts').upload(path, File(x.path), fileOptions: FileOptions(contentType: ext == 'mov' ? 'video/quicktime' : ext == 'webm' ? 'video/webm' : ext == '3gp' ? 'video/3gpp' : 'video/mp4'));
+        photo = sb.storage.from('posts').getPublicUrl(path);
+      } else {
+        final path = '${me!.id}/post_$t.jpg';
+        await sb.storage.from('chat').uploadBinary(path, await x.readAsBytes(), fileOptions: const FileOptions(contentType: 'image/jpeg'));
+        photo = sb.storage.from('chat').getPublicUrl(path);
+      }
+    } on StorageException catch (e) {
+      snack('Envoi impossible : ${e.message}');
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo non envoyée.')));
+      snack('Envoi impossible. Vérifie ta connexion et l\u2019accès aux photos, puis réessaie.');
     }
     if (mounted) setState(() => busy = false);
   }
 
   Future<bool> saveOnly() async {
     setState(() => busy = true);
-    try {
-      await sb.from('activities').update({'note': ctl.text.trim(), 'photo': photo}).eq('id', widget.a['id']);
-      return true;
-    } catch (_) {
-      if (mounted) {
-        setState(() => busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publication impossible pour le moment.')));
+    final note = ctl.text.trim();
+    var souci = '';
+    for (var essai = 0; essai < 2; essai++) {
+      try {
+        final r = await sb.from('activities').update({'note': note, 'photo': photo}).eq('id', widget.a['id']).select('id').timeout(const Duration(seconds: 15));
+        if (r.isNotEmpty) return true;
+        souci = 'refus';
+        break;
+      } on PostgrestException catch (e) {
+        souci = e.code ?? e.message;
+      } catch (_) {
+        souci = 'réseau';
       }
-      return false;
+      await Future.delayed(const Duration(seconds: 1));
     }
+    // la sortie elle-même n'accepte pas le texte ou la photo : on en fait une publication dans les Actus
+    if (souci != 'réseau' && (note.isNotEmpty || photo != null)) {
+      try {
+        final km = (widget.a['km'] as num?)?.toDouble() ?? 0, sec = (widget.a['seconds'] as num?)?.toInt() ?? 0;
+        await sb.from('posts').insert({
+          'body': note,
+          'media': [
+            if (photo != null) {'url': photo, 'video': estLienVideo(photo!)},
+            {'titre': 'Ma sortie : ${km2(km)} km en ${fmtTime(sec)}'},
+          ],
+        });
+        return true;
+      } on PostgrestException catch (e) {
+        souci = '$souci, ${e.code ?? e.message}';
+      } catch (_) {
+        souci = 'réseau';
+      }
+    }
+    if (mounted) {
+      setState(() => busy = false);
+      snack(souci == 'réseau' ? 'Pas de réseau : réessaie dans un moment, ton texte est gardé.' : 'Publication impossible ($souci). Réessaie dans un moment.');
+    }
+    return false;
   }
 
   Future<void> publish() async {
     final ok = await saveOnly();
     if (ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publié dans le Fil 🎉')));
+      snack('Publié dans les Actus 🎉');
       Navigator.pop(context);
     }
   }
@@ -901,15 +950,17 @@ class _PostEditorState extends State<PostEditor> {
         TextField(controller: ctl, maxLines: 4, minLines: 2, maxLength: 400, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: 'Raconte ta sortie : ${km2(km)} km en ${fmtTime(sec)}, comment c\u2019était ?', border: const OutlineInputBorder())),
         if (photo != null)
           Stack(children: [
-            ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network(photo!, height: 220, width: double.infinity, fit: BoxFit.cover)),
+            ClipRRect(borderRadius: BorderRadius.circular(14), child: estLienVideo(photo!) ? SizedBox(height: 300, width: double.infinity, child: PostVideo(key: ValueKey(photo), url: photo!)) : Image.network(photo!, height: 220, width: double.infinity, fit: BoxFit.cover)),
             Positioned(right: 6, top: 6, child: IconButton.filled(onPressed: () => setState(() => photo = null), icon: const Icon(Icons.close))),
           ]),
         const SizedBox(height: 8),
         Row(children: [
-          Expanded(child: OutlinedButton.icon(onPressed: busy ? null : () => addPhoto(ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined), label: const Text('Photo'))),
+          Expanded(child: OutlinedButton.icon(onPressed: busy ? null : () => ajoute(() => ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 1600, maxHeight: 1600, imageQuality: 75)), icon: const Icon(Icons.photo_camera_outlined), label: const Text('Photo'))),
           const SizedBox(width: 10),
-          Expanded(child: OutlinedButton.icon(onPressed: busy ? null : () => addPhoto(ImageSource.gallery), icon: const Icon(Icons.photo_library_outlined), label: const Text('Galerie'))),
+          Expanded(child: OutlinedButton.icon(onPressed: busy ? null : () => ajoute(() => ImagePicker().pickVideo(source: ImageSource.camera, maxDuration: const Duration(seconds: 60))), icon: const Icon(Icons.videocam_outlined), label: const Text('Vidéo'))),
         ]),
+        const SizedBox(height: 10),
+        SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: busy ? null : () => ajoute(() => ImagePicker().pickMedia(maxWidth: 1600, maxHeight: 1600, imageQuality: 75)), icon: const Icon(Icons.photo_library_outlined), label: const Text('Choisir dans la galerie (photo ou vidéo)'))),
         const SizedBox(height: 16),
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: kYellow, padding: const EdgeInsets.symmetric(vertical: 14)),
@@ -988,7 +1039,10 @@ class ActivityCard extends StatelessWidget {
               child: Row(children: [
                 if (trace.length > 1) Expanded(child: IgnorePointer(child: RouteMap(points: trace, height: 190))),
                 if (trace.length > 1 && a['photo'] != null) const SizedBox(width: 3),
-                if (a['photo'] != null) Expanded(child: Image.network('${a['photo']}', fit: BoxFit.cover, height: 190, errorBuilder: (_, __, ___) => const SizedBox())),
+                if (a['photo'] != null) Expanded(
+                    child: estLienVideo('${a['photo']}')
+                        ? Container(height: 190, color: kAsphalt, child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.play_circle_fill, color: Colors.white, size: 54), SizedBox(height: 4), Text('Voir la vidéo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700))]))
+                        : Image.network('${a['photo']}', fit: BoxFit.cover, height: 190, errorBuilder: (_, __, ___) => const SizedBox())),
               ]),
             ),
           Row(children: [

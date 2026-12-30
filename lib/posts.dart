@@ -11,7 +11,7 @@ import 'past_runs.dart';
 import 'social.dart';
 import 'village.dart' show ago;
 
-const _maxFichier = 50 * 1024 * 1024; // limite du serveur, par fichier
+const maxFichier = 50 * 1024 * 1024; // limite du serveur, par fichier
 const _maxMedias = 6;
 
 class Post {
@@ -130,10 +130,13 @@ Future<Set<String>?> choisirMembres(BuildContext context, Set<String> deja, {Set
   );
 }
 
-bool _estVideo(XFile x) {
+bool estVideo(XFile x) {
   if (x.mimeType?.startsWith('video') ?? false) return true;
   return const {'mov', 'mp4', 'm4v', '3gp', 'webm', 'mkv', 'avi'}.contains(x.path.split('.').last.toLowerCase());
 }
+
+/// Même question pour un fichier déjà en ligne
+bool estLienVideo(String url) => const {'mov', 'mp4', 'm4v', '3gp', 'webm', 'mkv', 'avi'}.contains(url.split('?').first.split('.').last.toLowerCase());
 
 /// Écrire une publication : un mot, des photos, des vidéos. Renvoie true si c'est publié.
 class NewPostPage extends StatefulWidget {
@@ -172,7 +175,7 @@ class _NewPostPageState extends State<NewPostPage> {
           snack('$_maxMedias photos et vidéos maximum.');
           break;
         }
-        if (await x.length() > _maxFichier) {
+        if (await x.length() > maxFichier) {
           snack('Vidéo trop lourde (50 Mo maximum). Raccourcis-la dans Photos, puis réessaie.');
           continue;
         }
@@ -193,7 +196,7 @@ class _NewPostPageState extends State<NewPostPage> {
       final media = <Map<String, dynamic>>[];
       for (var i = 0; i < files.length; i++) {
         setState(() => etat = 'Envoi ${i + 1} sur ${files.length}…');
-        final x = files[i], video = _estVideo(x);
+        final x = files[i], video = estVideo(x);
         final ext = x.path.contains('.') ? x.path.split('.').last.toLowerCase() : (video ? 'mp4' : 'jpg');
         final type = video
             ? (ext == 'mov' ? 'video/quicktime' : ext == 'webm' ? 'video/webm' : ext == '3gp' ? 'video/3gpp' : 'video/mp4')
@@ -334,7 +337,7 @@ class _NewPostPageState extends State<NewPostPage> {
                 itemBuilder: (_, i) => Stack(children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(14),
-                    child: _estVideo(files[i])
+                    child: estVideo(files[i])
                         ? Container(width: 130, height: 130, color: const Color(0xFF2A2D32), child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.videocam, color: Colors.white, size: 36), Text('Vidéo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700))]))
                         : Image.file(File(files[i].path), width: 130, height: 130, fit: BoxFit.cover, cacheWidth: 400),
                   ),
