@@ -30,10 +30,11 @@ String nomEtape(Etape e) => switch (e.type) {
 
 /// Le coach pendant la course : annonce les étapes et corrige l'allure dans les écouteurs
 class CoachLive {
-  CoachLive(this.seance, this.allure, [this.visee = 0, this.bpmFacile = 0]) : etapes = etapesDe(seance);
+  CoachLive(this.seance, this.allure, [this.visee = 0, this.bpmFacile = 0, this.viteVisee = 0]) : etapes = etapesDe(seance);
   final Seance seance;
   final double allure; // allure moyenne récente en s/km (0 : inconnue)
   final double visee; // allure soutenue visée ce jour (0 : pas d'objectif de vitesse)
+  final double viteVisee; // allure à battre pendant les minutes rapides
   final int bpmFacile; // cœur à ne pas dépasser en allure facile (0 : inconnu)
   final List<Etape> etapes;
   int _haut = 0; // secondes de suite au-dessus
@@ -121,7 +122,7 @@ class CoachLive {
     final p = ds / dm * 1000 / allure; // 1 = allure habituelle, moins = plus vite
     final v = visee > 0 ? ds / dm * 1000 / visee : 0.0; // comparé à l'objectif de vitesse
     final mot = switch (e.type) {
-      'vite' when visee > 0 => v > 1 ? 'Plus vite, si tu te sens bien !' : null,
+      'vite' when viteVisee > 0 => ds / dm * 1000 > viteVisee ? 'Plus vite, si tu te sens bien !' : null,
       'soutenu' when visee > 0 => v < .95 ? 'Un peu moins vite, garde de la réserve.' : v > 1.04 ? 'Accélère un tout petit peu.' : 'Parfait, tu es à la bonne allure.',
       'vite' => p > .93 ? 'Plus vite, si tu te sens bien !' : null,
       'soutenu' => p < .84 ? 'Un peu moins vite, garde de la réserve.' : p > .98 ? 'Accélère un tout petit peu.' : null,

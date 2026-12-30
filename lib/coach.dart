@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/cupertino.dart' show CupertinoTimerPicker, CupertinoTimerPickerMode;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'boucles.dart';
@@ -19,6 +20,10 @@ class CoachStore {
   static List<Fait> faits = [];
   static Niveau niveau = const Niveau(0, 0);
   static double allure = 0; // allure moyenne des 5 dernières sorties (s/km)
+  static List<(double, double)> chronos = []; // (km, s) des sorties d'au moins 3 km, 8 dernières semaines
+
+  /// Temps probable aujourd'hui sur [km] (0 : inconnu)
+  static double actuel(double km) => chronos.isEmpty ? 0 : chronos.map((c) => predire(c.$1, c.$2, km)).reduce(math.min);
   static double meilleure = 0; // meilleure allure sur au moins 3 km, 8 dernières semaines (s/km)
   /// Sorties avec le cœur mesuré, de la plus ancienne à la plus récente : (bpm, battements par km)
   static List<(int, double)> coeur = [];
@@ -49,6 +54,10 @@ class CoachStore {
           if (((x['km'] as num?) ?? 0) >= 3 && ((x['seconds'] as num?) ?? 0) > 0 && DateTime.parse('${x['created_at']}').isAfter(lim))
             (x['seconds'] as num) / (x['km'] as num),
       ].where((a) => a >= 165).toList(); // plus vite que 2'45 : c'était du vélo ou une erreur GPS
+      chronos = [
+        for (final x in r)
+          if (((x['km'] as num?) ?? 0) >= 3 && ((x['seconds'] as num?) ?? 0) / (x['km'] as num) >= 165 && DateTime.parse('${x['created_at']}').isAfter(lim)) ((x['km'] as num).toDouble(), (x['seconds'] as num).toDouble()),
+      ];
       meilleure = rap.isEmpty ? 0 : rap.reduce(math.min).toDouble();
       final cu = [for (final x in r) if (x['bpm'] is num && ((x['km'] as num?) ?? 0) >= 2 && ((x['seconds'] as num?) ?? 0) > 0 && DateTime.parse('${x['created_at']}').isAfter(lim)) x];
       coeur = [for (final x in cu.reversed) ((x['bpm'] as num).round(), (x['bpm'] as num) * (x['seconds'] as num) / 60 / (x['km'] as num))];
@@ -436,6 +445,50 @@ class _CoachPageState extends State<CoachPage> {
     );
   }
 
+  Future<void> fixerTemps(Plan p) async {
+    final t = await demanderTemps(context, p.kmCourse, p.titre, p.fin);
+    if (t == null) return;
+    p.viser(t, CoachStore.actuel(p.kmCourse), jour(DateTime.now()));
+    // la méthode change : on refait la suite, sans toucher à la séance du jour
+    construire(p, CoachStore.niveau, plusJours(jour(DateTime.now()), 1));
+    p.conseil = t == 0 ? 'Objectif : finir avec le sourire. Surtout de l\u2019endurance, peu de vitesse.' : 'Objectif ${ditTemps(t)} : j\u2019ajoute des blocs à l\u2019allure de ta course.';
+    CoachStore.messages = [];
+    await CoachStore.garder(p);
+    if (mounted) setState(() {});
+  }
+
+  /// Temps visé à la course, comparé à ce que tu vaux aujourd'hui
+  Widget carteTemps(Plan p) {
+    if (p.temps < 0) {
+      return Glass(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('En combien de temps veux-tu la faire ?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+          const SizedBox(height: 4),
+          const Text('Juste finir ou viser un chrono : les séances ne sont pas les mêmes.', style: TextStyle(color: kMuted)),
+          const SizedBox(height: 10),
+          FilledButton.icon(onPressed: () => fixerTemps(p), icon: const Icon(Icons.timer), label: const Text('Choisir mon objectif')),
+        ]),
+      );
+    }
+    final a = CoachStore.actuel(p.kmCourse), sem = math.max(0, joursEntre(DateTime.now(), p.fin)) / 7;
+    Widget v(String t, String x, {bool fort = false}) => Expanded(child: Column(children: [Text(x, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: fort ? kYellow : null)), Text(t, textAlign: TextAlign.center, style: const TextStyle(color: kMuted, fontSize: 12.5))]));
+    return Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(child: Text('Mon chrono', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18))),
+          TextButton(onPressed: () => fixerTemps(p), child: const Text('Modifier')),
+        ]),
+        Row(children: [
+          v('estimé aujourd\u2019hui', a > 0 ? ditTemps(a.round()) : '—'),
+          v('objectif', p.temps == 0 ? 'Finir' : ditTemps(p.temps), fort: true),
+          if (p.temps > 0) v('allure de course', '${fmtPace(p.temps / p.kmCourse)} /km'),
+        ]),
+        const SizedBox(height: 8),
+        Text(p.temps == 0 ? 'On travaille surtout l\u2019endurance, sans pression du chrono.' : avisTemps(p.temps, a, sem).$2, style: const TextStyle(color: kMuted, height: 1.35)),
+      ]),
+    );
+  }
+
   /// Étapes vers la course : on voit quand la distance est courue pour la première fois
   Widget carteEtapes(Plan p) {
     final l = etapesCles(p), auj = jour(DateTime.now());
@@ -531,6 +584,10 @@ class _CoachPageState extends State<CoachPage> {
       if (d == null || !mounted) return;
       final n = Plan(objectif: p.objectif, fin: jour(d), jours: p.jours, debut: p.debut)
         ..bilan = p.bilan
+        ..temps = p.temps
+        ..gain = p.gain
+        ..depart = p.depart
+        ..gainDepuis = p.gainDepuis
         ..pause = p.pause
         ..rythme = p.rythme
         ..seances = [for (final s in p.seances) if (s.type != 'course') s];
@@ -654,8 +711,8 @@ class _CoachPageState extends State<CoachPage> {
         ]),
         const SizedBox(height: 10),
         Text(s.detail, style: const TextStyle(height: 1.35)),
-        if (p.gain > 0 && s.type == 'allure') Text('Allure visée : environ ${fmtPace(p.allureVisee(s.date))} /km pendant les blocs.', style: const TextStyle(fontWeight: FontWeight.w700, height: 1.5)),
-        if (p.gain > 0 && s.type == 'fractionne') Text('Pendant les minutes vite : plus vite que ${fmtPace(p.allureVisee(s.date))} /km.', style: const TextStyle(fontWeight: FontWeight.w700, height: 1.5)),
+        if (p.allureVisee(s.date) > 0 && s.type == 'allure') Text('Allure visée : environ ${fmtPace(p.allureVisee(s.date))} /km pendant les blocs.', style: const TextStyle(fontWeight: FontWeight.w700, height: 1.5)),
+        if (p.allureVisee(s.date) > 0 && s.type == 'fractionne') Text('Pendant les minutes vite : plus vite que ${fmtPace(p.allureVite(s.date))} /km.', style: const TextStyle(fontWeight: FontWeight.w700, height: 1.5)),
         const SizedBox(height: 10),
         if (s.etat == 'faite') ...[
           const Text('✅ Faite ! Comment c\u2019était ?', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -703,7 +760,7 @@ class _CoachPageState extends State<CoachPage> {
               for (final s in seancesAuj) carte(p, s),
               const SizedBox(height: 12),
               carteSemaine(p),
-              if (p.course && !auj.isAfter(p.fin)) ...[const SizedBox(height: 12), carteEtapes(p)],
+              if (p.course && !auj.isAfter(p.fin)) ...[const SizedBox(height: 12), carteTemps(p), const SizedBox(height: 12), carteEtapes(p)],
               if (p.objectif == 'cardio') ...[const SizedBox(height: 12), carteCoeur()],
               if (p.objectif == 'vite' && !auj.isAfter(p.fin)) ...[const SizedBox(height: 12), carteVitesse(p)],
               const SizedBox(height: 12),
@@ -730,6 +787,73 @@ class _CoachPageState extends State<CoachPage> {
           );
         },
       );
+}
+
+/// « 1 h 52 » ou « 48 min »
+String ditTemps(int s) {
+  final m = (s / 60).round();
+  return m >= 60 ? '${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}' : '$m min';
+}
+
+/// Demande le temps visé : 0 pour « juste finir », null si annulé
+Future<int?> demanderTemps(BuildContext context, double km, String nom, DateTime date) {
+  final a = CoachStore.actuel(km), sem = math.max(0, joursEntre(DateTime.now(), date)) / 7;
+  return showModalBottomSheet<int>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (c) => _FeuilleTemps(km, nom, a, sem),
+  );
+}
+
+class _FeuilleTemps extends StatefulWidget {
+  const _FeuilleTemps(this.km, this.nom, this.actuel, this.sem);
+  final double km, actuel, sem;
+  final String nom;
+  @override
+  State<_FeuilleTemps> createState() => _FeuilleTempsState();
+}
+
+class _FeuilleTempsState extends State<_FeuilleTemps> {
+  bool perso = false;
+  late int s = (((widget.actuel > 0 ? widget.actuel * (1 - gainRealiste(widget.sem)) : widget.km * 390) / 60).round() * 60);
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.actuel;
+    Widget ligne(String t, String d, VoidCallback f, [IconData? i]) => ListTile(leading: Icon(i ?? Icons.timer, color: kYellow), title: Text(t, style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: Text(d), onTap: f);
+    final (code, avis) = avisTemps(s, a, widget.sem);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          CoachParle(perso ? avis : a > 0 ? 'D\u2019après tes sorties, tu vaux environ ${ditTemps(a.round())} sur ${widget.nom.toLowerCase()}. Tu veux viser quoi ?' : 'En combien de temps veux-tu le faire ? Je n\u2019ai pas encore assez de sorties pour estimer ton niveau.'),
+          const SizedBox(height: 8),
+          if (!perso) ...[
+            ligne('Juste finir', 'Endurance avant tout, sans pression du chrono', () => Navigator.pop(context, 0), Icons.sentiment_satisfied_alt),
+            if (a > 0)
+              for (final n in niveauxGain)
+                Builder(builder: (_) {
+                  final t = (a * (1 - n.$2 * gainRealiste(widget.sem)) / 60).round() * 60;
+                  return ligne('${n.$1} : ${ditTemps(t)}', '${n.$3} · ${fmtPace(t / widget.km)} /km', () => Navigator.pop(context, t));
+                }),
+            ligne('Choisir mon temps', 'Tu as un chrono précis en tête', () => setState(() => perso = true), Icons.edit),
+            const Text('Estimation calculée d\u2019après tes sorties d\u2019entraînement : le jour J, le parcours, la météo et la forme changent tout.', style: TextStyle(color: kMuted, fontSize: 12.5)),
+          ] else ...[
+            SizedBox(height: 170, child: CupertinoTimerPicker(mode: CupertinoTimerPickerMode.hm, initialTimerDuration: Duration(seconds: s), onTimerDurationChanged: (d) => setState(() => s = d.inSeconds))),
+            Text(s > 0 ? 'Soit ${fmtPace(s / widget.km)} /km' : '', style: TextStyle(fontWeight: FontWeight.w800, color: code == 'non' ? kOrange : null)),
+            const SizedBox(height: 10),
+            Row(children: [
+              TextButton(onPressed: () => setState(() => perso = false), child: const Text('Retour')),
+              const Spacer(),
+              // plus vite que le record du monde : c'est une erreur de saisie
+              FilledButton(onPressed: s / widget.km < 150 ? null : () => Navigator.pop(context, s), child: Text(code == 'non' ? 'Viser quand même' : 'Valider')),
+            ]),
+          ],
+        ]),
+      ),
+    );
+  }
 }
 
 /// « 5 minutes 40 au kilomètre », pour la voix
@@ -857,6 +981,15 @@ class _CoachQuestionsState extends State<CoachQuestions> {
   DateTime? date;
   int semaines = 8;
   int gain = 1; // choix dans niveauxGain
+  int? temps; // temps visé à la course (0 : juste finir)
+
+  Future<bool> choisirTemps() async {
+    final o = objectifsCourse.firstWhere((o) => o.$1 == objectif);
+    final t = await demanderTemps(context, o.$2, o.$3, date!);
+    if (t == null || !mounted) return false;
+    setState(() => temps = t);
+    return true;
+  }
   int nb = 3;
   List<int> jours = joursConseilles(3);
   bool occupe = false;
@@ -865,11 +998,13 @@ class _CoachQuestionsState extends State<CoachQuestions> {
 
   Plan _plan() {
     final auj = jour(DateTime.now());
-    return Plan(objectif: objectif!, fin: course ? jour(date!) : plusJours(lundi(auj), semaines * 7 - 1), jours: [...jours]..sort(), debut: auj)
+    final p = Plan(objectif: objectif!, fin: course ? jour(date!) : plusJours(lundi(auj), semaines * 7 - 1), jours: [...jours]..sort(), debut: auj)
       ..bilan = lundi(auj)
       ..gain = objectif == 'vite' && CoachStore.meilleure > 0 ? niveauxGain[gain].$2 * gainRealiste(semaines.toDouble()) : 0
       ..depart = CoachStore.meilleure
       ..gainDepuis = auj;
+    if (course) p.viser(temps ?? 0, CoachStore.actuel(p.kmCourse), auj);
+    return p;
   }
 
   double _construire(Plan p) {
@@ -959,16 +1094,28 @@ class _CoachQuestionsState extends State<CoachQuestions> {
             }),
           ],
           if (etape == 1 && course) ...[
-            Wrap(spacing: 8, runSpacing: 4, children: [for (final o in objectifsCourse) ChoiceChip(label: Text(o.$3), selected: objectif == o.$1, onSelected: (_) => setState(() => objectif = o.$1))]),
+            Wrap(spacing: 8, runSpacing: 4, children: [for (final o in objectifsCourse) ChoiceChip(label: Text(o.$3), selected: objectif == o.$1, onSelected: (_) => setState(() {
+              objectif = o.$1;
+              temps = null;
+            }))]),
             const SizedBox(height: 14),
             OutlinedButton.icon(
               onPressed: () async {
                 final d = await pickDate(context, date ?? plusJours(DateTime.now(), 70));
-                if (d != null && mounted) setState(() => date = d);
+                if (d != null && mounted) {
+                  setState(() {
+                    date = d;
+                    temps = null;
+                  });
+                }
               },
               icon: const Icon(Icons.event),
               label: Text(date == null ? 'Choisir la date de la course' : 'Course le ${date!.day} ${kMonthsLong[date!.month - 1]} ${date!.year}'),
             ),
+            if (objectif != null && date != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(onPressed: choisirTemps, icon: const Icon(Icons.timer), label: Text(temps == null ? 'En combien de temps ?' : temps == 0 ? 'Objectif : juste finir' : 'Objectif : ${ditTemps(temps!)}')),
+            ],
           ],
           if (etape == 1 && !course) ...[
             for (final o in objectifsProgres) choix(objectif == o.$1, o.$2, o.$3, o.$4, () => objectif = o.$1),
@@ -1019,7 +1166,14 @@ class _CoachQuestionsState extends State<CoachQuestions> {
             Row(children: [
               TextButton(onPressed: () => setState(() => etape--), child: const Text('Retour')),
               const Spacer(),
-              FilledButton(onPressed: !ok || occupe ? null : () => etape < 3 ? setState(() => etape++) : valider(), child: Text(etape < 3 ? 'Suivant' : 'C\u2019est parti !')),
+              FilledButton(onPressed: !ok || occupe
+                      ? null
+                      : () async {
+                          // le coach demande toujours le chrono visé avant de continuer
+                          if (etape == 1 && course && temps == null && !await choisirTemps()) return;
+                          if (!mounted) return;
+                          etape < 3 ? setState(() => etape++) : valider();
+                        }, child: Text(etape < 3 ? 'Suivant' : 'C\u2019est parti !')),
             ]),
         ]),
       ),

@@ -90,14 +90,31 @@ class Plan {
   double depart = 0; // allure de référence au moment où l'objectif est fixé (s/km)
   DateTime? gainDepuis;
 
+  int temps = -1; // temps visé à la course en secondes ; 0 : juste finir ; -1 : pas encore demandé
+
+  /// Fixe le temps visé à la course, à partir de ce que la personne vaut aujourd'hui sur la distance ([actuel], 0 si inconnu)
+  void viser(int secondes, double actuel, DateTime auj) {
+    temps = secondes;
+    final but = kmCourse == 0 ? 0.0 : secondes / kmCourse;
+    depart = secondes <= 0 ? 0 : actuel > 0 ? math.max(actuel / kmCourse, but) : but;
+    gain = depart <= 0 ? 0 : 1 - but / depart;
+    gainDepuis = auj;
+  }
+
+  /// Blocs d'allure : un peu plus lents que la course sur 5 et 10 km, un peu plus vite pour un marathon
+  double get _bloc => switch (objectif) { '5' => 1.06, '10' => 1.03, 'marathon' => .97, _ => 1.0 };
+
+  /// Allure à battre pendant les minutes rapides du fractionné
+  double allureVite(DateTime d) => allureVisee(d) * (course ? .93 : 1);
+
   /// Allure à atteindre à la fin du programme (s/km)
   double get allureFinale => depart * (1 - gain);
 
   /// Allure soutenue visée ce jour-là : on s'en approche petit à petit
   double allureVisee(DateTime d) {
-    if (gain <= 0 || depart <= 0) return 0;
+    if (depart <= 0 || (gain <= 0 && temps <= 0)) return 0;
     final a = gainDepuis ?? debut, t = math.max(1, joursEntre(a, fin));
-    return depart * (1 - gain * (joursEntre(a, d) / t).clamp(0.0, 1.0));
+    return depart * (1 - gain * (joursEntre(a, d) / t).clamp(0.0, 1.0)) * _bloc;
   }
 
   double get kmCourse => objectifsCourse.where((o) => o.$1 == objectif).firstOrNull?.$2 ?? 0;
@@ -106,7 +123,7 @@ class Plan {
 
   Map<String, dynamic> toJson() => {
         'o': objectif, 'f': fin.toIso8601String(), 'j': jours, 'd': debut.toIso8601String(), 'b': bilan?.toIso8601String(), 'p': pause?.toIso8601String(), //
-        'c': conseil, 'y': rythme, 'v': version, 'g': gain, 'a': depart, 'q': gainDepuis?.toIso8601String(), 's': [for (final s in seances) s.toJson()],
+        'c': conseil, 'y': rythme, 'v': version, 'h': temps, 'g': gain, 'a': depart, 'q': gainDepuis?.toIso8601String(), 's': [for (final s in seances) s.toJson()],
       };
   static Plan fromJson(Map j) => Plan(objectif: '${j['o']}', fin: jour(DateTime.parse('${j['f']}')), jours: [for (final x in j['j'] as List) (x as num).toInt()], debut: jour(DateTime.parse('${j['d']}')))
     ..bilan = j['b'] == null ? null : jour(DateTime.parse('${j['b']}'))
@@ -114,6 +131,7 @@ class Plan {
     ..conseil = '${j['c'] ?? ''}'
     ..rythme = '${j['y'] ?? 'garde'}'
     ..version = (j['v'] as num?)?.toInt() ?? 1
+    ..temps = (j['h'] as num?)?.toInt() ?? -1
     ..gain = (j['g'] as num?)?.toDouble() ?? 0
     ..depart = (j['a'] as num?)?.toDouble() ?? 0
     ..gainDepuis = j['q'] == null ? null : jour(DateTime.parse('${j['q']}'))
@@ -145,6 +163,20 @@ double gainRealiste(double semaines) {
   return .05;
 }
 
+/// Temps probable sur [km] d'après une sortie de [k] km en [s] secondes (formule de Riegel, exposant 1,06)
+double predire(double k, double s, double km) => s * math.pow(km / k, 1.06);
+
+/// Avis honnête sur un temps visé : (code, phrase)
+(String, String) avisTemps(int vise, double actuel, double semaines) {
+  if (actuel <= 0) return ('?', 'Je n\u2019ai pas encore de sortie de 3 km pour juger. On ajustera après tes prochaines sorties.');
+  final g = 1 - vise / actuel, r = gainRealiste(semaines);
+  if (g <= 0) return ('ok', 'À ta portée dès maintenant si tu tiens la distance. On travaille surtout l\u2019endurance.');
+  if (g <= r * .6 + .0001) return ('ok', 'Objectif prudent : très faisable en suivant les séances.');
+  if (g <= r + .0001) return ('ok', 'Objectif réaliste avec le temps que tu as.');
+  if (g <= r * 1.4 + .0001) return ('dur', 'Objectif ambitieux : possible, mais pas garanti.');
+  return ('non', 'Trop rapide par rapport à tes sorties actuelles. Vise plutôt un palier, et on relèvera l\u2019objectif si tes stats montent.');
+}
+
 /// (nom, part du gain réaliste, explication)
 const niveauxGain = <(String, double, String)>[
   ('Prudent', .6, 'Presque sûr si tu suis les séances'),
@@ -174,7 +206,7 @@ double construire(Plan p, Niveau niv, DateTime depuis) {
   // séance rapide : jamais la veille ni le lendemain de la sortie longue ou d'une autre séance dure
   final rapides = <int>[];
   final libres = [for (final j in jours) if (j != longJour) j]..sort((a, b) => _ecart(b, longJour).compareTo(_ecart(a, longJour)));
-  final maxRapides = jours.length < (p.objectif == 'cardio' ? 4 : 3) ? 0 : (p.objectif == 'vite' && jours.length >= 4 ? 2 : 1);
+  final maxRapides = jours.length < (p.objectif == 'cardio' ? 4 : 3) ? 0 : ((p.objectif == 'vite' || p.course && p.temps > 0 && p.gain >= .035 && niv.kmSemaine >= 20) && jours.length >= 4 ? 2 : 1);
   for (final j in libres) {
     if (rapides.length < maxRapides && _ecart(j, longJour) >= 2 && rapides.every((r) => _ecart(r, j) >= 2)) rapides.add(j);
   }
@@ -237,7 +269,7 @@ double construire(Plan p, Niveau niv, DateTime depuis) {
         s = Seance(d, 'footing', math.min(5, kmAutre == 0 ? 4 : kmAutre), 'Très tranquille, pour garder les jambes fraîches avant la course.');
       } else if (j == longJour) {
         s = Seance(d, 'longue', kmLong, 'À l\u2019aise du début à la fin : tu dois pouvoir parler. Emporte à boire au-delà d\u2019une heure.');
-      } else if (rapides.contains(j) && !legere && (niv.kmSemaine >= 12 || num >= 3)) {
+      } else if (rapides.contains(j) && !legere && !(p.course && p.temps == 0 && num.isOdd) && (niv.kmSemaine >= 12 || num >= 3)) {
         s = _rapide(d, num + (rapides.indexOf(j) == 1 ? 1 : 0), affute);
       } else if (_ecart(j, longJour) == 1 && jours.length >= 4) {
         s = Seance(d, 'recup', _demi(math.max(3, kmAutre * .7)), 'Récupération : tout doux, sans regarder le chrono.');
