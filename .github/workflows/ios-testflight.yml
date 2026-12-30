@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: ['README.md', '.github/workflows/check-builds.yml', '.github/workflows/deals.yml', 'tools/**']
+    paths-ignore: ['README.md', '.github/workflows/check-builds.yml', '.github/workflows/deals.yml', 'tools/**', 'test/**', '.github/workflows/boutons.yml', '.github/workflows/toutes-pages.yml']
 
 permissions:
   contents: write

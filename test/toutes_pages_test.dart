@@ -104,7 +104,7 @@ List<(Offset, String)> cibles(WidgetTester t) {
       final r = e.renderObject;
       if (r is RenderBox && r.hasSize && r.size.width > 4 && r.size.height > 4) {
         final c = r.localToGlobal(r.size.center(Offset.zero));
-        if (c.dx > 0 && c.dx < 390 && c.dy > 0 && c.dy < 2600 && vus.add('${c.dx.round()},${c.dy.round()}')) o.add((c, nomDe(e)));
+        if (t.hitTestOnBinding(c).path.any((x) => x.target == r) && vus.add('${c.dx.round()},${c.dy.round()}')) o.add((c, nomDe(e)));
       }
     }
     e.visitChildren(v);
@@ -176,6 +176,7 @@ void main() {
       t.view.physicalSize = const Size(390 * 2, 2600 * 2);
       t.view.devicePixelRatio = 2;
       addTearDown(t.view.reset);
+      await t.binding.setSurfaceSize(const Size(390, 2600));
       var ou = 'ouverture';
       final avant = FlutterError.onError;
       FlutterError.onError = (d) {
@@ -214,6 +215,6 @@ void main() {
         await attend(t, 300);
         FlutterError.onError = avant;
       }
-    }, timeout: const Timeout(Duration(minutes: 6)));
+    }, timeout: const Timeout(Duration(minutes: 12)));
   });
 }

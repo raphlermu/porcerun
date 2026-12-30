@@ -36,6 +36,7 @@ Future<void> ecran(WidgetTester t, Widget w) async {
   t.view.physicalSize = const Size(390 * 3, 844 * 3);
   t.view.devicePixelRatio = 3;
   addTearDown(t.view.reset);
+  await t.binding.setSurfaceSize(const Size(390, 844)); // la taille d'un iPhone
   final avant = FlutterError.onError;
   FlutterError.onError = (d) {
     final s = d.exceptionAsString();
@@ -168,7 +169,7 @@ void main() {
     }
   }
 
-  tearDownAll(() => debugPrint(ennuis.isEmpty ? 'RIEN NE DÉBORDE' : 'DÉBORDEMENTS : $ennuis'));
+  testWidgets('Rien ne dépasse de l\'écran', (t) async => expect(ennuis, isEmpty));
 }
 
 Future<bool> _garde(WidgetTester t, Future<bool> Function() f) async {

@@ -9,6 +9,9 @@ on:
       - '.github/workflows/check-builds.yml'
       - '.github/workflows/deals.yml'
       - 'tools/**'
+      - 'test/**'
+      - '.github/workflows/boutons.yml'
+      - '.github/workflows/toutes-pages.yml'
 
 permissions:
   contents: write
