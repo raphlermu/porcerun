@@ -170,16 +170,26 @@ class _FeedPageState extends State<FeedPage> {
     final c = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(tileColor: Colors.transparent, leading: Icon(Icons.add_a_photo, color: kYellow, size: 28), title: const Text('Une photo, une vidéo, un mot', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)), onTap: () => Navigator.pop(c, 0)),
           ListTile(tileColor: Colors.transparent, leading: Icon(Icons.directions_run, color: kYellow, size: 28), title: const Text('Une de mes sorties', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)), subtitle: const Text('Avec le tracé et le temps'), onTap: () => Navigator.pop(c, 1)),
+          const Divider(height: 12),
+          ListTile(tileColor: Colors.transparent, leading: Icon(Icons.event_available, color: kYellow, size: 28), title: const Text('Proposer une sortie', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)), subtitle: const Text('Courir à plusieurs'), onTap: () => Navigator.pop(c, 2)),
+          ListTile(tileColor: Colors.transparent, leading: Icon(Icons.celebration, color: kYellow, size: 28), title: const Text('Créer un événement', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)), subtitle: const Text('Nocturne, sortie à thème…'), onTap: () => Navigator.pop(c, 3)),
           const SizedBox(height: 8),
         ]),
       ),
     );
     if (!mounted || c == null) return;
     if (c == 0) return publier();
+    if (c >= 2) {
+      if (await ouvreProposition(context, c == 3) && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(c == 3 ? 'Événement publié ✅ Il est sur l\u2019accueil.' : 'Sortie publiée ✅ Elle est sur l\u2019accueil.')));
+      }
+      return;
+    }
     await sharePost(context);
     load();
   }

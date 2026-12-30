@@ -146,7 +146,7 @@ void main() {
   final ancienne = sortie(inscrit: true);
   final tout = <String, Widget Function()>{
     'Accueil complet': () => HomeShell(onReset: () {}),
-    'Courir': () => Scaffold(body: SafeArea(child: CourirPage(onProposer: () => appels++))),
+    'Courir': () => Scaffold(body: SafeArea(child: CourirPage(onProposer: (_) => appels++))),
     'Actus': () => const FeedPage(),
     'Messages': () => Scaffold(body: MessagesPage(onReset: () {})),
     'Membres': () => Scaffold(body: MessagesPage(onReset: () {}, members: true)),

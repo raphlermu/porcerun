@@ -476,6 +476,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
+  /// Formulaire de sortie ou d'événement ; une fois publié, retour à l'accueil où il s'affiche
+  Future<void> proposer(bool evenement) async {
+    if (await ouvreProposition(context, evenement) && mounted) setState(() => tab = 0);
+  }
+
   Future<void> plusMenu() async {
     final c = await showModalBottomSheet<int>(
       context: context,
@@ -498,8 +503,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       await sharePost(context);
       if (mounted) setState(() => tab = 1);
     } else if (c == 1 || c == 3) {
-      await Navigator.push(context, MaterialPageRoute(builder: (ctx) => Scaffold(appBar: AppBar(), body: SchedulePage(asEvent: c == 3, onPublished: () => Navigator.pop(ctx)))));
-      if (mounted) setState(() => tab = 0);
+      await proposer(c == 3);
     } else {
       await Navigator.push(context, MaterialPageRoute(builder: (_) => LiveScreen(run: Run(id: '', organizer: '', date: DateTime.now(), slot: '', km: 0, level: '', ids: <String>{}, joined: true), startAt: DateTime.now().add(const Duration(seconds: 5)))));
     }
@@ -528,7 +532,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         Expanded(child: RunsList(key: ValueKey(onlyMine), onChanged: () => setState(() {}), onlyMine: onlyMine, onMembers: goMembers)),
       ]),
       const FeedPage(inTab: true),
-      neuf ? CourirPage(onProposer: plusMenu) : const SizedBox(),
+      neuf ? CourirPage(onProposer: proposer) : const SizedBox(),
       MessagesPage(key: ValueKey('msg$openMembers'), onReset: widget.onReset, members: openMembers),
       ProfilePage(onReset: widget.onReset),
     ];
@@ -2169,6 +2173,10 @@ class ResultScreen extends StatelessWidget {
     );
   }
 }
+
+/// Renvoie true si la sortie a été publiée
+Future<bool> ouvreProposition(BuildContext context, bool evenement) async =>
+    await Navigator.push<bool>(context, MaterialPageRoute(builder: (ctx) => Scaffold(appBar: AppBar(), body: SchedulePage(asEvent: evenement, onPublished: () => Navigator.pop(ctx, true))))) ?? false;
 
 class SchedulePage extends StatefulWidget {
   const SchedulePage({super.key, required this.onPublished, this.edit, this.asEvent = false});

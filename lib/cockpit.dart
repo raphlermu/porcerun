@@ -359,7 +359,7 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
         ),
       ],
       const Rubrique('Prochaine sortie de groupe'),
-      if (runs.isNotEmpty) sortie(runs.first) else Glass(child: Text('Rien de prévu pour l\u2019instant. Propose une sortie depuis l\u2019onglet Courir !', style: TextStyle(color: doux(context), fontSize: 15))),
+      if (runs.isNotEmpty) sortie(runs.first) else Glass(child: Text('Rien de prévu pour l\u2019instant. Propose une sortie, en haut de l\u2019onglet Courir !', style: TextStyle(color: doux(context), fontSize: 15))),
       const Rubrique('Mes outils rapides'),
       rangee([
         ValueListenableBuilder<DateTime?>(valueListenable: santeLu, builder: (_, lu, __) => Tuile(Icons.sync, 'Synchroniser', lu == null ? 'Montre et Santé' : '✅ ${quandLu(lu)}', onTap: synchroniser)),
@@ -383,7 +383,9 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
 
 class CourirPage extends StatefulWidget {
   const CourirPage({super.key, required this.onProposer});
-  final VoidCallback onProposer;
+
+  /// true : événement, false : simple sortie
+  final void Function(bool) onProposer;
   @override
   State<CourirPage> createState() => _CourirPageState();
 }
@@ -478,6 +480,11 @@ class _CourirPageState extends State<CourirPage> {
               label: const FittedBox(fit: BoxFit.scaleDown, child: Text('DÉMARRER LA COURSE', maxLines: 1, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: .5))),
             ),
           ),
+          const Rubrique('Avec le village'),
+          rangee([
+            Tuile(Icons.event_available, 'Proposer une sortie', 'Courir à plusieurs', onTap: () => widget.onProposer(false)),
+            Tuile(Icons.celebration, 'Créer un événement', 'Nocturne, sortie à thème…', onTap: () => widget.onProposer(true)),
+          ]),
           const Rubrique('Modes'),
           rangee([
             ValueListenableBuilder<Plan?>(
@@ -500,18 +507,6 @@ class _CourirPageState extends State<CourirPage> {
             if (dexcom)
               ValueListenableBuilder<Glucose?>(valueListenable: glucoseNow, builder: (_, __, ___) => Tuile(Icons.water_drop, 'Dexcom', _glyc == null ? 'Pas de valeur récente' : '${_glyc!.label} mg/dL', actif: _glyc != null, onTap: () => ouvrirGlycemie(context))),
           ]),
-          const Rubrique('Avec le village'),
-          Glass(
-            padding: EdgeInsets.zero,
-            child: ListTile(
-              tileColor: Colors.transparent,
-              leading: Icon(Icons.event_available, color: kYellow, size: 30),
-              title: const Text('Proposer une sortie', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-              subtitle: const Text('Sortie de groupe, événement, ou partager une course'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: widget.onProposer,
-            ),
-          ),
         ]),
       ),
     ]);

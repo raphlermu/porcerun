@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:runapp/cockpit.dart';
 import 'package:runapp/data.dart';
+import 'package:runapp/intro.dart';
+import 'package:runapp/village.dart';
 import 'package:runapp/main.dart';
 import 'package:runapp/montre.dart';
 import 'package:runapp/prefs.dart';
@@ -93,7 +95,7 @@ void main() {
               child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: CockpitHaut(onReset: () {}, onMessages: () => rappels++, onActus: () => rappels++, onRun: (_) => rappels++, onChanged: () {}))));
-  Widget courir() => Scaffold(body: SafeArea(child: CourirPage(onProposer: () => rappels++)));
+  Widget courir() => Scaffold(body: SafeArea(child: CourirPage(onProposer: (_) => rappels++)));
 
   bool Function() reagit() {
     final n = pages.n, r = rappels;
@@ -119,7 +121,7 @@ void main() {
     });
   }
 
-  for (final nom in ['DÉMARRER LA COURSE', 'Mon coach', 'Créer ma boucle', 'Suivre un parcours', 'Radio', 'Chaussures', 'Proposer une sortie']) {
+  for (final nom in ['DÉMARRER LA COURSE', 'Mon coach', 'Créer ma boucle', 'Suivre un parcours', 'Radio', 'Chaussures', 'Proposer une sortie', 'Créer un événement']) {
     testWidgets('Courir : $nom', (t) async {
       await ecran(t, courir());
       await t.scrollUntilVisible(find.text(nom), 120, scrollable: find.byType(Scrollable).last);
@@ -131,6 +133,29 @@ void main() {
     final v = Prefs.voice.value;
     await t.scrollUntilVisible(find.text('Voix du coach'), 120, scrollable: find.byType(Scrollable).last);
     expect(await appuie(t, find.text('Voix du coach'), () => Prefs.voice.value != v), isTrue);
+  });
+
+  testWidgets('Actus : Publier propose aussi une sortie et un événement', (t) async {
+    await ecran(t, const FeedPage());
+    await _garde(t, () async {
+      await t.tap(find.text('Publier').first);
+      await attend(t);
+      expect(find.text('Créer un événement'), findsOneWidget);
+      await t.tap(find.text('Proposer une sortie'));
+      await attend(t);
+      expect(find.byType(SchedulePage), findsOneWidget);
+      return true;
+    });
+  });
+  testWidgets('La présentation ne se passe pas', (t) async {
+    await t.pumpWidget(MaterialApp(home: Builder(builder: (c) => TextButton(onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const IntroVideoPage())), child: const Text('ouvre')))));
+    await t.tap(find.text('ouvre'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    if (find.byType(IntroVideoPage).evaluate().isNotEmpty) {
+      expect(find.text('Passer'), findsNothing);
+    }
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('Profil : mes chaussures', (t) async {

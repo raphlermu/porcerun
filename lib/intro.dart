@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
@@ -43,15 +44,19 @@ class IntroVideoPage extends StatefulWidget {
   State<IntroVideoPage> createState() => _IntroVideoPageState();
 }
 
-class _IntroVideoPageState extends State<IntroVideoPage> {
+class _IntroVideoPageState extends State<IntroVideoPage> with WidgetsBindingObserver {
   late final VideoPlayerController c;
   bool ready = false;
   bool done = false;
   bool parti = false;
 
-  /// Un appui n'importe où, ou le bouton, ferme la vidéo (une seule fois)
+  Timer? secours;
+
+  /// La présentation se regarde jusqu'au bout ; les autres vidéos se passent d'un appui
+  bool get libre => widget.canSkip || done;
+
   void fermer() {
-    if (parti) return;
+    if (parti || !libre) return;
     parti = true;
     Navigator.pop(context, true);
   }
@@ -59,12 +64,17 @@ class _IntroVideoPageState extends State<IntroVideoPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     c = VideoPlayerController.asset(widget.asset, videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
     c.initialize().then((_) {
       if (!mounted) return;
       setState(() => ready = true);
       c.setVolume(0);
       c.play();
+      // jamais bloqué devant l'écran si la lecture se fige
+      secours = Timer(c.value.duration + const Duration(seconds: 30), () {
+        if (mounted) setState(() => done = true);
+      });
     }).catchError((_) {
       if (!mounted || parti) return;
       parti = true;
@@ -72,14 +82,23 @@ class _IntroVideoPageState extends State<IntroVideoPage> {
     });
     c.addListener(() {
       final v = c.value;
+      if (v.hasError && !done && mounted) setState(() => done = true);
       if (!done && v.isInitialized && v.duration.inMilliseconds > 0 && v.position.inMilliseconds >= v.duration.inMilliseconds - 150) {
         if (mounted) setState(() => done = true);
       }
     });
   }
 
+  // de retour dans l'appli : la vidéo reprend là où elle en était
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed && ready && !done) c.play();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    secours?.cancel();
     c.dispose();
     super.dispose();
   }
@@ -110,8 +129,8 @@ class _IntroVideoPageState extends State<IntroVideoPage> {
                 height: 52,
                 child: FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: kOrange, disabledBackgroundColor: Colors.white12),
-                  onPressed: fermer,
-                  child: Text(done ? 'C’est parti !' : 'Passer', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  onPressed: libre ? fermer : null,
+                  child: Text(done ? 'C’est parti !' : widget.canSkip ? 'Passer' : 'Présentation d’une minute…', style: TextStyle(color: libre ? null : Colors.white70, fontWeight: FontWeight.w800, fontSize: 16)),
                 ),
               ),
             ),

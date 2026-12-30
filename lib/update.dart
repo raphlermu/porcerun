@@ -63,7 +63,8 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Synchroniser : une fenêtre montre la recherche, le résultat et la dernière course trouvée',
+  'Synchroniser : une fenêtre montre le résultat, et si rien n\u2019arrive de ta montre, une page te dit pourquoi et quoi faire',
+  'Proposer une sortie ou créer un événement : en haut de Courir, ou dans Actus › Publier',
   'Nouvelle présentation : accueil avec ta semaine et le podium, onglet Courir avec la carte. Tu préfères l\u2019ancienne ? Préférences › Présentation',
   'Partager ma sortie : ajoute une photo ou une vidéo, et l\u2019erreur « Publication impossible » est réparée',
   'Ton coach gratuit est là (bouton Courir) : il te prépare à une course ou te fait progresser, avec un calendrier qui s\u2019adapte à tes vraies sorties',
@@ -82,7 +83,7 @@ const kWhatsNew = <String>[
   'Vie privée : ton départ et ton arrivée sont aussi cachés sur les parcours que tu partages et sur ta position en direct',
   'Départ de course : la carte s\u2019affiche en grand dès le compte à rebours, centrée sur toi',
   'Créer ma boucle : le parcours évite de longer les routes, sauf s\u2019il n\u2019y a pas d\u2019autre passage',
-  'Un appui sur l\u2019écran ferme les vidéos de démarrage et de présentation',
+  'Un appui sur l\u2019écran ferme l\u2019animation de démarrage',
   'Fin de course sans réseau : ta course est gardée sur ton téléphone et s\u2019envoie toute seule',
   'Les courses de ta montre arrivent dès que tu reviens dans l\u2019appli ; bouton « Synchroniser mes sorties » dans Profil',
   'Encouragements : un bandeau sur l\u2019accueil montre qui court ; écris un mot ou envoie un vocal, il l\u2019entend en courant',
