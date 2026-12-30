@@ -920,7 +920,10 @@ Future<void> sharePost(BuildContext context) async {
   try {
     final r = await sb.from('activities').select('id,user_id,km,seconds,created_at,sport,source,trace,note,photo').eq('user_id', uid).order('created_at', ascending: false).limit(40);
     mine = [for (final x in dedupeActs(r)) if (x['sport'] != 'marche') x].take(15).toList();
-  } catch (_) {}
+  } catch (_) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Impossible de charger tes sorties : vérifie ta connexion.')));
+    return;
+  }
   if (!context.mounted) return;
   if (mine.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Aucune sortie à partager pour l\u2019instant : va courir 🏃')));

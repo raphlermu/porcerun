@@ -114,6 +114,15 @@ List<(Offset, String)> cibles(WidgetTester t) {
   return o;
 }
 
+/// L'appli oublie le profil quand le serveur ne répond pas : on le remet avant chaque page
+void remet() {
+  me = moi();
+    people = {'moi': me!, 'autre': Profile(id: 'autre', prenom: 'Un', nom: 'Autre', age: 40, niveau: 'Débutant', admin: true)};
+    runs
+      ..clear()
+      ..add(sortie());
+}
+
 void main() {
   final b = LiveTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -130,11 +139,7 @@ void main() {
       return Future.value(const StandardMethodCodec().encodeSuccessEnvelope(null));
     };
     await Supabase.initialize(url: 'http://localhost:1', anonKey: 'essai');
-    me = moi();
-    people = {'moi': me!, 'autre': Profile(id: 'autre', prenom: 'Un', nom: 'Autre', age: 40, niveau: 'Débutant', admin: true)};
-    runs
-      ..clear()
-      ..add(sortie());
+    remet();
   });
 
 
@@ -185,6 +190,7 @@ void main() {
       };
       try {
         Future<void> ouvre() async {
+          remet();
           await t.pumpWidget(MaterialApp(key: UniqueKey(), theme: ThemeData.dark(), navigatorObservers: [pages], home: fait()));
           await attend(t, 700);
         }

@@ -1405,7 +1405,9 @@ class _RunDetailState extends State<RunDetail> {
             onPressed: () async {
               try {
                 await joinRun(r);
-              } catch (_) {}
+              } catch (_) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Inscription impossible : vérifie ta connexion et réessaie.')));
+              }
               if (mounted) setState(() {});
             },
             child: const Text("Je m'inscris", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -1462,7 +1464,9 @@ class _RunDetailState extends State<RunDetail> {
             onPressed: () async {
               try {
                 await leaveRun(r);
-              } catch (_) {}
+              } catch (_) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Désinscription impossible : vérifie ta connexion et réessaie.')));
+              }
               if (mounted) setState(() {});
             },
             child: const Text('Me désinscrire', style: TextStyle(color: kOrange)),
