@@ -63,6 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Synchroniser : une fenêtre montre la recherche, le résultat et la dernière course trouvée',
   'Nouvelle présentation : accueil avec ta semaine et le podium, onglet Courir avec la carte. Tu préfères l\u2019ancienne ? Préférences › Présentation',
   'Partager ma sortie : ajoute une photo ou une vidéo, et l\u2019erreur « Publication impossible » est réparée',
   'Ton coach gratuit est là (bouton Courir) : il te prépare à une course ou te fait progresser, avec un calendrier qui s\u2019adapte à tes vraies sorties',

@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:health/health.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
-import 'main.dart' show Glass;
+import 'main.dart' show Glass, km1;
+import 'look.dart';
+import 'prefs.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'gpx.dart';
 import 'montre.dart';
@@ -12,6 +15,115 @@ import 'montre.dart';
 /// Import des séances de course depuis Apple Santé / Health Connect (60 jours)
 /// Détail technique du dernier import (affiché quand aucune séance n'est trouvée)
 String santeDiag = '';
+
+/// Dernière lecture réussie de Santé / Health Connect
+final santeLu = ValueNotifier<DateTime?>(null);
+
+/// Course la plus récente trouvée pendant la dernière lecture : (fin, km)
+(DateTime, double)? santeDerniere;
+
+Future<void> chargeSanteLu() async {
+  try {
+    santeLu.value ??= DateTime.tryParse((await SharedPreferences.getInstance()).getString('santeLu') ?? '');
+  } catch (_) {}
+}
+
+String quandLu(DateTime d) {
+  final n = DateTime.now(), h = '${d.hour} h ${d.minute.toString().padLeft(2, '0')}';
+  if (n.difference(d).inMinutes < 1) return 'à l\u2019instant';
+  final j = DateTime(n.year, n.month, n.day).difference(DateTime(d.year, d.month, d.day)).inHours;
+  return j < 12 ? 'aujourd\u2019hui à $h' : j < 36 ? 'hier à $h' : 'le ${d.day}/${d.month} à $h';
+}
+
+/// Synchronisation demandée à la main : une fenêtre montre la recherche, puis le résultat
+Future<void> synchroniserVisible(BuildContext context) async {
+  final aider = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (_) => const _SynchroFeuille(),
+  );
+  if (aider != null && context.mounted) await aideMontre(context, resultat: aider);
+}
+
+class _SynchroFeuille extends StatefulWidget {
+  const _SynchroFeuille();
+  @override
+  State<_SynchroFeuille> createState() => _SynchroFeuilleState();
+}
+
+class _SynchroFeuilleState extends State<_SynchroFeuille> {
+  String? r; // null : recherche en cours
+
+  @override
+  void initState() {
+    super.initState();
+    lance();
+  }
+
+  Future<void> lance() async {
+    setState(() => r = null);
+    String x;
+    try {
+      x = await importSante().timeout(const Duration(seconds: 90));
+    } on TimeoutException {
+      x = 'C\u2019est trop long : vérifie ta connexion et réessaie.';
+    } catch (_) {
+      x = 'La synchronisation n\u2019a pas marché. Réessaie.';
+    }
+    if (!mounted) return;
+    setState(() => r = x);
+    if (Prefs.haptics.value) HapticFeedback.mediumImpact();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final x = r, ok = x?.contains('✅') ?? false;
+    final hub = Platform.isIOS ? 'Apple Santé' : 'Health Connect';
+    final d = santeDerniere;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(
+            height: 76,
+            child: Center(
+              child: x == null
+                  ? SizedBox(width: 56, height: 56, child: CircularProgressIndicator(strokeWidth: 5, color: kYellow))
+                  : Icon(ok ? Icons.check_circle : Icons.info_outline, size: 72, color: ok ? const Color(0xFF38E08C) : const Color(0xFFFFB020)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Semantics(
+            liveRegion: true,
+            child: Text(x == null ? 'Je cherche tes courses…' : ok ? x.replaceAll(' ✅', '') : x, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, height: 1.25)),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            x == null
+                ? 'Lecture de $hub. Ça peut prendre quelques secondes.'
+                : ok
+                    ? 'Dernière course trouvée : ${d == null ? '—' : '${km1(d.$2)} km, ${quandLu(d.$1)}'}.\nIl en manque une ? Ouvre l\u2019appli de ta montre, attends que la course y soit, puis recommence.'
+                    : 'On peut régler ça ensemble, étape par étape.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 16, height: 1.35),
+          ),
+          const SizedBox(height: 18),
+          if (x != null)
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, minimumSize: const Size(0, 54)),
+                onPressed: () => Navigator.pop(context, ok ? null : x),
+                child: Text(ok ? 'OK' : 'Régler ma montre', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+              ),
+            ),
+          if (x != null) TextButton(onPressed: lance, child: const Text('Recommencer', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+        ]),
+      ),
+    );
+  }
+}
 
 class _Seance {
   _Seance(this.id, this.type, this.de, this.a, this.source, this.sourceId, {this.m, this.kcal, this.pas, this.bpm, this.bpmMax});
@@ -136,6 +248,13 @@ Future<String> importSante({int days = 60, bool auto = false}) async {
   }
   final sources = l.map((s) => s.source).toSet();
   final trouvees = rows.length;
+  // pour montrer que la lecture a bien eu lieu, même sans rien de nouveau
+  santeLu.value = DateTime.now();
+  await prefs.setString('santeLu', santeLu.value!.toIso8601String());
+  if (rows.isNotEmpty) {
+    final d = rows.reduce((a, b) => '${a['created_at']}'.compareTo('${b['created_at']}') >= 0 ? a : b);
+    santeDerniere = (DateTime.parse('${d['created_at']}').toLocal(), (d['km'] as num).toDouble());
+  }
   santeDiag = 'Plateforme : ${Platform.isIOS ? 'iPhone' : 'Android'}, version ${const int.fromEnvironment('BUILD', defaultValue: 0)}\n'
       '${droits.isEmpty ? '' : '$droits\n'}'
       'Séances lues sur $days jours : ${l.length}\n'
@@ -253,12 +372,11 @@ class SanteTile extends StatefulWidget {
 }
 
 class _SanteTileState extends State<SanteTile> {
-  String? msg;
-  bool busy = false;
   bool done = true;
   @override
   void initState() {
     super.initState();
+    chargeSanteLu();
     SharedPreferences.getInstance().then((p) {
       if (mounted) setState(() => done = p.getString('santeSync') != null || p.getBool('santeActif') == true);
     });
@@ -279,34 +397,20 @@ class _SanteTileState extends State<SanteTile> {
             ),
           ])));
 
-  Widget tile() => ListTile(
-        tileColor: Colors.transparent,
-        leading: const Icon(Icons.favorite, color: Color(0xFFE24B4A)),
-        title: Text(done ? 'Synchroniser mes sorties' : Platform.isIOS ? 'Importer depuis Apple Santé' : 'Importer depuis Health Connect', style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(msg ?? (done ? 'Il manque une course ? Touche ici pour relire ${Platform.isIOS ? 'Apple Santé' : 'Health Connect'}.' : 'Tes sorties des 2 derniers mois (Apple Watch, Garmin…) avec la fréquence cardiaque')),
-        trailing: busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.download),
-        onTap: busy
-            ? null
-            : () async {
-                setState(() => busy = true);
-                String r;
-                try {
-                  r = await importSante();
-                } catch (e) {
-                  r = 'Erreur : $e';
-                }
-                if (!mounted) return;
-                setState(() {
-                  busy = false;
-                  msg = r;
-                });
-                if (r.contains('✅')) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r)));
-                  setState(() => done = true);
-                } else {
-                  await showSanteResult(context, r);
-                }
-              },
+  Widget tile() => ValueListenableBuilder<DateTime?>(
+        valueListenable: santeLu,
+        builder: (_, lu, __) => ListTile(
+          tileColor: Colors.transparent,
+          leading: const Icon(Icons.favorite, color: Color(0xFFE24B4A)),
+          title: Text(done ? 'Synchroniser mes sorties' : Platform.isIOS ? 'Importer depuis Apple Santé' : 'Importer depuis Health Connect', style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(lu != null ? 'Dernière synchro ${quandLu(lu)}' : done ? 'Il manque une course ? Touche ici.' : 'Tes sorties des 2 derniers mois (Apple Watch, Garmin…) avec la fréquence cardiaque'),
+          trailing: const Icon(Icons.sync),
+          onTap: () async {
+            await synchroniserVisible(context);
+            final p = await SharedPreferences.getInstance();
+            if (mounted) setState(() => done = p.getString('santeSync') != null || p.getBool('santeActif') == true);
+          },
+        ),
       );
 }
 

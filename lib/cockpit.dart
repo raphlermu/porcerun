@@ -141,7 +141,7 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
   static List<(Profile, double)> mois = const [];
   static WeatherNow? meteo;
   static bool dexcom = false;
-  bool synchro = false, fichier = false, inscription = false;
+  bool fichier = false, inscription = false;
 
   @override
   bool get wantKeepAlive => true;
@@ -153,6 +153,7 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
   @override
   void initState() {
     super.initState();
+    chargeSanteLu();
     charge();
   }
 
@@ -178,17 +179,8 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
   }
 
   Future<void> synchroniser() async {
-    maj(() => synchro = true);
-    String r;
-    try {
-      r = await importSante();
-    } catch (_) {
-      r = 'Synchronisation impossible, réessaie.';
-    }
-    maj(() => synchro = false);
-    if (!mounted) return;
-    charge();
-    await showSanteResult(context, r);
+    await synchroniserVisible(context);
+    if (mounted) charge();
   }
 
   Future<void> importer() async {
@@ -370,7 +362,7 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
       if (runs.isNotEmpty) sortie(runs.first) else Glass(child: Text('Rien de prévu pour l\u2019instant. Propose une sortie depuis l\u2019onglet Courir !', style: TextStyle(color: doux(context), fontSize: 15))),
       const Rubrique('Mes outils rapides'),
       rangee([
-        Tuile(Icons.sync, 'Synchroniser', 'Montre et Santé', occupe: synchro, onTap: synchroniser),
+        ValueListenableBuilder<DateTime?>(valueListenable: santeLu, builder: (_, lu, __) => Tuile(Icons.sync, 'Synchroniser', lu == null ? 'Montre et Santé' : 'Fait ${quandLu(lu)}', onTap: synchroniser)),
         Tuile(Icons.upload_file, 'Importer', 'Fichier GPX ou FIT', occupe: fichier, onTap: importer),
       ]),
       rangee([
