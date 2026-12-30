@@ -96,15 +96,15 @@ class _SynchroFeuilleState extends State<_SynchroFeuille> {
           const SizedBox(height: 12),
           Semantics(
             liveRegion: true,
-            child: Text(x == null ? 'Je cherche tes courses…' : ok ? x.replaceAll(' ✅', '') : x, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, height: 1.25)),
+            child: Text(x == null ? 'Synchronisation en cours…' : ok ? 'Synchronisation OK' : 'Rien trouvé', textAlign: TextAlign.center, style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, height: 1.25, color: ok ? const Color(0xFF38E08C) : null)),
           ),
           const SizedBox(height: 8),
           Text(
             x == null
                 ? 'Lecture de $hub. Ça peut prendre quelques secondes.'
                 : ok
-                    ? 'Dernière course trouvée : ${d == null ? '—' : '${km1(d.$2)} km, ${quandLu(d.$1)}'}.\nIl en manque une ? Ouvre l\u2019appli de ta montre, attends que la course y soit, puis recommence.'
-                    : 'On peut régler ça ensemble, étape par étape.',
+                    ? '${x.replaceAll(' ✅', '')}.\nDernière course trouvée : ${d == null ? '—' : '${km1(d.$2)} km, ${quandLu(d.$1)}'}.\nIl en manque une ? Ouvre l\u2019appli de ta montre, attends que la course y soit, puis recommence.'
+                    : '$x.\nOn peut régler ça ensemble, étape par étape.',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 16, height: 1.35),
           ),

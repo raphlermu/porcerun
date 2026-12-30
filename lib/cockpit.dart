@@ -362,7 +362,7 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
       if (runs.isNotEmpty) sortie(runs.first) else Glass(child: Text('Rien de prévu pour l\u2019instant. Propose une sortie depuis l\u2019onglet Courir !', style: TextStyle(color: doux(context), fontSize: 15))),
       const Rubrique('Mes outils rapides'),
       rangee([
-        ValueListenableBuilder<DateTime?>(valueListenable: santeLu, builder: (_, lu, __) => Tuile(Icons.sync, 'Synchroniser', lu == null ? 'Montre et Santé' : 'Fait ${quandLu(lu)}', onTap: synchroniser)),
+        ValueListenableBuilder<DateTime?>(valueListenable: santeLu, builder: (_, lu, __) => Tuile(Icons.sync, 'Synchroniser', lu == null ? 'Montre et Santé' : '✅ ${quandLu(lu)}', onTap: synchroniser)),
         Tuile(Icons.upload_file, 'Importer', 'Fichier GPX ou FIT', occupe: fichier, onTap: importer),
       ]),
       rangee([
