@@ -20,6 +20,46 @@ String santeDiag = '';
 enum Souci { aucun, pasInstalle, droits, lecture, vide, pasCourse, sansDistance, delai, envoi }
 
 Souci santeSouci = Souci.aucun;
+
+/// Android : courses dont le tracé GPS est lisible, bloqué par une autorisation, ou jamais envoyé par la montre
+int tracesOui = 0, tracesBloques = 0, tracesSans = 0;
+
+Future<void> _compteTraces(DateTime start, DateTime end, bool demander) async {
+  try {
+    final m = await _rch.invokeMethod<Map>('traces', {'start': start.millisecondsSinceEpoch, 'end': end.millisecondsSinceEpoch, 'demander': demander});
+    tracesOui = (m?['oui'] as num?)?.toInt() ?? 0;
+    tracesBloques = (m?['bloque'] as num?)?.toInt() ?? 0;
+    tracesSans = (m?['sans'] as num?)?.toInt() ?? 0;
+  } catch (_) {}
+}
+
+/// Ce qu'il faut dire du tracé après une synchronisation ; vide si tout va bien
+String noteTraces() => tracesBloques > 0
+    ? 'Le parcours sur la carte est encore bloqué. Touche « Recommencer » et autorise les parcours, pour toutes tes courses si Android te le propose.'
+    : tracesSans > 0 && tracesOui == 0
+        ? 'Ta montre partage la course, mais pas le parcours. Pour l\u2019avoir sur la carte : accueil › Importer, avec le fichier GPX ou FIT de la course.'
+        : '';
+
+/// Propose une fois d'afficher les parcours, quand seule l'autorisation d'Android les bloque
+Future<void> demandeTracesOnce(BuildContext context) async {
+  if (!Platform.isAndroid || tracesBloques == 0) return;
+  final p = await SharedPreferences.getInstance();
+  if (p.getBool('tracesDemandees') == true || !context.mounted) return;
+  await p.setBool('tracesDemandees', true);
+  if (!context.mounted) return;
+  final oui = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Voir tes parcours sur la carte ?'),
+      content: const Text('Tes courses arrivent, mais Android bloque leur tracé GPS. Il va te demander l\u2019autorisation : choisis toutes tes courses s\u2019il te le propose.\n\nTon départ et ton arrivée restent masqués aux autres.', style: TextStyle(fontSize: 16, height: 1.35)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Plus tard')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Autoriser')),
+      ],
+    ),
+  );
+  if (oui == true && context.mounted) await synchroniserVisible(context);
+}
 int _nbSeances = 0, _nbSansDistance = 0;
 Set<String> _sources = {};
 
@@ -107,7 +147,7 @@ class _SynchroFeuilleState extends State<_SynchroFeuille> {
     setState(() => r = null);
     String x;
     try {
-      x = await importSante().timeout(const Duration(seconds: 90));
+      x = await importSante().timeout(const Duration(minutes: 3));
     } on TimeoutException {
       santeSouci = Souci.delai;
       x = 'C\u2019est trop long : vérifie ta connexion et réessaie.';
@@ -150,7 +190,7 @@ class _SynchroFeuilleState extends State<_SynchroFeuille> {
           Text(
             x == null
                 ? 'Lecture de $hub. Ça peut prendre quelques secondes.'
-                : '${x.replaceAll(' ✅', '')}.\nDernière course trouvée : ${d == null ? '—' : '${km1(d.$2)} km, ${quandLu(d.$1)}'}.',
+                : '${x.replaceAll(' ✅', '')}.\nDernière course trouvée : ${d == null ? '—' : '${km1(d.$2)} km, ${quandLu(d.$1)}'}.${noteTraces().isEmpty ? '' : '\n\n${noteTraces()}'}',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 16, height: 1.35),
           ),
@@ -247,7 +287,7 @@ Future<String> importSante({int days = 60, bool auto = false}) async {
     }
     final g = (await _rch.invokeMethod<List>(auto ? 'droits' : 'ask') ?? const []).map((e) => '$e').toSet();
     bool a(String n) => g.contains('android.permission.health.READ_$n');
-    droits = 'Autorisations : exercice ${a('EXERCISE') ? 'oui' : 'NON'}, distance ${a('DISTANCE') ? 'oui' : 'NON'}, cardio ${a('HEART_RATE') ? 'oui' : 'non'}, tracé ${a('EXERCISE_ROUTES') ? 'oui' : 'non'}';
+    droits = 'Autorisations : exercice ${a('EXERCISE') ? 'oui' : 'NON'}, distance ${a('DISTANCE') ? 'oui' : 'NON'}, cardio ${a('HEART_RATE') ? 'oui' : 'non'}, tous les tracés ${a('EXERCISE_ROUTES') ? 'oui' : 'non'}';
     if (!a('EXERCISE') || !a('DISTANCE')) {
       santeSouci = Souci.droits;
       santeDiag = 'Plateforme : Android\n$droits';
@@ -260,6 +300,8 @@ Future<String> importSante({int days = 60, bool auto = false}) async {
           _Seance('${x['id']}', '${x['type']}', DateTime.fromMillisecondsSinceEpoch((x['de'] as num).toInt()), DateTime.fromMillisecondsSinceEpoch((x['a'] as num).toInt()), '${x['source']}', '${x['source']}',
               m: (x['m'] as num?)?.toDouble(), kcal: (x['kcal'] as num?)?.toDouble(), pas: (x['pas'] as num?)?.toInt(), bpm: (x['bpm'] as num?)?.toInt(), bpmMax: (x['bpmMax'] as num?)?.toInt()),
       ];
+      await _compteTraces(start, end, !auto);
+      droits = '$droits\nTracés GPS : $tracesOui lisibles, $tracesBloques bloqués, $tracesSans non envoyés';
     } on PlatformException catch (e) {
       santeDiag = 'Plateforme : Android\n$droits\nLecture impossible : ${e.message}';
       return 'Health Connect ne répond pas, réessaie dans un moment';

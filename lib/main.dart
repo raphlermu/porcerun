@@ -306,6 +306,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (!intro) await showBoucleVideoOnce(context);
       if (!mounted) return;
       await askSanteOnce(context);
+      if (!mounted) return;
+      await demandeTracesOnce(context);
       await Future.delayed(const Duration(seconds: 2));
       if (mounted) askInviteOnce(context);
     });

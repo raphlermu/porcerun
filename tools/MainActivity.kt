@@ -6,6 +6,8 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.contracts.ExerciseRouteRequestContract
+import androidx.health.connect.client.records.ExerciseRoute
 import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
@@ -30,12 +32,18 @@ class MainActivity : FlutterFragmentActivity() {
     private val pCalories = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
     private val pPas = HealthPermission.getReadPermission(StepsRecord::class)
     private val pCardio = HealthPermission.getReadPermission(HeartRateRecord::class)
-    private val toutes = setOf(pExercice, pDistance, pCalories, pPas, pCardio, "android.permission.health.READ_EXERCISE_ROUTES", "android.permission.health.READ_HEALTH_DATA_HISTORY")
+    private val toutes = setOf(pExercice, pDistance, pCalories, pPas, pCardio, "android.permission.health.READ_HEALTH_DATA_HISTORY")
     private var askDone: (() -> Unit)? = null
     private lateinit var ask: ActivityResultLauncher<Set<String>>
 
+    // Le tracé ne s'obtient jamais avec les autres autorisations : Android impose sa propre fenêtre, séance par séance ou pour toutes
+    private val tracesLues = HashMap<String, ExerciseRoute>()
+    private var traceDone: ((ExerciseRoute?) -> Unit)? = null
+    private lateinit var demandeTrace: ActivityResultLauncher<String>
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ask = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { g -> askDone?.invoke(); askDone = null; g.size }
+        demandeTrace = registerForActivityResult(ExerciseRouteRequestContract()) { r -> traceDone?.invoke(r); traceDone = null }
         super.onCreate(savedInstanceState)
     }
 
@@ -104,6 +112,37 @@ class MainActivity : FlutterFragmentActivity() {
                                 result.error("lecture", e.message ?: e.toString(), null)
                             }
                         }
+                        // combien de courses ont un tracé lisible, bloqué ou absent ; « demander » ouvre la fenêtre d'Android s'il est bloqué
+                        "traces" -> {
+                            val st = Instant.ofEpochMilli((call.argument<Number>("start") ?: 0).toLong())
+                            val en = Instant.ofEpochMilli((call.argument<Number>("end") ?: 0).toLong())
+                            suspend fun compte(): Pair<Map<String, Int>, String?> {
+                                var oui = 0; var bloque = 0; var sans = 0
+                                var dernier: String? = null
+                                var page: String? = null
+                                do {
+                                    val r = hc.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, TimeRangeFilter.between(st, en), pageToken = page))
+                                    for (s in r.records) {
+                                        if (s.exerciseType != ExerciseSessionRecord.EXERCISE_TYPE_RUNNING) continue
+                                        val rr = s.exerciseRouteResult
+                                        if (rr is ExerciseRouteResult.Data || tracesLues.containsKey(s.metadata.id)) oui++
+                                        else if (rr is ExerciseRouteResult.ConsentRequired) { bloque++; dernier = s.metadata.id }
+                                        else sans++
+                                    }
+                                    page = r.pageToken
+                                } while (!page.isNullOrEmpty())
+                                return Pair(mapOf("oui" to oui, "bloque" to bloque, "sans" to sans), dernier)
+                            }
+                            val (n, id) = compte()
+                            if (call.argument<Boolean>("demander") != true || id == null || traceDone != null) result.success(n)
+                            else {
+                                traceDone = { t ->
+                                    if (t != null) tracesLues[id] = t
+                                    lifecycleScope.launch { result.success(try { compte().first } catch (e: Exception) { n }) }
+                                }
+                                try { demandeTrace.launch(id) } catch (e: Exception) { traceDone = null; result.success(n) }
+                            }
+                        }
                         "route" -> {
                             val st = Instant.ofEpochMilli((call.argument<Number>("start") ?: 0).toLong())
                             val en = Instant.ofEpochMilli((call.argument<Number>("end") ?: 0).toLong())
@@ -111,8 +150,9 @@ class MainActivity : FlutterFragmentActivity() {
                             val out = ArrayList<List<Double>>()
                             for (s in r.records) {
                                 val rr = s.exerciseRouteResult
-                                if (rr is ExerciseRouteResult.Data) {
-                                    for (l in rr.exerciseRoute.route) out.add(listOf(l.latitude, l.longitude, l.altitude?.inMeters ?: 0.0, ((l.time.toEpochMilli() - st.toEpochMilli()) / 1000).toDouble()))
+                                val trace = if (rr is ExerciseRouteResult.Data) rr.exerciseRoute else tracesLues[s.metadata.id]
+                                if (trace != null) {
+                                    for (l in trace.route) out.add(listOf(l.latitude, l.longitude, l.altitude?.inMeters ?: 0.0, ((l.time.toEpochMilli() - st.toEpochMilli()) / 1000).toDouble()))
                                 }
                             }
                             result.success(out)

@@ -63,30 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Synchroniser : une fenêtre montre le résultat, et si rien n\u2019arrive de ta montre, une page te dit pourquoi et quoi faire',
-  'Proposer une sortie ou créer un événement : en haut de Courir, ou dans Actus › Publier',
-  'Nouvelle présentation : accueil avec ta semaine et le podium, onglet Courir avec la carte. Tu préfères l\u2019ancienne ? Préférences › Présentation',
-  'Partager ma sortie : ajoute une photo ou une vidéo, et l\u2019erreur « Publication impossible » est réparée',
-  'Ton coach gratuit est là (bouton Courir) : il te prépare à une course ou te fait progresser, avec un calendrier qui s\u2019adapte à tes vraies sorties',
-  'Pendant une séance, le coach te parle dans les écouteurs : ralentir, accélérer, temps de repos',
-  'Badges « Rues de Porcelette » : les rues que tu as courues sont enfin comptées, avec des paliers adaptés au village',
-  'Badges : une animation pour chaque badge gagné, même avec ta montre ; touche un badge gagné pour la revoir',
-  'Créer ma boucle : « Rues du village » propose plus de boucles, au moins 5 quand le village le permet',
-  'Créer ma boucle : « Mes rues manquantes » te trace un parcours par les rues de Porcelette que tu n\u2019as pas encore courues',
-  'Sorties précédentes : bouton « J\u2019y étais aussi » si tu as oublié de t\u2019inscrire ou de dire « Je suis là »',
-  'Badges : une sortie du village où tu es inscrit compte aussi quand tu l\u2019enregistres avec ta montre',
-  'Créer ma boucle : un seul tour par défaut, ou choisis 2, 3 ou 4 tours',
-  'Montres Garmin et autres : la remontée des courses est réparée, avec une aide pas à pas (Profil › Ma montre ne remonte pas ?)',
-  'Météo toute neuve : ciel animé, heure par heure, 10 jours (appuie sur un jour), et le meilleur moment pour courir',
-  'Icône de l\u2019appli : une pastille compte ce que tu as manqué, elle s\u2019efface à l\u2019ouverture',
-  'Accueil plus simple : courir seul, boucle, parcours, radio et proposer une sortie sont dans le bouton Courir ; les membres sont dans Messages',
-  'Vie privée : ton départ et ton arrivée sont aussi cachés sur les parcours que tu partages et sur ta position en direct',
-  'Départ de course : la carte s\u2019affiche en grand dès le compte à rebours, centrée sur toi',
-  'Créer ma boucle : le parcours évite de longer les routes, sauf s\u2019il n\u2019y a pas d\u2019autre passage',
-  'Un appui sur l\u2019écran ferme l\u2019animation de démarrage',
-  'Fin de course sans réseau : ta course est gardée sur ton téléphone et s\u2019envoie toute seule',
-  'Les courses de ta montre arrivent dès que tu reviens dans l\u2019appli ; bouton « Synchroniser mes sorties » dans Profil',
-  'Encouragements : un bandeau sur l\u2019accueil montre qui court ; écris un mot ou envoie un vocal, il l\u2019entend en courant',
+  'Montres sur Android : le parcours de tes courses peut enfin s\u2019afficher sur la carte (Accueil › Synchroniser, puis accepte)',
 ];
 
 Future<void> showWhatsNew(BuildContext context, {bool silent = false}) async {
