@@ -64,7 +64,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
   'Coach : un empêchement ? Touche une séance de ton programme pour choisir un autre jour',
-  'Montres sur Android : le parcours de tes courses peut enfin s\u2019afficher sur la carte (Accueil › Synchroniser, puis accepte)',
+  'Montres sur Android : le parcours de tes courses peut enfin s\u2019afficher sur la carte ; une page t\u2019explique quoi activer (Profil › Ma montre ne remonte pas ?)',
 ];
 
 Future<void> showWhatsNew(BuildContext context, {bool silent = false}) async {

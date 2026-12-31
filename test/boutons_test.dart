@@ -168,6 +168,20 @@ void main() {
       return true;
     });
   });
+  testWidgets('Montre : la page dit ce qui manque et le bouton active tout', (t) async {
+    tracesBloques = 2;
+    var n = 0;
+    Widget c(Set<String> d, bool i) => Scaffold(body: SingleChildScrollView(child: ActivationCarte(droits: d, busy: false, insiste: i, onActiver: () => n++)));
+    await ecran(t, c({'READ_EXERCISE', 'READ_DISTANCE'}, true));
+    expect(find.text('À activer'), findsNWidgets(5));
+    expect(await appuie(t, find.text('Tout activer'), () => n == 1), isTrue);
+    tracesBloques = 0;
+    tracesOui = 2;
+    await ecran(t, c({for (final a in autorisations) a.$1}, false));
+    expect(find.text('Tout est activé'), findsOneWidget);
+    tracesOui = 0;
+    await t.pumpWidget(const SizedBox());
+  });
   testWidgets('La présentation ne se passe pas', (t) async {
     await t.pumpWidget(MaterialApp(home: Builder(builder: (c) => TextButton(onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const IntroVideoPage())), child: const Text('ouvre')))));
     await t.tap(find.text('ouvre'));

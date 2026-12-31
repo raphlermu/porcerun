@@ -40,26 +40,16 @@ String noteTraces() => tracesBloques > 0
         ? 'Ta montre partage la course, mais pas le parcours. Pour l\u2019avoir sur la carte : accueil › Importer, avec le fichier GPX ou FIT de la course.'
         : '';
 
-/// Propose une fois d'afficher les parcours, quand seule l'autorisation d'Android les bloque
-Future<void> demandeTracesOnce(BuildContext context) async {
-  if (!Platform.isAndroid || tracesBloques == 0) return;
-  final p = await SharedPreferences.getInstance();
-  if (p.getBool('tracesDemandees') == true || !context.mounted) return;
-  await p.setBool('tracesDemandees', true);
-  if (!context.mounted) return;
-  final oui = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Voir tes parcours sur la carte ?'),
-      content: const Text('Tes courses arrivent, mais Android bloque leur tracé GPS. Il va te demander l\u2019autorisation : choisis toutes tes courses s\u2019il te le propose.\n\nTon départ et ton arrivée restent masqués aux autres.', style: TextStyle(fontSize: 16, height: 1.35)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Plus tard')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Autoriser')),
-      ],
-    ),
-  );
-  if (oui == true && context.mounted) await synchroniserVisible(context);
+/// Ce que Porce'run a le droit de lire dans Health Connect (Android) ; null si Health Connect ne répond pas
+Future<Set<String>?> droitsSante() async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return (await _rch.invokeMethod<List>('droits'))?.map((e) => '$e'.split('.').last).toSet();
+  } catch (_) {
+    return null;
+  }
 }
+
 int _nbSeances = 0, _nbSansDistance = 0;
 Set<String> _sources = {};
 
