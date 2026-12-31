@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:runapp/coach.dart';
+import 'package:runapp/coach_plan.dart';
 import 'package:runapp/cockpit.dart';
 import 'package:runapp/data.dart';
 import 'package:runapp/intro.dart';
@@ -144,6 +146,25 @@ void main() {
       await t.tap(find.text('Proposer une sortie'));
       await attend(t);
       expect(find.byType(SchedulePage), findsOneWidget);
+      return true;
+    });
+  });
+  testWidgets('Programme : une séance se déplace en deux appuis', (t) async {
+    final auj = jour(DateTime.now()), s = Seance(plusJours(auj, 2), 'longue', 9, 'x');
+    final p = Plan(objectif: 'semi', fin: plusJours(auj, 200), jours: [3, 6], debut: auj)..seances = [s];
+    await ecran(t, ProgrammePage(p));
+    await _garde(t, () async {
+      if (find.text('Sortie longue').evaluate().isEmpty) {
+        await t.tap(find.textContaining('Semaine 1').first);
+        await attend(t);
+      }
+      await t.tap(find.text('Sortie longue'));
+      await attend(t);
+      expect(find.text('Choisir une autre date'), findsOneWidget);
+      await t.tap(find.byIcon(Icons.event_available).at(2));
+      await attend(t);
+      expect(s.deplacee, isTrue);
+      expect(s.date, plusJours(auj, 3));
       return true;
     });
   });

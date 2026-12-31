@@ -86,7 +86,7 @@ ThemeData buildTheme(Brightness b) {
     chipTheme: ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: Color(0x33000000), selectedColor: kYellow, checkmarkColor: kAsphalt, secondaryLabelStyle: const TextStyle(color: kAsphalt, fontWeight: FontWeight.w700), labelStyle: TextStyle(color: ink)),
     scaffoldBackgroundColor: Colors.transparent,
     colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: Colors.white, surface: dark ? (Prefs.nouvelleVue.value ? const Color(0xFF121722) : const Color(0xFF121418)) : const Color(0xFFF2F2F0), onSurface: ink),
-    appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0),
+    appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0, systemOverlayStyle: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark), // heure et batterie lisibles en clair
     iconTheme: IconThemeData(color: ink),
     navigationBarTheme: NavigationBarThemeData(
       height: 78,

@@ -530,7 +530,7 @@ class _CoachPageState extends State<CoachPage> {
         Row(children: [chiffre('${km1(couru)} km', 'déjà courus'), chiffre('${_km(reste)} km', 'encore prévus'), chiffre('${km1(couru + reste)} km', 'au total')]),
         const SizedBox(height: 8),
         if (l.isEmpty) const Text('Aucune séance prévue d\u2019ici dimanche.', style: TextStyle(color: kMuted)),
-        for (final s in l) LigneSeance(s, onTap: () => setState(() => choisi = s.date)),
+        for (final s in l) LigneSeance(s, onDeplacer: () => deplacer(p, s)),
         const SizedBox(height: 8),
         SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProgrammePage(p))), icon: const Icon(Icons.list_alt), label: const Text('Voir tout mon programme'))),
       ]),
@@ -628,22 +628,8 @@ class _CoachPageState extends State<CoachPage> {
   }
 
   Future<void> deplacer(Plan p, Seance s) async {
-    final d0 = await pickDate(context, s.date.isBefore(jour(DateTime.now())) ? jour(DateTime.now()) : s.date);
-    if (d0 == null || !mounted) return;
-    final d = jour(d0);
-    if (d == s.date) return;
-    if (p.seances.any((x) => x != s && x.date == d && x.etat != 'manquee')) return snack('Il y a déjà une séance ce jour-là.');
-    if (d.isAfter(p.fin) || (p.course && joursEntre(d, p.fin) <= 1)) return snack('Trop près de la course : garde ce jour pour te reposer.');
-    final colle = s.dure && p.seances.any((x) => x != s && x.dure && x.etat != 'manquee' && joursEntre(x.date, d).abs() == 1);
-    s
-      ..date = d
-      ..deplacee = true;
-    p.seances.sort((a, b) => a.date.compareTo(b.date));
-    CoachStore.messages = [];
-    await CoachStore.garder(p);
-    if (!mounted) return;
-    setState(() => choisi = d);
-    snack(colle ? 'Déplacée. Attention : deux séances dures se suivent, vas-y doucement.' : 'Séance déplacée à ${quand(d)}.');
+    final d = await deplacerSeance(context, p, s);
+    if (d != null && mounted) setState(() => choisi = d);
   }
 
   Widget calendrier(Plan p) {
@@ -760,6 +746,11 @@ class _CoachPageState extends State<CoachPage> {
               for (final s in seancesAuj) carte(p, s),
               const SizedBox(height: 12),
               carteSemaine(p),
+              const SizedBox(height: 12),
+              calendrier(p),
+              const SizedBox(height: 12),
+              if (choisi != auj && duJour.isEmpty) Glass(child: Text('Repos ${quand(choisi)}. C\u2019est là que tes jambes progressent.', style: const TextStyle(fontWeight: FontWeight.w600))),
+              if (choisi != auj) for (final s in duJour) carte(p, s),
               if (p.course && !auj.isAfter(p.fin)) ...[const SizedBox(height: 12), carteTemps(p), const SizedBox(height: 12), carteEtapes(p)],
               if (p.objectif == 'cardio') ...[const SizedBox(height: 12), carteCoeur()],
               if (p.objectif == 'vite' && !auj.isAfter(p.fin)) ...[const SizedBox(height: 12), carteVitesse(p)],
@@ -775,11 +766,6 @@ class _CoachPageState extends State<CoachPage> {
                   Text(switch (p.rythme) { 'monte' => '↗ on augmente', 'baisse' => '↘ on allège', _ => '→ on garde le rythme' }, style: const TextStyle(color: kMuted, fontWeight: FontWeight.w700)),
                 ]),
               ),
-              const SizedBox(height: 12),
-              calendrier(p),
-              const SizedBox(height: 12),
-              if (choisi != auj && duJour.isEmpty) Glass(child: Text('Repos ${quand(choisi)}. C\u2019est là que tes jambes progressent.', style: const TextStyle(fontWeight: FontWeight.w600))),
-              if (choisi != auj) for (final s in duJour) carte(p, s),
               const SizedBox(height: 12),
               const Text('Le coach se base sur tes sorties et fait le point chaque lundi. Douleur, malaise ou fièvre : arrête-toi. En cas de problème de santé, demande l\u2019avis de ton médecin avant de suivre un programme.', style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.35)),
               const SizedBox(height: 24),
@@ -885,10 +871,81 @@ class ChoixGain extends StatelessWidget {
   }
 }
 
+/// Ce jour est-il possible pour cette séance ? Null : oui, sinon la raison
+String? empeche(Plan p, Seance s, DateTime d) {
+  if (p.seances.any((x) => x != s && x.date == d && x.etat != 'manquee')) return 'Il y a déjà une séance ce jour-là.';
+  if (d.isAfter(p.fin) || (p.course && joursEntre(d, p.fin) <= 1)) return 'Trop près de la course : garde ce jour pour te reposer.';
+  return null;
+}
+
+/// Deux séances dures d'affilée si on la met ce jour-là
+bool colleDure(Plan p, Seance s, DateTime d) => s.dure && p.seances.any((x) => x != s && x.dure && x.etat != 'manquee' && joursEntre(x.date, d).abs() == 1);
+
+/// Choix du nouveau jour en un appui ; renvoie le jour choisi, null si rien n'a changé
+Future<DateTime?> deplacerSeance(BuildContext context, Plan p, Seance s) async {
+  final auj = jour(DateTime.now()), dimanche = plusJours(lundi(s.date), 6);
+  final libres = [
+    for (var i = 0; i < 10; i++)
+      if (plusJours(auj, i) != s.date && empeche(p, s, plusJours(auj, i)) == null) plusJours(auj, i),
+  ].take(6).toList();
+  String maj(String t) => '${t[0].toUpperCase()}${t.substring(1)}';
+  final messager = ScaffoldMessenger.of(context);
+  final r = await showModalBottomSheet<Object>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('${titreSeance(s.type)}, ${_km(s.km)} km', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 21))),
+          Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 6), child: Text('Prévue ${quand(s.date)}. Quel jour veux-tu la faire ?', style: const TextStyle(fontSize: 16, height: 1.35))),
+          for (final d in libres)
+            ListTile(
+              tileColor: Colors.transparent,
+              leading: Icon(Icons.event_available, color: kYellow, size: 27),
+              title: Text(maj(quand(d)), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+              subtitle: colleDure(p, s, d) ? const Text('Juste à côté d\u2019une séance dure : vas-y doucement') : d.isAfter(dimanche) ? const Text('La semaine d\u2019après') : null,
+              onTap: () => Navigator.pop(c, d),
+            ),
+          ListTile(tileColor: Colors.transparent, leading: Icon(Icons.calendar_month, color: kYellow, size: 27), title: const Text('Choisir une autre date', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)), onTap: () => Navigator.pop(c, 'autre')),
+        ]),
+      ),
+    ),
+  );
+  if (r == null || !context.mounted) return null;
+  final d0 = r is DateTime ? r : await pickDate(context, s.date.isBefore(auj) ? auj : s.date);
+  if (d0 == null) return null;
+  final d = jour(d0);
+  if (d == s.date) return null;
+  void dit(String t) => messager.showSnackBar(SnackBar(content: Text(t)));
+  final non = d.isBefore(auj) ? 'Ce jour est déjà passé.' : empeche(p, s, d);
+  if (non != null) {
+    dit(non);
+    return null;
+  }
+  final colle = colleDure(p, s, d);
+  s
+    ..date = d
+    ..deplacee = true;
+  p.seances.sort((a, b) => a.date.compareTo(b.date));
+  CoachStore.messages = [];
+  await CoachStore.garder(p);
+  dit(colle ? 'Déplacée. Attention : deux séances dures se suivent, vas-y doucement.' : 'C\u2019est noté : ${titreSeance(s.type).toLowerCase()} ${quand(d)}.');
+  return d;
+}
+
 /// Tout le programme, semaine par semaine
-class ProgrammePage extends StatelessWidget {
+class ProgrammePage extends StatefulWidget {
   const ProgrammePage(this.p, {super.key});
   final Plan p;
+  @override
+  State<ProgrammePage> createState() => _ProgrammePageState();
+}
+
+class _ProgrammePageState extends State<ProgrammePage> {
+  Plan get p => widget.p;
+
   @override
   Widget build(BuildContext context) {
     final sem = <DateTime, List<Seance>>{};
@@ -911,7 +968,7 @@ class ProgrammePage extends StatelessWidget {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Text('${p.titre} · jusqu\u2019au ${j(p.fin)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         const SizedBox(height: 4),
-        const Text('Les semaines à venir peuvent bouger : je les ajuste chaque lundi selon ce que tu as couru.', style: TextStyle(color: kMuted, height: 1.35)),
+        const Text('Les semaines à venir peuvent bouger : je les ajuste chaque lundi selon ce que tu as couru.\n\nUn empêchement ? Touche une séance pour changer son jour.', style: TextStyle(color: kMuted, height: 1.35)),
         const SizedBox(height: 12),
         for (var i = 0; i < cles.length; i++)
           Padding(
@@ -919,14 +976,14 @@ class ProgrammePage extends StatelessWidget {
             child: Glass(
               padding: EdgeInsets.zero,
               child: Theme(
-                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent, listTileTheme: Theme.of(context).listTileTheme.copyWith(tileColor: Colors.transparent)),
                 child: ExpansionTile(
                   initiallyExpanded: cles[i] == lu,
                   title: Text(cles[i] == lu ? 'Cette semaine' : 'Semaine ${i + 1}', style: TextStyle(fontWeight: FontWeight.w800, color: cles[i] == lu ? kYellow : null)),
                   subtitle: Text('Du ${j(cles[i])} au ${j(plusJours(cles[i], 6))}${resumeSemaine(sem[cles[i]]!)}'),
                   trailing: Text('${_km(sem[cles[i]]!.fold<double>(0, (a, s) => a + s.km))} km', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
                   childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  children: [for (final s in sem[cles[i]]!) LigneSeance(s)],
+                  children: [for (final s in sem[cles[i]]!) LigneSeance(s, onDeplacer: () => deplacerSeance(context, p, s).then((d) => d != null && mounted ? setState(() {}) : null))],
                 ),
               ),
             ),
@@ -938,16 +995,18 @@ class ProgrammePage extends StatelessWidget {
 
 /// Une séance sur une ligne : jour, type, km
 class LigneSeance extends StatelessWidget {
-  const LigneSeance(this.s, {super.key, this.onTap});
+  const LigneSeance(this.s, {super.key, this.onDeplacer});
   final Seance s;
-  final VoidCallback? onTap;
+
+  /// Une séance encore à faire se déplace d'un appui
+  final VoidCallback? onDeplacer;
   @override
   Widget build(BuildContext context) {
     final (ic, col) = styleSeance(s.type);
     final j = quand(s.date);
-    final loupee = s.etat == 'manquee';
+    final loupee = s.etat == 'manquee', bouge = onDeplacer != null && s.etat == 'prevue' && s.type != 'course';
     return InkWell(
-      onTap: onTap,
+      onTap: bouge ? onDeplacer : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(children: [
@@ -960,6 +1019,7 @@ class LigneSeance extends StatelessWidget {
             ]),
           ),
           Text('${_km(s.km)} km', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: loupee ? kMuted : null)),
+          if (onDeplacer != null) SizedBox(width: 34, child: bouge ? Align(alignment: Alignment.centerRight, child: Icon(Icons.event_repeat, size: 23, color: kYellow, semanticLabel: 'Déplacer')) : null),
         ]),
       ),
     );
