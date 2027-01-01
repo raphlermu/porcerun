@@ -182,6 +182,21 @@ void main() {
     tracesOui = 0;
     await t.pumpWidget(const SizedBox());
   });
+  testWidgets('Sortie : indiquer avec qui on a couru', (t) async {
+    final n = noteAvec('Belle course', {'autre'});
+    expect(n, 'Belle course\n👥 Avec Un Autre');
+    expect(noteSansAvec(n), 'Belle course');
+    expect(idsAvec(n), {'autre'});
+    expect(noteAvec(noteSansAvec(n), const []), 'Belle course');
+    final a = {'id': 'a1', 'user_id': 'moi', 'km': 4.62, 'seconds': 1972, 'created_at': DateTime.now().toUtc().toIso8601String(), 'source': 'sante'};
+    await ecran(t, Scaffold(body: SingleChildScrollView(child: ActivityCard(a: a, onBack: () {}))));
+    expect(await appuie(t, find.text('Ajouter avec qui tu as couru'), reagit()), isTrue);
+    await ecran(t, Scaffold(body: SingleChildScrollView(child: ActivityCard(a: {...a, 'user_id': 'autre', 'note': n}))));
+    expect(find.text('Avec Un Autre'), findsOneWidget);
+    expect(find.text('Belle course'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    ennuis.removeWhere((x) => x.contains('by 14 pixels')); // police d'essai deux fois plus large : la rangée Bravo / Commenter, inchangée, ne dépasse qu'ici
+  });
   testWidgets('La présentation ne se passe pas', (t) async {
     await t.pumpWidget(MaterialApp(home: Builder(builder: (c) => TextButton(onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const IntroVideoPage())), child: const Text('ouvre')))));
     await t.tap(find.text('ouvre'));

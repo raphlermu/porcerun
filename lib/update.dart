@@ -63,6 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Actus : indique avec qui tu as couru, directement sous ta sortie',
   'Coach : un empêchement ? Touche une séance de ton programme pour choisir un autre jour',
   'Montres sur Android : le parcours de tes courses peut enfin s\u2019afficher sur la carte ; une page t\u2019explique quoi activer (Profil › Ma montre ne remonte pas ?)',
 ];

@@ -748,7 +748,16 @@ class _ActivityPageState extends State<ActivityPage> {
                 ),
               const SizedBox(height: 18),
               Text(runTitle(start), style: TextStyle(color: fg, fontSize: 28, fontWeight: FontWeight.w800)),
-              if ('${x['note'] ?? ''}'.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${x['note']}', style: TextStyle(color: fg, fontSize: 16, height: 1.35))),
+              if (noteSansAvec(x['note']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(noteSansAvec(x['note']), style: TextStyle(color: fg, fontSize: 16, height: 1.35))),
+              const SizedBox(height: 4),
+              LigneAvec(
+                x['note'],
+                onModifier: x['user_id'] != me?.id
+                    ? null
+                    : () async {
+                        if (await choisirAvec(context, x) && mounted) setState(() {});
+                      },
+              ),
               if (x['photo'] != null) Padding(padding: const EdgeInsets.only(top: 12), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: estLienVideo('${x['photo']}') ? SizedBox(height: 380, width: double.infinity, child: PostVideo(url: '${x['photo']}')) : Image.network('${x['photo']}', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))),
               const SizedBox(height: 14),
               GridView.count(
@@ -972,9 +981,9 @@ class PostEditor extends StatefulWidget {
 }
 
 class _PostEditorState extends State<PostEditor> {
-  late final ctl = TextEditingController(text: '${widget.a['note'] ?? ''}');
+  late final ctl = TextEditingController(text: noteSansAvec(widget.a['note']));
   late String? photo = widget.a['photo'] as String?;
-  late final String note0 = '${widget.a['note'] ?? ''}'.trim();
+  late final String note0 = noteSansAvec(widget.a['note']);
   late final String? photo0 = widget.a['photo'] as String?;
   bool busy = false;
 
@@ -1016,7 +1025,8 @@ class _PostEditorState extends State<PostEditor> {
 
   Future<bool> saveOnly() async {
     setState(() => busy = true);
-    final note = ctl.text.trim();
+    final avec = nomsAvec(widget.a['note']);
+    final note = [if (ctl.text.trim().isNotEmpty) ctl.text.trim(), if (avec.isNotEmpty) '$_avec${avec.join(', ')}'].join('\n');
     var souci = '';
     for (var essai = 0; essai < 2; essai++) {
       try {
@@ -1075,6 +1085,12 @@ class _PostEditorState extends State<PostEditor> {
       appBar: AppBar(title: const Text('Partager ma sortie', style: TextStyle(fontWeight: FontWeight.w800))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         ActivityCard(a: {...a, 'note': null, 'photo': null}),
+        LigneAvec(
+          a['note'],
+          onModifier: () async {
+            if (await choisirAvec(context, a) && mounted) setState(() {});
+          },
+        ),
         const SizedBox(height: 14),
         TextField(controller: ctl, maxLines: 4, minLines: 2, maxLength: 400, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: 'Raconte ta sortie : ${km2(km)} km en ${fmtTime(sec)}, comment c\u2019était ?', border: const OutlineInputBorder())),
         if (photo != null)
@@ -1102,6 +1118,79 @@ class _PostEditorState extends State<PostEditor> {
   }
 }
 
+
+const _avec = '👥 Avec ';
+
+/// Une sortie garde les personnes avec qui on a couru sur la dernière ligne de son texte : « 👥 Avec A B, C D »
+String noteSansAvec(Object? note) => [for (final l in '${note ?? ''}'.split('\n')) if (!l.startsWith(_avec)) l].join('\n').trim();
+
+/// Noms tels qu'ils sont écrits, même si la personne a quitté l'appli depuis
+List<String> nomsAvec(Object? note) => [
+      for (final l in '${note ?? ''}'.split('\n'))
+        if (l.startsWith(_avec)) ...[for (final n in l.substring(_avec.length).split(', ')) if (n.trim().isNotEmpty) n.trim()],
+    ];
+
+Set<String> idsAvec(Object? note) {
+  final n = nomsAvec(note).toSet();
+  return {for (final p in people.values) if (p.id != me?.id && n.contains(p.full.trim())) p.id};
+}
+
+String noteAvec(String texte, Iterable<String> ids) {
+  final noms = [for (final i in ids) if (people[i] != null) people[i]!.full.trim()];
+  return [if (texte.trim().isNotEmpty) texte.trim(), if (noms.isNotEmpty) '$_avec${noms.join(', ')}'].join('\n');
+}
+
+/// Choisir avec qui on a couru ; les nouveaux reçoivent un message. Renvoie true si c'est enregistré
+Future<bool> choisirAvec(BuildContext context, Map<String, dynamic> a) async {
+  final avant = idsAvec(a['note']);
+  final s = await choisirMembres(context, avant);
+  if (s == null || !context.mounted) return false;
+  final messager = ScaffoldMessenger.of(context);
+  void dit(String t) => messager.showSnackBar(SnackBar(content: Text(t)));
+  final note = noteAvec(noteSansAvec(a['note']), s);
+  if (note == '${a['note'] ?? ''}'.trim()) return false;
+  try {
+    final r = await sb.from('activities').update({'note': note}).eq('id', a['id']).select('id').timeout(const Duration(seconds: 15));
+    if (r.isEmpty) throw Exception();
+    a['note'] = note;
+  } catch (_) {
+    dit('Pas enregistré : vérifie ta connexion et réessaie.');
+    return false;
+  }
+  final km = (a['km'] as num?)?.toDouble() ?? 0;
+  for (final id in s.difference(avant)) {
+    try {
+      await sb.from('messages').insert({'from_id': me!.id, 'to_id': id, 'body': '👥 J\u2019ai indiqué qu\u2019on a couru ensemble (${km1(km)} km). C\u2019est dans les Actus !'});
+    } catch (_) {}
+  }
+  dit(s.isEmpty ? 'C\u2019est retiré.' : 'C\u2019est noté 👥');
+  return true;
+}
+
+/// « Avec Thomas, Franck » sous une sortie
+class LigneAvec extends StatelessWidget {
+  const LigneAvec(this.note, {super.key, this.onModifier});
+  final Object? note;
+  final VoidCallback? onModifier;
+  @override
+  Widget build(BuildContext context) {
+    final noms = nomsAvec(note);
+    if (noms.isEmpty && onModifier == null) return const SizedBox.shrink();
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onModifier,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(children: [
+          Icon(noms.isEmpty ? Icons.group_add : Icons.group, color: kYellow, size: 23),
+          const SizedBox(width: 8),
+          Expanded(child: Text(noms.isEmpty ? 'Ajouter avec qui tu as couru' : 'Avec ${noms.join(', ')}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, height: 1.3, color: noms.isEmpty ? kYellow : null))),
+          if (onModifier != null && noms.isNotEmpty) const Icon(Icons.edit_outlined, size: 19, color: kMuted, semanticLabel: 'Modifier'),
+        ]),
+      ),
+    );
+  }
+}
 
 String runTitle(DateTime start) {
   final h = start.hour;
@@ -1155,7 +1244,19 @@ class ActivityCard extends StatelessWidget {
             ]),
           ),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Text(runTitle(start), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-          if ('${a['note'] ?? ''}'.trim().isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 4, 14, 0), child: Text('${a['note']}', style: const TextStyle(fontSize: 15, height: 1.3))),
+          if (noteSansAvec(a['note']).isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 4, 14, 0), child: Text(noteSansAvec(a['note']), style: const TextStyle(fontSize: 15, height: 1.3))),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: LigneAvec(
+              a['note'],
+              // proposé sur ses propres sorties, pendant une semaine
+              onModifier: onBack == null || a['user_id'] != me?.id || DateTime.now().difference(end).inDays > 7
+                  ? null
+                  : () async {
+                      if (await choisirAvec(context, a)) onBack?.call();
+                    },
+            ),
+          ),
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
