@@ -47,17 +47,21 @@ const autorisations = <(String, String, String)>[
   ('READ_STEPS', 'Pas', 'Pour ta cadence.'),
   ('READ_TOTAL_CALORIES_BURNED', 'Calories', 'Pour les calories de chaque course.'),
   ('READ_HEALTH_DATA_HISTORY', 'Anciennes données', 'Pour retrouver tes courses de plus de 30 jours.'),
+  ('READ_HEALTH_DATA_IN_BACKGROUND', 'Synchro automatique', 'Pour que tes courses arrivent toutes seules, vers 13 h, 19 h et 21 h, même appli fermée.'),
 ];
+
+/// Donnée, ou impossible sur ce téléphone
+bool _donnee(Set<String> d, String n) => d.contains(n) || (n == 'READ_HEALTH_DATA_IN_BACKGROUND' && d.contains('FOND_INDISPO'));
 
 /// Android, une seule fois : s'il manque une autorisation, la page qui explique tout s'ouvre
 Future<void> toutActiverOnce(BuildContext context) async {
   if (!Platform.isAndroid) return;
   final p = await SharedPreferences.getInstance();
-  if (p.getBool('toutActiver1') == true || p.getString('watchKind') == 'aucune') return;
+  if (p.getBool('toutActiver2') == true || p.getString('watchKind') == 'aucune') return;
   if (p.getString('santeSync') == null && p.getBool('santeActif') != true) return;
   final d = await droitsSante();
-  if (d == null || (tracesBloques == 0 && autorisations.every((a) => d.contains(a.$1))) || !context.mounted) return;
-  await p.setBool('toutActiver1', true);
+  if (d == null || (tracesBloques == 0 && autorisations.every((a) => _donnee(d, a.$1))) || !context.mounted) return;
+  await p.setBool('toutActiver2', true);
   if (!context.mounted) return;
   await Navigator.push(context, MaterialPageRoute(builder: (_) => MontrePage(montre: p.getString('watchKind'))));
 }
@@ -75,7 +79,7 @@ class ActivationCarte extends StatelessWidget {
   Widget build(BuildContext context) {
     const vert = Color(0xFF2E9E5B), jaune = Color(0xFFE08A00);
     final traceOk = droits.contains('READ_EXERCISE_ROUTES') || (tracesOui > 0 && tracesBloques == 0);
-    final tout = autorisations.every((a) => droits.contains(a.$1)) && tracesBloques == 0;
+    final tout = autorisations.every((a) => _donnee(droits, a.$1)) && tracesBloques == 0;
     Widget ligne(bool ok, String t, String d, String etat) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 7),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -100,7 +104,7 @@ class ActivationCarte extends StatelessWidget {
         const SizedBox(height: 4),
         Text(tout ? 'Tu n\u2019as plus rien à faire ici.' : 'Android demande ton accord pour chaque information. Voici à quoi elles servent.', style: const TextStyle(fontSize: 16, height: 1.35)),
         const SizedBox(height: 8),
-        for (final a in autorisations) ligne(droits.contains(a.$1), a.$2, a.$3, droits.contains(a.$1) ? 'Activé' : 'À activer'),
+        for (final a in autorisations) ligne(droits.contains(a.$1), a.$2, a.$3, droits.contains(a.$1) ? 'Activé' : _donnee(droits, a.$1) ? 'Pas possible sur ce téléphone : ouvre l\u2019appli après ta course' : 'À activer'),
         ligne(
           traceOk,
           'Parcours GPS',

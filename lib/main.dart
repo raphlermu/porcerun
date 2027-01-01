@@ -7,7 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/cupertino.dart' show CupertinoDatePicker, CupertinoDatePickerMode;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
+import 'package:flutter/services.dart' show MethodChannel, SystemUiOverlayStyle;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'weather.dart';
 import 'meteo.dart';
@@ -107,7 +107,28 @@ Future<void> main() async {
   await loadShoes();
   envoyerEnAttente().then((_) => autoSante());
   initWatch();
+  // Android : l'heure de la lecture tombe alors que l'appli est encore en mémoire
+  const MethodChannel('porcerun/fond').setMethodCallHandler((c) async {
+    if (c.method == 'lire' && _LiveScreenState.ouverts == 0) await autoSante(minutes: 1);
+  });
   runApp(const PorceRunApp());
+}
+
+/// Android, appli fermée : lit la montre et envoie les nouvelles courses, sans rien afficher
+@pragma('vm:entry-point')
+Future<void> santeFond() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  ui.DartPluginRegistrant.ensureInitialized();
+  try {
+    await initBackend();
+    if (sb.auth.currentSession != null) {
+      if (sb.auth.currentSession!.isExpired) await sb.auth.refreshSession();
+      await autoSante(minutes: 0);
+    }
+  } catch (_) {
+  } finally {
+    const MethodChannel('porcerun/fond').invokeMethod('fini');
+  }
 }
 
 class PorceRunApp extends StatefulWidget {

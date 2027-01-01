@@ -174,7 +174,7 @@ void main() {
     var n = 0;
     Widget c(Set<String> d, bool i) => Scaffold(body: SingleChildScrollView(child: ActivationCarte(droits: d, busy: false, insiste: i, onActiver: () => n++)));
     await ecran(t, c({'READ_EXERCISE', 'READ_DISTANCE'}, true));
-    expect(find.text('À activer'), findsNWidgets(5));
+    expect(find.text('À activer'), findsNWidgets(6));
     expect(await appuie(t, find.text('Tout activer'), () => n == 1), isTrue);
     tracesBloques = 0;
     tracesOui = 2;

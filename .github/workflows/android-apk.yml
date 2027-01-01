@@ -40,7 +40,7 @@ jobs:
           python3 - <<'PY'
           import re,glob
           m='android/app/src/main/AndroidManifest.xml'; s=open(m).read()
-          perms=''.join(f'    <uses-permission android:name="android.permission.health.{p}"/>\n' for p in ['READ_EXERCISE','READ_EXERCISE_ROUTES','READ_DISTANCE','READ_TOTAL_CALORIES_BURNED','READ_HEART_RATE','READ_STEPS','READ_HEALTH_DATA_HISTORY'])
+          perms=''.join(f'    <uses-permission android:name="android.permission.health.{p}"/>\n' for p in ['READ_EXERCISE','READ_EXERCISE_ROUTES','READ_DISTANCE','READ_TOTAL_CALORIES_BURNED','READ_HEART_RATE','READ_STEPS','READ_HEALTH_DATA_HISTORY','READ_HEALTH_DATA_IN_BACKGROUND'])
           s=s.replace('<application',perms+'    <queries><package android:name="com.google.android.apps.healthdata"/></queries>\n    <application',1)
           s=s.replace('</activity>','''    <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/></intent-filter>
             </activity>
@@ -71,7 +71,7 @@ jobs:
           if 'Desugaring' not in s:
               if p.endswith('kts'):
                   s=re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', s, count=1)
-                  s+='\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n    implementation("androidx.health.connect:connect-client:1.1.0")\n    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")\n}\n'
+                  s+='\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n    implementation("androidx.health.connect:connect-client:1.1.0")\n    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")\n    implementation("androidx.work:work-runtime-ktx:2.9.1")\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")\n}\n'
               else:
                   s=re.sub(r'compileOptions\s*\{', 'compileOptions {\n        coreLibraryDesugaringEnabled true', s, count=1)
                   s+="\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
