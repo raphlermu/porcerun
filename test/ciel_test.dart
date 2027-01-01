@@ -9,12 +9,18 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'package:runapp/ciel.dart';
 import 'package:runapp/data.dart';
+import 'package:runapp/social.dart';
 import 'package:runapp/fete.dart';
 import 'package:runapp/look.dart';
 import 'package:runapp/main.dart';
 
 void main() {
   LiveTestWidgetsFlutterBinding.ensureInitialized();
+  // une vraie police, pour lire les photos de contrôle
+  setUpAll(() async {
+    final f = File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+    if (f.existsSync()) await (FontLoader('Roboto')..addFont(f.readAsBytes().then((b) => ByteData.sublistView(b)))).load();
+  });
   SharedPreferences.setMockInitialValues({});
 
   Future<void> photo(WidgetTester t, GlobalKey k, String nom) async {
