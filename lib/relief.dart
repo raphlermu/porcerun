@@ -77,19 +77,27 @@ class Relief {
     }
 
     // un long plat coupe la côte en deux ; le faux plat avant et après n'en fait pas partie
-    void garde(int a, int b) {
+    void garde(int a, int b, [int? ecart]) {
+      final e = ecart ?? trou;
+      void tente(int i, int j) {
+        final g = y[j] - y[i], l = (j - i) * pas;
+        // un replat au milieu adoucit trop la moyenne : on cherche les vraies côtes de chaque côté
+        if (g >= 8 && l > 0 && g / l < .025 && e > 1) return garde(i, j, e ~/ 2);
+        note(i, j);
+      }
+
       int? de, a2;
       for (var i = a; i < b; i++) {
         final g = math.max(a, i - saut ~/ 2), h = math.min(b, g + saut);
         if (h <= g || (y[h] - y[g]) / ((h - g) * pas) < .015) continue;
-        if (de != null && i - a2! > trou) {
-          note(de, a2);
+        if (de != null && i - a2! > e) {
+          tente(de, a2);
           de = null;
         }
         de ??= i;
         a2 = i + 1;
       }
-      if (de != null) note(de, a2!);
+      if (de != null) tente(de, a2!);
     }
 
     var bas = 0, haut = 0;
@@ -191,7 +199,8 @@ Future<Relief?> reliefReseau(List<Pt> pts) async {
   }
 }
 
-Color couleurPente(double p) => p < 2.5 ? const Color(0xFF3FAE6A) : p < 6 ? const Color(0xFFF2A900) : p < 10 ? const Color(0xFFE8590C) : const Color(0xFFC92A2A);
+/// Vert : plat ou descente. Rouge de plus en plus foncé : ça monte (l'orange est déjà la couleur du tracé)
+Color couleurPente(double p) => p < 2.5 ? const Color(0xFF3FAE6A) : p < 6 ? const Color(0xFFE5383B) : p < 10 ? const Color(0xFFB01E28) : const Color(0xFF6F0F18);
 
 String _v(double x) => x.toStringAsFixed(1).replaceAll('.', ',');
 int _dix(double x) => (x / 10).round() * 10;
@@ -337,10 +346,12 @@ class _ReliefPeintre extends CustomPainter {
         Path()
           ..moveTo(x0, h)
           ..lineTo(x0, py(r.y[i]))
-          ..lineTo(x1 + .6, py(r.y[i + 1]))
-          ..lineTo(x1 + .6, h)
+          ..lineTo(x1, py(r.y[i + 1]))
+          ..lineTo(x1, h)
           ..close(),
-        Paint()..color = col.withValues(alpha: enCote ? .75 : .35),
+        Paint()
+          ..isAntiAlias = false // pas de rayures entre les tranches
+          ..color = col.withValues(alpha: enCote ? .7 : .35),
       );
       c.drawLine(Offset(x0, py(r.y[i])), Offset(x1, py(r.y[i + 1])), Paint()
         ..color = col

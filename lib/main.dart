@@ -925,7 +925,8 @@ class RoutePainter extends CustomPainter {
 }
 
 class RouteMap extends StatelessWidget {
-  const RouteMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start, this.relief, this.curseur});
+  const RouteMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start, this.relief, this.curseur, this.haut = 0});
+  final double haut;
   final Relief? relief;
   final ValueNotifier<double?>? curseur;
   final Pt? start;
@@ -937,7 +938,7 @@ class RouteMap extends StatelessWidget {
   final double speedKmh;
   final List<(Pt, String)> others;
   @override
-  Widget build(BuildContext context) => SatMap(points: points, trail: trail, me: me, height: height, live: live, speedKmh: speedKmh, others: others, start: start, relief: relief, curseur: curseur);
+  Widget build(BuildContext context) => SatMap(points: points, trail: trail, me: me, height: height, live: live, speedKmh: speedKmh, others: others, start: start, relief: relief, curseur: curseur, haut: haut);
 }
 
 class WeatherCard extends StatefulWidget {

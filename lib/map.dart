@@ -99,7 +99,10 @@ List<(LatLng, double)> directionArrows(Trace t, int n) {
 }
 
 class SatMap extends StatefulWidget {
-  const SatMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start, this.progress, this.relief, this.curseur});
+  const SatMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start, this.progress, this.relief, this.curseur, this.haut = 0});
+
+  /// Place prise en haut par la barre de la page : boutons et tracé restent dessous
+  final double haut;
 
   /// Montées du tracé, dessinées en couleur, et endroit choisi sur la courbe d'altitude (0 à 1)
   final Relief? relief;
@@ -221,7 +224,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
     final a = all;
     if (a.length >= 2) {
       try {
-        ctrl.fitCamera(CameraFit.bounds(bounds: LatLngBounds.fromPoints(a), padding: const EdgeInsets.all(36)));
+        ctrl.fitCamera(CameraFit.bounds(bounds: LatLngBounds.fromPoints(a), padding: EdgeInsets.fromLTRB(36, 36 + widget.haut, 36, 36)));
       } catch (_) {}
     } else if (a.length == 1) {
       ctrl.move(a.first, 16);
@@ -303,7 +306,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
             options: MapOptions(
               initialCenter: initial,
               initialZoom: (live && widget.me != null) ? 17.5 : (a.isEmpty ? (widget.start != null ? 17 : 14) : 15),
-              initialCameraFit: (!live || widget.me == null) && a.length >= 2 ? CameraFit.bounds(bounds: LatLngBounds.fromPoints(a), padding: const EdgeInsets.all(36)) : null,
+              initialCameraFit: (!live || widget.me == null) && a.length >= 2 ? CameraFit.bounds(bounds: LatLngBounds.fromPoints(a), padding: EdgeInsets.fromLTRB(36, 36 + widget.haut, 36, 36)) : null,
               onMapReady: () {
                 ready = true;
                 update();
@@ -342,7 +345,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
               if (widget.relief != null && _trace.pts.length > 1)
                 PolylineLayer(simplificationTolerance: 0, polylines: [
                   for (final m in widget.relief!.montees)
-                    Polyline(points: _trace.morceau(m.debut / widget.relief!.total * _trace.total, m.fin / widget.relief!.total * _trace.total), color: couleurPente(m.pente < 6 ? 7 : m.pente + 3), strokeWidth: live ? 6 : 5, borderColor: Colors.white, borderStrokeWidth: 1.5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                    Polyline(points: _trace.morceau(m.debut / widget.relief!.total * _trace.total, m.fin / widget.relief!.total * _trace.total), color: couleurPente(m.pente), strokeWidth: live ? 6 : 5, borderColor: Colors.white, borderStrokeWidth: 1.5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]),
               // sens du parcours (aperçu avant de partir)
               if (!live)
@@ -432,7 +435,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
           Positioned(left: 8, bottom: 6, child: Text(sat ? 'Imagerie © Esri' : '© OpenStreetMap', style: TextStyle(fontSize: 9, color: sat ? Colors.white70 : Colors.black54))),
           Positioned(
             right: 8,
-            top: 8,
+            top: 8 + widget.haut,
             child: Column(children: [
               _btn(sat ? Icons.map_outlined : Icons.satellite_alt, () => Prefs.set('pf_sat', Prefs.satellite, !Prefs.satellite.value)),
               const SizedBox(height: 6),

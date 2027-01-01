@@ -759,7 +759,7 @@ class _ActivityPageState extends State<ActivityPage> {
         ),
       ),
       body: ListView(padding: EdgeInsets.zero, children: [
-        if (trace.length > 1) AnimTrace(trace: trace, height: h * .48, relief: relief, curseur: curseur) else SizedBox(height: MediaQuery.of(context).padding.top + 60),
+        if (trace.length > 1) AnimTrace(trace: trace, height: h * .48, relief: relief, curseur: curseur, haut: MediaQuery.of(context).padding.top + kToolbarHeight) else SizedBox(height: MediaQuery.of(context).padding.top + 60),
         Transform.translate(
           offset: const Offset(0, -18),
           child: Container(
@@ -1365,20 +1365,61 @@ class ActivityCard extends StatelessWidget {
 
 
 /// Tracé qui se dessine (touche la carte pour rejouer)
+/// Lecture d'une sortie : un seul repère avance sur la carte, en même temps que sur la courbe d'altitude
 class AnimTrace extends StatefulWidget {
-  const AnimTrace({super.key, required this.trace, this.height = 260, this.relief, this.curseur});
+  const AnimTrace({super.key, required this.trace, required this.curseur, this.height = 260, this.relief, this.haut = 0});
   final Relief? relief;
-  final ValueNotifier<double?>? curseur;
+  final ValueNotifier<double?> curseur;
   final List<Pt> trace;
-  final double height;
+  final double height, haut;
   @override
   State<AnimTrace> createState() => _AnimTraceState();
 }
 
 class _AnimTraceState extends State<AnimTrace> with SingleTickerProviderStateMixin {
-  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(seconds: 5))..forward();
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(seconds: 10), animationBehavior: AnimationBehavior.preserve);
+
+  /// Part du tracé parcourue à chaque point, de 0 à 1
+  late final List<double> part = () {
+    final l = <double>[0];
+    for (var i = 1; i < widget.trace.length; i++) {
+      l.add(l.last + hav(widget.trace[i - 1].lat, widget.trace[i - 1].lon, widget.trace[i].lat, widget.trace[i].lon));
+    }
+    return [for (final x in l) l.last <= 0 ? 0.0 : x / l.last];
+  }();
+
+  @override
+  void initState() {
+    super.initState();
+    c.addListener(() => widget.curseur.value = c.value);
+    c.addStatusListener((_) {
+      if (mounted) setState(() {});
+    });
+    widget.curseur.addListener(_doigt);
+    c.forward();
+  }
+
+  /// Le doigt posé sur la courbe prend la main ; la lecture repartira de là
+  void _doigt() {
+    final v = widget.curseur.value;
+    if (v == null || v == c.value) return;
+    c.stop();
+    c.value = v;
+    setState(() {});
+  }
+
+  void joue() {
+    if (c.isAnimating) {
+      c.stop();
+    } else {
+      c.forward(from: c.value >= 1 ? 0 : null);
+    }
+    setState(() {});
+  }
+
   @override
   void dispose() {
+    widget.curseur.removeListener(_doigt);
     c.dispose();
     super.dispose();
   }
@@ -1388,18 +1429,18 @@ class _AnimTraceState extends State<AnimTrace> with SingleTickerProviderStateMix
         AnimatedBuilder(
           animation: c,
           builder: (_, __) {
-            final n = (Curves.easeInOut.transform(c.value) * (widget.trace.length - 1)).round() + 1;
-            final t = widget.trace.sublist(0, n.clamp(1, widget.trace.length));
-            return RouteMap(points: widget.trace, trail: t, me: c.isAnimating ? t.last : null, height: widget.height, relief: c.isAnimating ? null : widget.relief, curseur: widget.curseur);
+            final n = c.value >= 1 ? widget.trace.length : part.indexWhere((x) => x > c.value);
+            return RouteMap(points: widget.trace, trail: widget.trace.sublist(0, n < 1 ? 1 : n), height: widget.height, haut: widget.haut, relief: widget.relief, curseur: widget.curseur);
           },
         ),
         Positioned(
           right: 10,
-          bottom: 10,
+          bottom: 28,
           child: Material(
-            color: Colors.black54,
+            color: kYellow,
             shape: const CircleBorder(),
-            child: IconButton(icon: const Icon(Icons.replay, color: Colors.white), onPressed: () => c.forward(from: 0)),
+            elevation: 3,
+            child: IconButton(tooltip: c.isAnimating ? 'Pause' : 'Revoir la course', iconSize: 30, icon: Icon(c.isAnimating ? Icons.pause : (c.value >= 1 ? Icons.replay : Icons.play_arrow), color: Colors.white), onPressed: joue),
           ),
         ),
       ]);

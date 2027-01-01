@@ -9,6 +9,7 @@ import 'package:runapp/coach.dart';
 import 'package:runapp/coach_plan.dart';
 import 'package:runapp/cockpit.dart';
 import 'package:runapp/data.dart';
+import 'package:runapp/gpx.dart';
 import 'package:runapp/intro.dart';
 import 'package:runapp/sondages.dart';
 import 'package:runapp/village.dart';
@@ -254,10 +255,34 @@ void main() {
     expect(dits[2].$2, contains('la plus dure'));
     expect(dits[2].$1, closeTo(2350, 80));
     expect(dits[3].$2, contains('derrière toi'));
+    // côte, long replat, petite côte : la première ne disparaît pas dans la moyenne
+    double alt2(double d) => d < 200 ? 200 + d * .06 : d < 620 ? 212 + (d - 200) * .004 : d < 950 ? 213.7 + (d - 620) * .027 : 222.6 - (d - 950) * .02;
+    final x2 = [for (var i = 0; i <= 200; i++) i * 10.0];
+    final r2 = Relief.de(x2, [for (final d in x2) alt2(d)])!;
+    expect(r2.montees, isNotEmpty);
+    expect(r2.montees.first.debut, lessThan(60));
     // tout plat, avec du bruit : aucune côte inventée
     final plat = Relief.de(x, [for (var i = 0; i < x.length; i++) 210 + (i % 7) * .6 - 2])!;
     expect(plat.montees, isEmpty);
     expect(plat.dplus, lessThan(5));
+  });
+  testWidgets('Lecture : elle avance sur la courbe, et le doigt reprend la main', (t) async {
+    final c = ValueNotifier<double?>(null);
+    final tr = [for (var i = 0; i < 60; i++) Pt(49.15 + i * .0002, 6.65 + i * .0001)];
+    await ecran(t, Scaffold(body: AnimTrace(trace: tr, curseur: c, height: 400)));
+    await _garde(t, () async {
+      final a = c.value ?? 0;
+      await attend(t, 800);
+      expect(c.value, greaterThan(a));
+      c.value = .5;
+      await attend(t, 500);
+      expect(c.value, .5);
+      expect(find.byIcon(Icons.terrain), findsOneWidget);
+      await t.tap(find.byIcon(Icons.play_arrow));
+      await attend(t, 500);
+      expect(c.value, greaterThan(.5));
+      return true;
+    });
   });
   testWidgets('Relief : le doigt sur la courbe donne l\'endroit', (t) async {
     final x = [for (var i = 0; i <= 300; i++) i * 10.0];
