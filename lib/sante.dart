@@ -451,9 +451,10 @@ Future<void> santeOublier(String extId) async {
 DateTime? _dernierEssai;
 
 /// Synchro discrète au démarrage et au retour dans l'appli (si déjà autorisé), au plus toutes les 10 min
-Future<bool> autoSante() async {
+/// [minutes] : délai minimum depuis le dernier essai. Court au retour dans l'appli : la montre met parfois quelques minutes à envoyer la course
+Future<bool> autoSante({int minutes = 2}) async {
   final now = DateTime.now();
-  if (_dernierEssai != null && now.difference(_dernierEssai!).inMinutes < 10) return false;
+  if (_dernierEssai != null && now.difference(_dernierEssai!).inMinutes < minutes) return false;
   _dernierEssai = now;
   try {
     final p = await SharedPreferences.getInstance();

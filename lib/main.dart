@@ -387,6 +387,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     } catch (_) {}
     busyTick = false;
     if (!mounted) return;
+    // appli restée ouverte : la course de la montre arrive sans avoir à la fermer et la rouvrir
+    if (_LiveScreenState.ouverts == 0 && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) autoSante(minutes: 5);
     setState(() {});
     final now = DateTime.now();
     for (final r in runs) {

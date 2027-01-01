@@ -63,6 +63,7 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Montre : ta course arrive plus vite, même si l\u2019appli est restée ouverte',
   'Sondages : pose ta question à tout le village et chacun vote (Actus › Publier, ou Courir)',
   'Profil : tes statistiques montrent le mois ou l\u2019année, avec des flèches pour revenir en arrière',
   'Actus : « Ajouter avec qui tu as couru » est réparé',
