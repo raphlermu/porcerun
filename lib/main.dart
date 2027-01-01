@@ -16,6 +16,7 @@ import 'data.dart';
 import 'update.dart';
 import 'push.dart';
 import 'map.dart';
+import 'relief.dart';
 import 'extras.dart';
 import 'look.dart';
 import 'sante.dart';
@@ -924,7 +925,9 @@ class RoutePainter extends CustomPainter {
 }
 
 class RouteMap extends StatelessWidget {
-  const RouteMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start});
+  const RouteMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start, this.relief, this.curseur});
+  final Relief? relief;
+  final ValueNotifier<double?>? curseur;
   final Pt? start;
   final List<Pt> points;
   final List<Pt> trail;
@@ -934,7 +937,7 @@ class RouteMap extends StatelessWidget {
   final double speedKmh;
   final List<(Pt, String)> others;
   @override
-  Widget build(BuildContext context) => SatMap(points: points, trail: trail, me: me, height: height, live: live, speedKmh: speedKmh, others: others, start: start);
+  Widget build(BuildContext context) => SatMap(points: points, trail: trail, me: me, height: height, live: live, speedKmh: speedKmh, others: others, start: start, relief: relief, curseur: curseur);
 }
 
 class WeatherCard extends StatefulWidget {
@@ -1548,7 +1551,7 @@ class _LiveScreenState extends State<LiveScreen> {
       if (!voice.enabled) continue;
       try {
         await voice.say('Message vocal de $who');
-        await Future.delayed(const Duration(milliseconds: 2500));
+        await Future.delayed(const Duration(milliseconds: 300));
         RadioPlayer.I.duck();
         await lireVocal(url);
         await voice.init(); // remet le réglage audio de la voix
@@ -1556,6 +1559,23 @@ class _LiveScreenState extends State<LiveScreen> {
     }
     lecture = false;
   }
+
+  // côtes du tracé : annoncées avant d'arriver dessus
+  Relief? relief;
+  AnnonceMontees? montees;
+  bool resumeDit = false;
+
+  Future<void> prepareRelief(List<Pt> pts) async {
+    final r = await reliefReseau(pts);
+    final g = guide;
+    if (r == null || g == null || !mounted) return;
+    setState(() {
+      relief = r;
+      montees = AnnonceMontees(r, g.cum.last);
+    });
+  }
+
+  static const _mots = ['Continue comme ça.', 'Relâche les épaules.', 'Respire bien.', 'Regarde loin devant.', 'Tu tiens le bon rythme.', 'Petites foulées, tout en souplesse.'];
 
   Future<void> shareAndListen() async {
     final l = last;
@@ -1649,6 +1669,7 @@ class _LiveScreenState extends State<LiveScreen> {
     if (pre != null && pre.length > 1) {
       route = pre;
       if (pre.length > 4) guide = Guide(pre);
+      prepareRelief(pre);
     }
     if (widget.run.id.isNotEmpty) {
       routeFor(widget.run.id).then((v) {
@@ -1656,6 +1677,7 @@ class _LiveScreenState extends State<LiveScreen> {
           route = v;
           if (v.length > 4) guide = Guide(v);
         });
+        prepareRelief(v);
       });
     }
     voice.enabled = Prefs.voice.value;
@@ -1796,7 +1818,7 @@ class _LiveScreenState extends State<LiveScreen> {
       lastKmSaid = k;
       final pace = sw.elapsed.inSeconds / (meters / 1000);
       final rest = widget.run.km > 0 ? widget.run.km - meters / 1000 : 0.0;
-      if (!(coach?.intervalles ?? false)) voice.say('$k kilomètre${k > 1 ? 's' : ''}. Allure ${paceWords(pace)}.${rest > 0.2 ? ' Encore ${rest.toStringAsFixed(1).replaceAll('.', ',')} kilomètres.' : ''}');
+      if (!(coach?.intervalles ?? false)) voice.say('$k kilomètre${k > 1 ? 's' : ''}. Allure ${paceWords(pace)}.${rest > 0.2 ? ' Encore ${rest.toStringAsFixed(1).replaceAll('.', ',')} kilomètres.' : ''} ${_mots[k % _mots.length]}');
     }
     final g = guide;
     if (g != null) {
@@ -1817,6 +1839,15 @@ class _LiveScreenState extends State<LiveScreen> {
           voice.say('Tournez $dir.');
           notifyTurn('Tourne $dir maintenant', now: true);
         }
+      }
+      final c = montees;
+      if (c != null) {
+        if (!resumeDit) {
+          resumeDit = true;
+          if (alongM < 400) voice.say(c.resume);
+        }
+        final mot = c.tick(alongM);
+        if (mot != null) voice.say(mot);
       }
     }
     if (mounted) {
@@ -1950,7 +1981,17 @@ class _LiveScreenState extends State<LiveScreen> {
             coachCard(),
             // la carte prend toute la place libre
             Expanded(child: Stack(fit: StackFit.expand, children: [
-            RouteMap(points: route, trail: trail, me: here, height: double.infinity, live: true, speedKmh: speed, others: [for (final p in liveOthers) (p.pt, people[p.userId]?.prenom ?? '?')]),
+            RouteMap(points: route, relief: relief, trail: trail, me: here, height: double.infinity, live: true, speedKmh: speed, others: [for (final p in liveOthers) (p.pt, people[p.userId]?.prenom ?? '?')]),
+            if (started && montees?.affiche(alongM) != null)
+              Positioned(
+                left: 8,
+                top: surface == null ? 8 : 42,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: const Color(0xFFC2410C), borderRadius: BorderRadius.circular(20)),
+                  child: Text(montees!.affiche(alongM)!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
+                ),
+              ),
             if (surface != null)
               Positioned(
                 left: 8,

@@ -4,6 +4,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'gpx.dart';
 import 'prefs.dart';
+import 'relief.dart';
 import 'weather.dart' show wLat, wLon;
 
 const _sat = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -82,6 +83,12 @@ class Trace {
     return math.atan2((b.longitude - a.longitude) * _cos, b.latitude - a.latitude);
   }
 
+  /// Le bout de tracé entre deux distances
+  List<LatLng> morceau(double a, double b) {
+    final i = _avant(a.clamp(0.0, total).toDouble()), j = _avant(b.clamp(0.0, total).toDouble());
+    return [at(a), if (j > i) ...pts.sublist(i + 1, j + 1), at(b)];
+  }
+
   List<LatLng> jusque(double d) => [...pts.take(_avant(d.clamp(0.0, total).toDouble()) + 1), at(d)];
 }
 
@@ -92,7 +99,11 @@ List<(LatLng, double)> directionArrows(Trace t, int n) {
 }
 
 class SatMap extends StatefulWidget {
-  const SatMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start, this.progress});
+  const SatMap({super.key, this.points = const [], this.trail = const [], this.me, this.height = 220, this.live = false, this.speedKmh = 0, this.others = const [], this.start, this.progress, this.relief, this.curseur});
+
+  /// Montées du tracé, dessinées en couleur, et endroit choisi sur la courbe d'altitude (0 à 1)
+  final Relief? relief;
+  final ValueNotifier<double?>? curseur;
 
   /// Lecture du parcours (0 à 1) : montre où on en est et le sens
   final Animation<double>? progress;
@@ -327,6 +338,12 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
                   Polyline(points: _trailSmooth, color: Colors.white, strokeWidth: 8, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                   Polyline(points: _trailSmooth, color: kTrailOrange, strokeWidth: 5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]),
+              // les montées, de la couleur de leur pente
+              if (widget.relief != null && _trace.pts.length > 1)
+                PolylineLayer(simplificationTolerance: 0, polylines: [
+                  for (final m in widget.relief!.montees)
+                    Polyline(points: _trace.morceau(m.debut / widget.relief!.total * _trace.total, m.fin / widget.relief!.total * _trace.total), color: couleurPente(m.pente < 6 ? 7 : m.pente + 3), strokeWidth: live ? 6 : 5, borderColor: Colors.white, borderStrokeWidth: 1.5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                ]),
               // sens du parcours (aperçu avant de partir)
               if (!live)
                 MarkerLayer(markers: [
@@ -370,6 +387,23 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
                       ]),
                     ]);
                   },
+                ),
+              if (widget.curseur != null && _trace.pts.length > 1)
+                ValueListenableBuilder<double?>(
+                  valueListenable: widget.curseur!,
+                  builder: (_, v, __) => v == null
+                      ? const SizedBox.shrink()
+                      : MarkerLayer(markers: [
+                          Marker(
+                            point: _trace.at(_trace.total * v),
+                            width: 32,
+                            height: 32,
+                            child: Container(
+                              decoration: BoxDecoration(color: const Color(0xFF2A2D32), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3), boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 8)]),
+                              child: const Icon(Icons.terrain, size: 15, color: Colors.white),
+                            ),
+                          ),
+                        ]),
                 ),
               MarkerLayer(markers: [
                 if (widget.points.isEmpty && widget.start != null) Marker(point: ll(widget.start!), width: 40, height: 40, child: const Icon(Icons.location_on, size: 40, color: Color(0xFFFF5A1F))),

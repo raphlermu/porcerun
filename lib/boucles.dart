@@ -1003,7 +1003,7 @@ class _BouclesPageState extends State<BouclesPage> {
     Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
           appBar: AppBar(title: Text('Boucle $n · ${b.km.toStringAsFixed(1).replaceAll('.', ',')} km', style: const TextStyle(fontWeight: FontWeight.w700))),
           body: Column(children: [
-            Expanded(child: RoutePreview(points: b.pts, km: b.km)),
+            Expanded(child: ApercuRelief(points: b.pts, km: b.km)),
             SafeArea(
               top: false,
               child: Padding(

@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
 import 'data.dart';
 import 'look.dart';
 import 'main.dart';
+import 'nav.dart';
 import 'prefs.dart';
 import 'radio.dart';
 import 'push.dart';
@@ -39,7 +40,14 @@ class SettingsPage extends StatelessWidget {
         Glass(
           padding: EdgeInsets.zero,
           child: Column(children: [
-            sw('Guidage vocal', 'Annonce les kilomètres et les virages dès le départ', 'pf_voice', Prefs.voice),
+            sw('Guidage vocal', 'Annonce les kilomètres, les virages et les montées, par-dessus ta musique', 'pf_voice', Prefs.voice),
+            ListTile(
+              tileColor: Colors.transparent,
+              title: const Text('Tester la voix', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Lance ta musique, reviens ici et appuie : elle doit baisser pendant que je parle'),
+              trailing: Icon(Icons.play_circle_fill, color: kYellow, size: 34),
+              onTap: () => Voice().say('C\u2019est moi, ta voix Porce-run ! Ta musique baisse quand je parle, et elle remonte juste après. Dans 150 mètres, ça monte. Petites foulées !'),
+            ),
             sw('Pause automatique', 'Le chrono se met en pause quand tu t\u2019arrêtes (feu rouge, lacet…) et repart quand tu reprends', 'pf_autopause', Prefs.autoPause),
             sw('Carte satellite', 'Sinon, plan clair façon Plans', 'pf_sat', Prefs.satellite),
             sw('Économie de batterie', 'GPS moins précis et moins fréquent : la distance peut être un peu moins exacte', 'pf_saver', Prefs.batterySaver),

@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 import 'gpx.dart';
 import 'look.dart';
 import 'map.dart';
+import 'relief.dart';
 
 /// Carte d'un parcours avec lecture : Play / Pause, barre à glisser au doigt, trois vitesses
 class RoutePreview extends StatefulWidget {
-  const RoutePreview({super.key, required this.points, required this.km});
+  const RoutePreview({super.key, required this.points, required this.km, this.relief, this.curseur});
+
+  /// La courbe d'altitude suit la lecture, et la lecture suit le doigt posé sur la courbe
+  final Relief? relief;
+  final ValueNotifier<double?>? curseur;
   final List<Pt> points;
   final double km;
   @override
@@ -22,6 +27,22 @@ class _RoutePreviewState extends State<RoutePreview> with SingleTickerProviderSt
 
   /// À vitesse normale : 4 secondes par kilomètre
   Duration get duree => Duration(milliseconds: (widget.km.clamp(1.0, 42.0) * 4000 / vitesses[v]).round());
+
+  @override
+  void initState() {
+    super.initState();
+    anim.addListener(_dit);
+    widget.curseur?.addListener(_ecoute);
+  }
+
+  void _dit() => widget.curseur?.value = anim.value;
+
+  void _ecoute() {
+    final v = widget.curseur?.value;
+    if (v == null || (v - anim.value).abs() < .0001) return;
+    if (anim.isAnimating) anim.stop();
+    anim.value = v;
+  }
 
   void play() {
     if (anim.isAnimating) {
@@ -47,6 +68,7 @@ class _RoutePreviewState extends State<RoutePreview> with SingleTickerProviderSt
 
   @override
   void dispose() {
+    widget.curseur?.removeListener(_ecoute);
     anim.dispose();
     super.dispose();
   }
@@ -56,7 +78,7 @@ class _RoutePreviewState extends State<RoutePreview> with SingleTickerProviderSt
     String f(double x) => x.toStringAsFixed(1).replaceAll('.', ',');
     return Column(children: [
       Expanded(
-        child: LayoutBuilder(builder: (_, k) => SatMap(points: widget.points, height: k.maxHeight, start: widget.points.isEmpty ? null : widget.points.first, progress: anim)),
+        child: LayoutBuilder(builder: (_, k) => SatMap(points: widget.points, height: k.maxHeight, start: widget.points.isEmpty ? null : widget.points.first, progress: anim, relief: widget.relief)),
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 10, 0),
@@ -93,4 +115,38 @@ class _RoutePreviewState extends State<RoutePreview> with SingleTickerProviderSt
       ),
     ]);
   }
+}
+
+/// Aperçu d'une boucle avec sa courbe d'altitude dessous
+class ApercuRelief extends StatefulWidget {
+  const ApercuRelief({super.key, required this.points, required this.km});
+  final List<Pt> points;
+  final double km;
+  @override
+  State<ApercuRelief> createState() => _ApercuReliefState();
+}
+
+class _ApercuReliefState extends State<ApercuRelief> {
+  Relief? relief;
+  final curseur = ValueNotifier<double?>(null);
+
+  @override
+  void initState() {
+    super.initState();
+    reliefReseau(widget.points).then((r) {
+      if (mounted && r != null) setState(() => relief = r);
+    });
+  }
+
+  @override
+  void dispose() {
+    curseur.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Expanded(child: RoutePreview(points: widget.points, km: widget.km, relief: relief, curseur: curseur)),
+        if (relief != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: ReliefCarte(relief: relief!, curseur: curseur, liste: false, hauteur: 80)),
+      ]);
 }

@@ -152,6 +152,16 @@ class RadioPlayer {
     now.value = null;
   }
 
+  void baisse() {
+    _duck?.cancel();
+    if (now.value != null) _p.setVolume(.2);
+  }
+
+  void remonte() {
+    _duck?.cancel();
+    if (now.value != null) _p.setVolume(1);
+  }
+
   /// Baisse la radio quand la voix du guidage parle
   void duck() {
     if (now.value == null) return;

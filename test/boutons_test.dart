@@ -15,6 +15,7 @@ import 'package:runapp/village.dart';
 import 'package:runapp/main.dart';
 import 'package:runapp/montre.dart';
 import 'package:runapp/prefs.dart';
+import 'package:runapp/relief.dart';
 import 'package:runapp/sante.dart';
 import 'package:runapp/social.dart';
 
@@ -231,6 +232,40 @@ void main() {
       expect(find.textContaining('${DateTime.now().year}'), findsOneWidget);
       return true;
     });
+  });
+  test('Relief : montées trouvées, plus dure, annonces', () {
+    // plat 1 km, +20 m sur 500 m, plat 1 km, +40 m sur 400 m, plat 1 km, descente 1 km
+    double alt(double d) => d < 1000 ? 200 : d < 1500 ? 200 + (d - 1000) * .04 : d < 2500 ? 220 : d < 2900 ? 220 + (d - 2500) * .1 : d < 3900 ? 260 : 260 - (d - 3900) * .06;
+    final x = [for (var i = 0; i <= 490; i++) i * 10.0];
+    final r = Relief.de(x, [for (var i = 0; i < x.length; i++) alt(x[i]) + (i.isEven ? .8 : -.8)])!;
+    expect(r.montees.length, 2);
+    expect(r.montees[0].debut, closeTo(1000, 80));
+    expect(r.montees[1].fin, closeTo(2900, 80));
+    expect(identical(r.plusDure, r.montees[1]), isTrue);
+    expect(r.dplus, closeTo(60, 6));
+    final a = AnnonceMontees(r, r.total);
+    expect(a.resume, contains('2 montées'));
+    final dits = <(double, String)>[];
+    for (var d = 0.0; d < 4900; d += 5) {
+      final m = a.tick(d);
+      if (m != null) dits.add((d, m));
+    }
+    expect(dits.length, 4);
+    expect(dits[2].$2, contains('la plus dure'));
+    expect(dits[2].$1, closeTo(2350, 80));
+    expect(dits[3].$2, contains('derrière toi'));
+    // tout plat, avec du bruit : aucune côte inventée
+    final plat = Relief.de(x, [for (var i = 0; i < x.length; i++) 210 + (i % 7) * .6 - 2])!;
+    expect(plat.montees, isEmpty);
+    expect(plat.dplus, lessThan(5));
+  });
+  testWidgets('Relief : le doigt sur la courbe donne l\'endroit', (t) async {
+    final x = [for (var i = 0; i <= 300; i++) i * 10.0];
+    final r = Relief.de(x, [for (final d in x) 200 + (d > 1000 && d < 1500 ? (d - 1000) * .06 : d >= 1500 ? 30.0 : 0.0)])!;
+    final c = ValueNotifier<double?>(null);
+    await ecran(t, Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: ReliefCarte(relief: r, curseur: c))));
+    expect(await appuie(t, find.byWidgetPredicate((w) => w is CustomPaint && w.size.height == 120), () => c.value != null), isTrue);
+    expect(c.value, closeTo(.5, .05));
   });
   testWidgets('La présentation ne se passe pas', (t) async {
     await t.pumpWidget(MaterialApp(home: Builder(builder: (c) => TextButton(onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const IntroVideoPage())), child: const Text('ouvre')))));

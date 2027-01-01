@@ -16,6 +16,7 @@ import 'badges.dart';
 import 'rues.dart';
 import 'guard.dart';
 import 'privacy.dart';
+import 'relief.dart';
 import 'sante.dart' show santeOublier;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
@@ -542,9 +543,32 @@ class _ActivityPageState extends State<ActivityPage> {
     loadComs();
     sb.from('activities').select().eq('id', widget.id).maybeSingle().then((r) {
       if (mounted) setState(() => a = r == null ? {} : Map<String, dynamic>.from(r));
+      prepareRelief();
     }).catchError((_) {
       if (mounted) setState(() => a = {});
     });
+  }
+
+  Relief? relief;
+  final curseur = ValueNotifier<double?>(null);
+
+  @override
+  void dispose() {
+    ctl.dispose();
+    curseur.dispose();
+    super.dispose();
+  }
+
+  /// Courbe d'altitude de ce qui est montré sur la carte (départ et arrivée cachés compris)
+  Future<void> prepareRelief() async {
+    final x = a;
+    if (x == null || x['trace'] is! List) return;
+    final raw = [for (final q in x['trace'] as List) [for (final v in q as List) (v as num).toDouble()]];
+    final vus = shownTrace([for (final q in raw) Pt(q[0], q[1])], '${x['user_id']}', showEnds: x['show_ends'] == true);
+    if (vus.length < 4) return;
+    final i = vus.length == raw.length ? 0 : raw.indexWhere((q) => q[0] == vus.first.lat && q[1] == vus.first.lon);
+    final r = (i < 0 ? null : reliefEnregistre(raw.sublist(i, math.min(raw.length, i + vus.length)))) ?? await reliefReseau(vus);
+    if (mounted && r != null) setState(() => relief = r);
   }
 
   Future<void> deleteMine() async {
@@ -735,7 +759,7 @@ class _ActivityPageState extends State<ActivityPage> {
         ),
       ),
       body: ListView(padding: EdgeInsets.zero, children: [
-        if (trace.length > 1) AnimTrace(trace: trace, height: h * .48) else SizedBox(height: MediaQuery.of(context).padding.top + 60),
+        if (trace.length > 1) AnimTrace(trace: trace, height: h * .48, relief: relief, curseur: curseur) else SizedBox(height: MediaQuery.of(context).padding.top + 60),
         Transform.translate(
           offset: const Offset(0, -18),
           child: Container(
@@ -743,7 +767,12 @@ class _ActivityPageState extends State<ActivityPage> {
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: Colors.grey.withValues(alpha: .4), borderRadius: BorderRadius.circular(3)))),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              // juste sous la carte : on voit les deux en même temps
+              if (relief != null) ...[
+                ReliefCarte(relief: relief!, curseur: curseur, dplus: (x['elev'] as num?)?.round()),
+                const SizedBox(height: 14),
+              ],
               Row(children: [
                 if (p != null) Avatar(p, size: 48),
                 const SizedBox(width: 12),
@@ -817,7 +846,7 @@ class _ActivityPageState extends State<ActivityPage> {
                 line('Allure moy.', km > 0 ? '${fmtPace(sec / km)} /km' : '—'),
                 line('Durée', fmtTime(sec)),
               ],
-              if (alt.length > 3) ...[
+              if (alt.length > 3 && relief == null) ...[
                 section('Altitude'),
                 AreaChart(xs: altX, ys: alt, color: const Color(0xFF6A6A64), unit: 'm'),
                 line('Dénivelé positif', x['elev'] == null ? '—' : '${x['elev']} m'),
@@ -1241,8 +1270,8 @@ class ActivityCard extends StatelessWidget {
 
   Widget stat(String l, String v) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l, style: const TextStyle(color: kMuted, fontSize: 12)),
-          Text(v, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+          Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kMuted, fontSize: 12)),
+          Padding(padding: const EdgeInsets.only(right: 6), child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(v, maxLines: 1, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)))),
         ]),
       );
 
@@ -1289,7 +1318,7 @@ class ActivityCard extends StatelessWidget {
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(children: [stat('Distance', '${km2(km)} km'), stat('Allure', km > 0 ? '${fmtPace(sec / km)} /km' : '—'), stat('Temps', fmtTime(sec))]),
+            child: Row(children: [stat('Distance', '${km2(km)} km'), stat('Allure', km > 0 ? '${fmtPace(sec / km)} /km' : '—'), stat('Temps', fmtTime(sec)), if (((a['elev'] as num?) ?? 0) > 0) stat('Dénivelé', '+${(a['elev'] as num).round()} m')]),
           ),
           const SizedBox(height: 10),
           if (trace.length > 1 || a['photo'] != null)
@@ -1337,7 +1366,9 @@ class ActivityCard extends StatelessWidget {
 
 /// Tracé qui se dessine (touche la carte pour rejouer)
 class AnimTrace extends StatefulWidget {
-  const AnimTrace({super.key, required this.trace, this.height = 260});
+  const AnimTrace({super.key, required this.trace, this.height = 260, this.relief, this.curseur});
+  final Relief? relief;
+  final ValueNotifier<double?>? curseur;
   final List<Pt> trace;
   final double height;
   @override
@@ -1359,7 +1390,7 @@ class _AnimTraceState extends State<AnimTrace> with SingleTickerProviderStateMix
           builder: (_, __) {
             final n = (Curves.easeInOut.transform(c.value) * (widget.trace.length - 1)).round() + 1;
             final t = widget.trace.sublist(0, n.clamp(1, widget.trace.length));
-            return RouteMap(points: widget.trace, trail: t, me: c.isAnimating ? t.last : null, height: widget.height);
+            return RouteMap(points: widget.trace, trail: t, me: c.isAnimating ? t.last : null, height: widget.height, relief: c.isAnimating ? null : widget.relief, curseur: widget.curseur);
           },
         ),
         Positioned(

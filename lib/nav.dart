@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'radio.dart';
 import 'dart:math' as math;
 import 'package:flutter_tts/flutter_tts.dart';
@@ -100,31 +101,63 @@ class Guide {
   }
 }
 
+/// La voix parle par-dessus n'importe quelle musique : elle la baisse, met un podcast en pause, puis rend le son
 class Voice {
   final FlutterTts tts = FlutterTts();
   bool enabled = true;
   bool _ready = false;
 
+  // une phrase après l'autre : une annonce ne coupe plus la précédente
+  Future<void> _file = Future.value();
+  int _tour = 0, _attente = 0;
+
   Future<void> init() async {
     try {
       await tts.setLanguage('fr-FR');
       await tts.setSpeechRate(0.5);
-      await tts.setIosAudioCategory(IosTextToSpeechAudioCategory.playback, [IosTextToSpeechAudioCategoryOptions.mixWithOthers, IosTextToSpeechAudioCategoryOptions.duckOthers], IosTextToSpeechAudioMode.voicePrompt);
-      await tts.awaitSpeakCompletion(false);
+      await tts.setVolume(1);
+      await tts.awaitSpeakCompletion(true);
+      await _son();
       _ready = true;
     } catch (_) {}
   }
 
-  Future<void> say(String s) async {
-    if (!enabled) return;
-    if (!_ready) await init();
-    try {
-      RadioPlayer.I.duck();
-      await tts.speak(s);
-    } catch (_) {}
+  /// iPhone : redemandé avant chaque phrase, car une vidéo, la radio ou une autre appli peut avoir changé le réglage entre-temps
+  Future<void> _son() async {
+    if (!Platform.isIOS) return;
+    await tts.setIosAudioCategory(
+      IosTextToSpeechAudioCategory.playback,
+      [IosTextToSpeechAudioCategoryOptions.mixWithOthers, IosTextToSpeechAudioCategoryOptions.duckOthers, IosTextToSpeechAudioCategoryOptions.interruptSpokenAudioAndMixWithOthers],
+      IosTextToSpeechAudioMode.voicePrompt,
+    );
+    await tts.setSharedInstance(true);
+  }
+
+  Future<void> say(String s) {
+    if (!enabled) return Future.value();
+    final tour = _tour, ne = DateTime.now();
+    _attente++;
+    return _file = _file.then((_) async {
+      try {
+        // trop vieille, elle ne sert plus : « tourne à gauche » doit arriver avant le virage
+        if (!enabled || tour != _tour || DateTime.now().difference(ne).inSeconds > 20) return;
+        if (!_ready) await init();
+        try {
+          await _son();
+        } catch (_) {}
+        RadioPlayer.I.baisse();
+        // jamais bloqué si le téléphone ne signale pas la fin de la phrase
+        await tts.speak(s, focus: true).timeout(Duration(milliseconds: 2500 + s.length * 110), onTimeout: () => null);
+      } catch (_) {
+      } finally {
+        _attente--;
+        if (_attente == 0) RadioPlayer.I.remonte();
+      }
+    });
   }
 
   Future<void> stop() async {
+    _tour++;
     try {
       await tts.stop();
     } catch (_) {}
