@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'gpx.dart';
 import 'look.dart';
+import 'main.dart' show kMuted;
 
 /// Une montée du tracé, en mètres depuis le départ
 class Montee {
