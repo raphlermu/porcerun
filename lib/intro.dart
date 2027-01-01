@@ -24,6 +24,22 @@ Future<bool> showIntroOnce(BuildContext context) async {
   return false;
 }
 
+/// Vidéo « Météo en live » : tout ce qui change, et où choisir son fond. Montrée une fois ; true si elle vient de passer
+Future<bool> showMeteoVideoOnce(BuildContext context) async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    if (p.getString('meteo_video') == 'v1' || !context.mounted) return false;
+    await p.setString('meteo_video', 'v1');
+    if (!context.mounted) return false;
+    await showMeteoVideo(context);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<void> showMeteoVideo(BuildContext context) => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<bool>(fullscreenDialog: true, builder: (_) => const IntroVideoPage(asset: 'assets/tour/meteo.mp4', canSkip: true)));
+
 /// Vidéo « Créer ma boucle », montrée une seule fois ; on peut la passer
 Future<void> showBoucleVideoOnce(BuildContext context) async {
   try {

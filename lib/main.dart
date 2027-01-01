@@ -352,6 +352,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       // une seule chose à la fois : vidéo de présentation, puis nouveautés (déjà dans la vidéo si elle vient de passer)
       final intro = await showIntroOnce(context);
       if (!mounted) return;
+      final meteo = intro ? false : await showMeteoVideoOnce(context);
+      if (!mounted) return;
       await showWhatsNew(context, silent: intro);
       if (!mounted) return;
       await checkUpdate(context);
@@ -359,7 +361,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (!intro) await choixThemeOnce(context);
       if (!mounted) return;
       // jamais deux vidéos d'affilée : au lancement suivant pour les nouveaux
-      if (!intro) await showBoucleVideoOnce(context);
+      if (!intro && !meteo) await showBoucleVideoOnce(context);
       if (!mounted) return;
       await askSanteOnce(context);
       if (!mounted) return;

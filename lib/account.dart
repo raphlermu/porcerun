@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
 import 'data.dart';
 import 'look.dart';
 import 'ciel.dart';
+import 'intro.dart';
 import 'main.dart';
 import 'nav.dart';
 import 'prefs.dart';
@@ -131,7 +132,10 @@ class SettingsPage extends StatelessWidget {
                 for (final (i, t) in [(0, 'Standard'), (1, 'Météo en live')]) ChoiceChip(label: Text(t), selected: cur == i, onSelected: (_) => setTheme(i)),
               ]),
               if (cur == 1) const Padding(padding: EdgeInsets.only(top: 6), child: Text('Clair le jour, sombre la nuit, d\u2019après le lever et le coucher du soleil.', style: TextStyle(color: kMuted, fontSize: 13.5))),
-              TextButton.icon(onPressed: () => ouvreChoixTheme(context), icon: const Icon(Icons.water_drop), label: const Text('Essayer les météos', style: TextStyle(fontWeight: FontWeight.w800))),
+              Wrap(spacing: 8, children: [
+                TextButton.icon(onPressed: () => ouvreChoixTheme(context), icon: const Icon(Icons.water_drop), label: const Text('Essayer les météos', style: TextStyle(fontWeight: FontWeight.w800))),
+                TextButton.icon(onPressed: () => showMeteoVideo(context), icon: const Icon(Icons.play_circle), label: const Text('Voir la vidéo', style: TextStyle(fontWeight: FontWeight.w800))),
+              ]),
             ]),
           ),
         ),
