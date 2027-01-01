@@ -333,8 +333,8 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
               ],
               if (_ptsSmooth.length > 1)
                 PolylineLayer(simplificationTolerance: 0, polylines: [ // 0 = tracé exact, virages compris
-                  Polyline(points: _ptsSmooth, color: Colors.white, strokeWidth: live ? 8 : 5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
-                  Polyline(points: _ptsSmooth, color: routeColor, strokeWidth: live ? 5 : 3, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                  Polyline(points: _ptsSmooth, color: Colors.white, strokeWidth: live ? 8 : 4.4, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                  Polyline(points: _ptsSmooth, color: routeColor, strokeWidth: live ? 5 : 2.6, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]),
               if (_trailSmooth.length > 1)
                 PolylineLayer(simplificationTolerance: 0, polylines: [ // sinon tout le trait se redessine autrement à chaque nouveau point, et tremble
@@ -345,7 +345,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
               if (widget.relief != null && _trace.pts.length > 1)
                 PolylineLayer(simplificationTolerance: 0, polylines: [
                   for (final m in widget.relief!.montees)
-                    Polyline(points: _trace.morceau(m.debut / widget.relief!.total * _trace.total, m.fin / widget.relief!.total * _trace.total), color: couleurPente(m.pente), strokeWidth: live ? 6 : 5, borderColor: Colors.white, borderStrokeWidth: 1.5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                    Polyline(points: _trace.morceau(m.debut / widget.relief!.total * _trace.total, m.fin / widget.relief!.total * _trace.total), color: couleurPente(m.pente), strokeWidth: live ? 6 : 3, borderColor: Colors.white, borderStrokeWidth: live ? 1.5 : .9, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]),
               // sens du parcours (aperçu avant de partir)
               if (!live)
@@ -373,7 +373,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
                     if (d <= 0 || widget.progress!.value >= 1) return const SizedBox.shrink();
                     return Stack(fit: StackFit.expand, children: [
                       PolylineLayer(simplificationTolerance: 0, polylines: [
-                        Polyline(points: _trace.jusque(d), color: kRouteBlue, strokeWidth: 4.5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                        Polyline(points: _trace.jusque(d), color: kRouteBlue, strokeWidth: 3.8, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                       ]),
                       MarkerLayer(markers: [
                         Marker(
