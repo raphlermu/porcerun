@@ -145,7 +145,7 @@ class _PastRunPageState extends State<PastRunPage> {
         onRefresh: load,
         child: ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom), children: [
           if (r.photo != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.network(r.photo!, height: 170, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))),
-          Text('${r.long} · ${km1(r.km)} km', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+          Text('${r.long} · ${r.distance}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
           const SizedBox(height: 16),
           SectionTitle(venus.isEmpty ? 'Les inscrits (${gens.length})' : 'Ils étaient là (${gens.length})', Icons.groups),
           const SizedBox(height: 10),

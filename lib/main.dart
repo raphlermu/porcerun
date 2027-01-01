@@ -45,6 +45,7 @@ import 'cockpit.dart';
 import 'coach_live.dart';
 import 'coach_plan.dart' show Seance;
 import 'guard.dart';
+import 'sondages.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'gpx.dart';
 import 'dart:convert';
@@ -214,14 +215,34 @@ const kMonthsShort = ['JAN', 'FÉV', 'MAR', 'AVR', 'MAI', 'JUN', 'JUL', 'AOÛ', 
 const kMonthsLong = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const kDaysLong = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
+/// La fourchette est gardée en tête de description : les anciennes versions de l'appli l'affichent aussi
+final _fourchette = RegExp(r'^📏 Entre (\d+) et (\d+) km\s*');
+(double?, String?) lisFourchette(String? d) {
+  final m = d == null ? null : _fourchette.firstMatch(d);
+  if (m == null) return (null, d);
+  final reste = d!.substring(m.end).trim();
+  return (double.parse(m.group(2)!), reste.isEmpty ? null : reste);
+}
+
+String? ecrisFourchette(double km, double? maxi, String texte) {
+  final t = texte.trim();
+  if (maxi == null || maxi <= km) return t.isEmpty ? null : t;
+  return '📏 Entre ${km.round()} et ${maxi.round()} km${t.isEmpty ? '' : '\n$t'}';
+}
+
 class Run {
-  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt, this.lieu, this.description, this.event, this.photo, this.status});
+  Run({required this.id, required this.organizer, required this.date, required this.slot, required this.km, required this.level, required this.ids, required this.joined, this.startAt, this.lieu, this.description, this.kmMax, this.event, this.photo, this.status});
   String? status;
   final String id, organizer, slot, level;
   final String? lieu, description, event;
   String? photo;
   final DateTime date;
   final double km;
+
+  /// Haut de la fourchette (« 7 à 9 km ») ; null : distance unique
+  final double? kmMax;
+  String get distance => kmMax == null ? '${km1(km)} km' : '${_rond(km)} à ${_rond(kmMax!)} km';
+  static String _rond(double v) => v == v.roundToDouble() ? '${v.round()}' : km1(v);
   final Set<String> ids;
   final DateTime? startAt;
   bool joined;
@@ -232,6 +253,7 @@ class Run {
 
   factory Run.fromRow(Map<String, dynamic> r, Set<String> ids, String uid) {
     final st = r['start_at'];
+    final (maxi, texte) = lisFourchette(r['description'] as String?);
     return Run(
       id: r['id'] as String,
       organizer: (r['organizer'] ?? '') as String,
@@ -243,7 +265,8 @@ class Run {
       joined: ids.contains(uid),
       startAt: st == null ? null : DateTime.parse(st as String).toLocal(),
       lieu: r['lieu'] as String?,
-      description: r['description'] as String?,
+      description: texte,
+      kmMax: maxi,
       event: (r['event'] as String?)?.trim().isEmpty ?? true ? null : r['event'] as String?,
       photo: r['photo'] as String?,
       status: r['status'] as String?,
@@ -351,6 +374,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       final p = people['${d['sender'] ?? d['from']}'];
       setState(() => tab = 3);
       if (p != null) Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p)));
+    } else if (type == 'news') {
+      // une annonce : si c'est un sondage, on l'ouvre directement
+      setState(() => tab = 1);
+      final titre = '${d['titre'] ?? ''}';
+      if (titre.isNotEmpty && !titre.contains('Sondage')) return;
+      final s = await sondageAOuvrir(titre).catchError((_) => null);
+      if (s != null && mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => SondageVuePage(s)));
     } else {
       Run? r;
       for (final x in [...runs, ...pastRuns]) {
@@ -792,7 +822,7 @@ class FeaturedCard extends StatelessWidget {
         const SizedBox(height: 8),
         Text(run.long, style: const TextStyle(color: Color(0xFF1B1B1B), fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
-        Text('${km1(run.km)} km · ${run.level} · ${run.count} inscrit${run.count > 1 ? 's' : ''}', style: const TextStyle(color: Color(0xFF6B6B66))),
+        Text('${run.distance} · ${run.level} · ${run.count} inscrit${run.count > 1 ? 's' : ''}', style: const TextStyle(color: Color(0xFF6B6B66))),
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -854,7 +884,7 @@ class RunTile extends StatelessWidget {
                     decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(8)),
                     child: Text('🎉 ${run.event}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
                   ),
-                Text('${km1(run.km)} km', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22, height: 1.1, color: run.photo == null ? null : Colors.white, shadows: run.photo == null ? null : const [Shadow(blurRadius: 6, color: Colors.black87)])),
+                Text(run.distance, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22, height: 1.1, color: run.photo == null ? null : Colors.white, shadows: run.photo == null ? null : const [Shadow(blurRadius: 6, color: Colors.black87)])),
                 const SizedBox(height: 3),
                 Text('${run.level} · ${run.slot}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: run.photo == null ? null : Colors.white, shadows: run.photo == null ? null : const [Shadow(blurRadius: 6, color: Colors.black87)])),
                 const SizedBox(height: 1),
@@ -1184,7 +1214,7 @@ class _RunDetailState extends State<RunDetail> {
             bottom: 14,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(r.event != null ? '🎉 ÉVÉNEMENT' : 'SORTIE DE GROUPE', style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-              Text(r.event ?? (r.description?.split('\n').first.trim().isNotEmpty == true ? r.description!.split('\n').first.trim() : '${km1(r.km)} km à Porcelette'), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+              Text(r.event ?? (r.description?.split('\n').first.trim().isNotEmpty == true ? r.description!.split('\n').first.trim() : '${r.distance} à Porcelette'), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
             ]),
           ),
           if (r.organizer == me?.id || me?.admin == true)
@@ -1265,7 +1295,7 @@ class _RunDetailState extends State<RunDetail> {
               ]),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              Chip(label: Text('📏 ${km1(r.km)} km')),
+              Chip(label: Text('📏 ${r.distance}')),
               Chip(label: Text('💪 ${r.level}')),
               Chip(label: Text('👥 ${r.count} inscrit${r.count > 1 ? 's' : ''}')),
             ]),
@@ -2273,6 +2303,9 @@ class _SchedulePageState extends State<SchedulePage> {
   late bool isEvent = widget.asEvent || widget.edit?.event != null;
   bool publishing = false;
 
+  /// Haut de la fourchette ; null : distance unique
+  double? kmHaut;
+
   @override
   void initState() {
     super.initState();
@@ -2285,6 +2318,7 @@ class _SchedulePageState extends State<SchedulePage> {
       if (m.length > 1) to = TimeOfDay(hour: int.parse(m[1].group(1)!), minute: int.parse(m[1].group(2) ?? '0'));
       level = e.level.isEmpty ? 'Tous niveaux' : e.level;
       kmManual = e.km <= 0 ? 10 : e.km.roundToDouble();
+      kmHaut = e.kmMax;
       lieu.text = e.lieu ?? '';
       desc.text = e.description ?? '';
       routeFor(e.id).then((v) {
@@ -2445,13 +2479,41 @@ class _SchedulePageState extends State<SchedulePage> {
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Glass(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(children: [
-              const Icon(Icons.straighten, color: kOrange),
-              const SizedBox(width: 10),
-              const Expanded(child: Text('Distance', style: TextStyle(fontWeight: FontWeight.w600))),
-              IconButton(onPressed: kmManual > 1 ? () => setState(() => kmManual -= 1) : null, icon: const Icon(Icons.remove_circle_outline)),
-              Text('${kmManual.round()} km', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-              IconButton(onPressed: kmManual < 50 ? () => setState(() => kmManual += 1) : null, icon: const Icon(Icons.add_circle_outline)),
+            child: Column(children: [
+              Row(children: [
+                const Icon(Icons.straighten, color: kOrange),
+                const SizedBox(width: 10),
+                Expanded(child: Text(kmHaut == null ? 'Distance' : 'Au moins', style: const TextStyle(fontWeight: FontWeight.w600))),
+                IconButton(tooltip: 'Moins', onPressed: kmManual > 1 ? () => setState(() => kmManual -= 1) : null, icon: const Icon(Icons.remove_circle_outline)),
+                Text('${kmManual.round()} km', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                IconButton(
+                  tooltip: 'Plus',
+                  onPressed: kmManual < 50
+                      ? () => setState(() {
+                            kmManual += 1;
+                            if (kmHaut != null && kmHaut! <= kmManual) kmHaut = kmManual + 1;
+                          })
+                      : null,
+                  icon: const Icon(Icons.add_circle_outline),
+                ),
+              ]),
+              if (kmHaut != null)
+                Row(children: [
+                  const SizedBox(width: 34),
+                  const Expanded(child: Text('Au plus', style: TextStyle(fontWeight: FontWeight.w600))),
+                  IconButton(tooltip: 'Moins au plus', onPressed: kmHaut! > kmManual + 1 ? () => setState(() => kmHaut = kmHaut! - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
+                  Text('${kmHaut!.round()} km', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                  IconButton(tooltip: 'Plus au plus', onPressed: kmHaut! < 60 ? () => setState(() => kmHaut = kmHaut! + 1) : null, icon: const Icon(Icons.add_circle_outline)),
+                ]),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                tileColor: Colors.transparent,
+                activeTrackColor: kYellow,
+                value: kmHaut != null,
+                onChanged: (v) => setState(() => kmHaut = v ? kmManual + 2 : null),
+                title: const Text('Mettre une fourchette', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(kmHaut == null ? 'Par exemple de 7 à 9 km' : 'Affiché : ${kmManual.round()} à ${kmHaut!.round()} km'),
+              ),
             ]),
           ),
           const SizedBox(height: 8),
@@ -2498,13 +2560,14 @@ class _SchedulePageState extends State<SchedulePage> {
               'level': level,
             };
             if (lieu.text.trim().isNotEmpty) data['lieu'] = lieu.text.trim();
-            if (desc.text.trim().isNotEmpty) data['description'] = desc.text.trim();
+            final texte = ecrisFourchette(kmManual, pts.length > 1 ? null : kmHaut, desc.text);
+            if (texte != null) data['description'] = texte;
             data['event'] = isEvent && eventName.text.trim().isNotEmpty ? eventName.text.trim() : null;
             final e = widget.edit;
             if (e != null) {
               if (gpxText == null) data.remove('gpx');
               data['lieu'] = lieu.text.trim().isEmpty ? null : lieu.text.trim();
-              data['description'] = desc.text.trim().isEmpty ? null : desc.text.trim();
+              data['description'] = texte;
               await sb.from('runs').update(data).eq('id', e.id);
               routeCache.remove(e.id);
               await loadAll();
@@ -2539,6 +2602,7 @@ class _SchedulePageState extends State<SchedulePage> {
               publishing = false;
               desc.clear();
               lieu.clear();
+              kmHaut = null;
             });
             widget.onPublished();
           } catch (e) {

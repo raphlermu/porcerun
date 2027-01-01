@@ -63,6 +63,8 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
+  'Notification d\u2019un sondage : elle ouvre directement le sondage',
+  'Proposer une sortie : une fourchette de distance, par exemple de 7 à 9 km',
   'Dénivelé : la courbe de chaque sortie et de chaque parcours, avec les montées en couleur sur la carte',
   'Voix : sur un parcours, elle annonce les montées et prévient avant la plus dure',
   'Voix : elle parle par-dessus ta musique, qui baisse puis remonte (à tester dans Préférences)',

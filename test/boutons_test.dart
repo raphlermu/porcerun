@@ -340,6 +340,30 @@ void main() {
     }
   }
 
+  testWidgets('Sortie : la fourchette de distance', (t) async {
+    expect(ecrisFourchette(7, 9, 'En forêt'), '📏 Entre 7 et 9 km\nEn forêt');
+    expect(lisFourchette('📏 Entre 7 et 9 km\nEn forêt\nA dimanche'), (9.0, 'En forêt\nA dimanche'));
+    expect(lisFourchette('📏 Entre 7 et 9 km'), (9.0, null));
+    expect(lisFourchette('Sortie de 9 km'), (null, 'Sortie de 9 km'));
+    expect(ecrisFourchette(7, null, ' '), null);
+    final r = Run(id: 'r2', organizer: 'moi', date: DateTime.now().add(const Duration(days: 2)), slot: '10h – 11h', km: 7, kmMax: 9, level: 'Tous niveaux', ids: {'moi'}, joined: true);
+    expect(r.distance, '7 à 9 km');
+    // je modifie une sortie déjà créée avec une distance unique
+    await ecran(t, Scaffold(body: SchedulePage(edit: sortie(), onPublished: () {})));
+    final f = find.text('Mettre une fourchette');
+    await t.scrollUntilVisible(f, 250, scrollable: find.byType(Scrollable).first);
+    await t.ensureVisible(f);
+    await attend(t, 300);
+    await t.tap(f);
+    await attend(t, 400);
+    expect(find.text('Affiché : 6 à 8 km'), findsOneWidget);
+    await t.tap(find.byTooltip('Plus au plus'));
+    await attend(t, 300);
+    expect(find.text('Affiché : 6 à 9 km'), findsOneWidget);
+    await t.tap(find.byTooltip('Plus').first);
+    await attend(t, 300);
+    expect(find.text('Affiché : 7 à 9 km'), findsOneWidget);
+  });
   testWidgets('Rien ne dépasse de l\'écran', (t) async => expect(ennuis, isEmpty));
 }
 

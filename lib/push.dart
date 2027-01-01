@@ -102,7 +102,7 @@ Future<void> registerPush() async {
     if (!_listening) {
       _listening = true;
       m.onTokenRefresh.listen(_save);
-      FirebaseMessaging.onMessageOpenedApp.listen((msg) => pushOpen.value = Map<String, dynamic>.from(msg.data));
+      FirebaseMessaging.onMessageOpenedApp.listen((msg) => pushOpen.value = {...msg.data, 'titre': msg.notification?.title ?? ''});
       // appli ouverte : on fait vibrer à chaque message reçu
       FirebaseMessaging.onMessage.listen((msg) {
         HapticFeedback.heavyImpact();
@@ -110,7 +110,7 @@ Future<void> registerPush() async {
         HapticFeedback.vibrate();
       });
       final first = await m.getInitialMessage();
-      if (first != null) pushOpen.value = Map<String, dynamic>.from(first.data);
+      if (first != null) pushOpen.value = {...first.data, 'titre': first.notification?.title ?? ''};
     }
   } catch (e) {
     final x = '$e';

@@ -52,6 +52,25 @@ Future<List<Sondage>> chargeSondages() async {
   return out;
 }
 
+/// Le sondage annoncé par une notification : celui de la personne citée dans le titre, sinon le dernier encore ouvert.
+/// Sans titre (certains Android), on n'ouvre que le dernier auquel je n'ai pas répondu.
+Future<Sondage?> sondageAOuvrir(String titre) async {
+  final l = (await chargeSondages()).where((s) => s.ouvert).toList();
+  if (titre.isEmpty) return l.where((s) => s.mesVotes(me?.id).isEmpty).firstOrNull;
+  return l.where((s) => titre.endsWith('Sondage de ${people[s.userId]?.prenom}')).firstOrNull ?? l.firstOrNull;
+}
+
+/// Un sondage seul sur sa page, ouvert depuis la notification
+class SondageVuePage extends StatelessWidget {
+  const SondageVuePage(this.s, {super.key});
+  final Sondage s;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Sondage', style: TextStyle(fontWeight: FontWeight.w800))),
+        body: ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom), children: [SondageCarte(s, onChange: () => Navigator.maybePop(context))]),
+      );
+}
+
 String _reste(DateTime fin) {
   final d = fin.difference(DateTime.now());
   if (d.inHours >= 48) return 'Encore ${(d.inHours / 24).round()} jours pour voter';

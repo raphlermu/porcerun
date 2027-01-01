@@ -291,7 +291,7 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
               if (r.status != null) Text(r.status == 'annulee' ? '❌ Annulée' : '⏳ Reportée', style: const TextStyle(color: Color(0xFFFF6B5E), fontWeight: FontWeight.w800)),
               Text(r.event ?? 'Sortie village', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
               const SizedBox(height: 3),
-              Text('${r.long} · $h · ${km1(r.km)} km', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              Text('${r.long} · $h · ${r.distance}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
               if ((r.lieu ?? '').trim().isNotEmpty) Text(r.lieu!.split(',').first, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: doux(context), fontSize: 14)),
               Text('${r.count} inscrit${r.count > 1 ? 's' : ''}${noms.isEmpty ? '' : ' (${noms.take(3).join(', ')}${noms.length > 3 ? '…' : ''})'}', style: TextStyle(color: doux(context), fontSize: 14)),
             ]),
