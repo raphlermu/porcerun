@@ -87,7 +87,20 @@ ThemeData buildTheme(Brightness b) {
       hintStyle: const TextStyle(color: kMuted),
     ),
     textTheme: TextTheme(bodyMedium: TextStyle(fontSize: 15, color: ink), bodySmall: TextStyle(fontSize: 13, color: ink), bodyLarge: TextStyle(color: ink), titleMedium: TextStyle(color: ink)),
-    listTileTheme: ListTileThemeData(tileColor: dark ? (Prefs.nouvelleVue.value ? const Color(0xF01A202C) : const Color(0xE61E2126)) : const Color(0xF2FFFFFF), textColor: ink, iconColor: ink),
+    // jamais de bloc noir à angles droits : même verre arrondi que les cartes
+    listTileTheme: ListTileThemeData(
+      tileColor: dark ? (themeIdx.value == 1 ? const Color(0xC22A3646) : Prefs.nouvelleVue.value ? const Color(0xE6222A38) : const Color(0xE61E2126)) : const Color(0xF2FFFFFF),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      textColor: ink,
+      iconColor: ink,
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        backgroundColor: dark ? const Color(0xD92A3444) : const Color(0xF2FFFFFF),
+        foregroundColor: dark ? const Color(0xFFFF9A6E) : const Color(0xFFC23F0B),
+        side: BorderSide(color: dark ? const Color(0x24FFFFFF) : const Color(0x14000000)),
+      ),
+    ),
     chipTheme: ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: Color(0x33000000), selectedColor: kYellow, checkmarkColor: kAsphalt, secondaryLabelStyle: const TextStyle(color: kAsphalt, fontWeight: FontWeight.w700), labelStyle: TextStyle(color: ink)),
     scaffoldBackgroundColor: Colors.transparent,
     colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: Colors.white, surface: dark ? (Prefs.nouvelleVue.value ? const Color(0xFF121722) : const Color(0xFF121418)) : const Color(0xFFF2F2F0), onSurface: ink),
@@ -1368,7 +1381,7 @@ class _RunDetailState extends State<RunDetail> {
             const SizedBox(width: 10),
             Expanded(
               child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: kOrange, side: const BorderSide(color: kOrange), padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                style: OutlinedButton.styleFrom(foregroundColor: isDark(context) ? const Color(0xFFFF8A80) : const Color(0xFFC62828), padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                 onPressed: () async {
                   final yes = await showDialog<bool>(
                     context: context,
@@ -1399,25 +1412,33 @@ class _RunDetailState extends State<RunDetail> {
         ],
         const Text('Coureurs inscrits', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
-        for (final c in r.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id))
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            leading: Avatar(c, size: 38),
-            title: PName(c, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Builder(builder: (_) {
-              final lp = positions.where((x) => x.userId == c.id).firstOrNull;
-              if (checkedIn.contains('${r.id}:${c.id}')) return const Text('✅ est là', style: TextStyle(color: Colors.green, fontWeight: FontWeight.w700));
-              if (lp != null) return Text('📍 ${eta(lp)}', style: const TextStyle(color: kOrange, fontWeight: FontWeight.w600));
-              return Text(c.niveau);
-            }),
-            trailing: const Icon(Icons.chat_bubble_outline, size: 20),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(p: c))),
+        if (r.ids.any(people.containsKey))
+          Glass(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(children: [
+              for (final (n, c) in [if (r.joined && me != null) me!, ...r.ids.map((i) => people[i]).whereType<Profile>().where((p) => p.id != me?.id)].indexed) ...[
+                if (n > 0) const Divider(height: 1, indent: 70, endIndent: 16),
+                ListTile(
+                  tileColor: Colors.transparent,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  leading: Avatar(c, size: 40),
+                  title: c.id == me?.id ? Text('${c.full} (toi)', style: const TextStyle(fontWeight: FontWeight.w700)) : PName(c, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Builder(builder: (_) {
+                    final lp = c.id == me?.id ? null : positions.where((x) => x.userId == c.id).firstOrNull;
+                    if (checkedIn.contains('${r.id}:${c.id}')) return const Text('✅ est là', style: TextStyle(color: Colors.green, fontWeight: FontWeight.w700));
+                    if (lp != null) return Text('📍 ${eta(lp)}', style: TextStyle(color: kYellow, fontWeight: FontWeight.w600));
+                    return Text(c.niveau);
+                  }),
+                  trailing: c.id == me?.id ? const Icon(Icons.check_circle, color: Color(0xFF2BC77A), size: 24) : const Icon(Icons.chat_bubble_outline, size: 20),
+                  onTap: c.id == me?.id ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(p: c))),
+                ),
+              ],
+            ]),
           ),
         if (startPt != null) ...[
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: kYellow, side: BorderSide(color: kYellow), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
             onPressed: () {
               final p = startPt!;
               final ios = defaultTargetPlatform == TargetPlatform.iOS;
@@ -1470,8 +1491,6 @@ class _RunDetailState extends State<RunDetail> {
           ),
           const SizedBox(height: 6),
         ],
-        if (r.joined && me != null)
-          ListTile(contentPadding: EdgeInsets.zero, dense: true, leading: Avatar(me!, size: 38), title: Text('${me!.full} (toi)', style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: Text(me!.niveau)),
         const SizedBox(height: 14),
         if (!r.joined)
           FilledButton(
@@ -1488,10 +1507,9 @@ class _RunDetailState extends State<RunDetail> {
             child: const Text("Je m'inscris", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           )
         else ...[
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: kLight, borderRadius: BorderRadius.circular(14)),
-            child: const Row(children: [Icon(Icons.check_circle, color: kOrange), SizedBox(width: 10), Text('Tu es inscrit', style: TextStyle(fontWeight: FontWeight.w700, color: kAsphalt))]),
+          const Glass(
+            padding: EdgeInsets.all(14),
+            child: Row(children: [Icon(Icons.check_circle, color: Color(0xFF2BC77A), size: 26), SizedBox(width: 10), Text('Tu es inscrit', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))]),
           ),
           const SizedBox(height: 12),
           if (r.organizer == me?.id) ...[
@@ -1544,7 +1562,7 @@ class _RunDetailState extends State<RunDetail> {
               }
               if (mounted) setState(() {});
             },
-            child: const Text('Me désinscrire', style: TextStyle(color: kOrange)),
+            child: Text('Me désinscrire', style: TextStyle(color: isDark(context) ? const Color(0xFFFFB59A) : kOrange, fontWeight: FontWeight.w700)),
           ),
         ],
         const SizedBox(height: 30),
