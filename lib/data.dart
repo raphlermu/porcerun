@@ -306,7 +306,10 @@ Future<bool> saveActivity(double km, int seconds, String runId, {bool priv = fal
 }
 
 class Stats {
-  const Stats(this.count, this.totalKm, this.totalSec, this.longestKm, this.bestPace, this.recentPace, this.weekKm);
+  const Stats(this.count, this.totalKm, this.totalSec, this.longestKm, this.bestPace, this.recentPace, this.weekKm, [this.premiere]);
+
+  /// Toute première sortie enregistrée, quelle que soit la période demandée
+  final DateTime? premiere;
   final int count;
   final double totalKm;
   final int totalSec;
@@ -316,7 +319,8 @@ class Stats {
   final double weekKm;
 }
 
-Future<Stats?> myStats({DateTime? since}) async {
+/// [until] : fin de la période, non comprise
+Future<Stats?> myStats({DateTime? since, DateTime? until}) async {
   final uid = sb.auth.currentUser?.id;
   if (uid == null) return null;
   List all;
@@ -327,7 +331,10 @@ Future<Stats?> myStats({DateTime? since}) async {
   }
   // pas de marche, et pas de doublon : une même sortie peut venir de Porce'run, de la montre, de Strava… (fins à moins de 45 min d'écart)
   final kept = dedupeActs([for (final r in all) if (r['sport'] != 'marche') r]);
-  final rows = kept.where((r) => since == null || (DateTime.tryParse('${r['created_at']}')?.isAfter(since) ?? false)).toList();
+  final rows = kept.where((r) {
+    final d = DateTime.tryParse('${r['created_at']}');
+    return (since == null || (d != null && !d.isBefore(since))) && (until == null || (d != null && d.isBefore(until)));
+  }).toList();
   var tk = 0.0, ts = 0, longest = 0.0, best = 0.0, wk = 0.0;
   final now = DateTime.now();
   final weekAgo = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
@@ -347,7 +354,7 @@ Future<Stats?> myStats({DateTime? since}) async {
     if (d != null && d.isAfter(weekAgo)) wk += k;
   }
   final rp = recent.isEmpty ? 0.0 : recent.reduce((a, b) => a + b) / recent.length;
-  return Stats(rows.length, tk, ts, longest, best, rp, wk);
+  return Stats(rows.length, tk, ts, longest, best, rp, wk, kept.isEmpty ? null : DateTime.tryParse('${kept.last['created_at']}')?.toLocal());
 }
 
 

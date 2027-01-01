@@ -1384,34 +1384,66 @@ class _StatsCardState extends State<StatsCard> {
 
   int period = 3;
   static const periods = ['Semaine', 'Mois', 'Année', 'Tout'];
-  DateTime? since() {
-    final n = DateTime.now(), d = DateTime(n.year, n.month, n.day);
-    return [d.subtract(Duration(days: n.weekday - 1)), DateTime(n.year, n.month), DateTime(n.year), null][period];
+
+  /// 0 : période en cours, -1 : la précédente…
+  int recul = 0;
+  int demande = 0;
+
+  (DateTime, DateTime)? bornes([int? r]) {
+    final n = DateTime.now(), k = r ?? recul;
+    return switch (period) {
+      0 => (DateTime(n.year, n.month, n.day - n.weekday + 1 + 7 * k), DateTime(n.year, n.month, n.day - n.weekday + 8 + 7 * k)),
+      1 => (DateTime(n.year, n.month + k), DateTime(n.year, n.month + k + 1)),
+      2 => (DateTime(n.year + k), DateTime(n.year + k + 1)),
+      _ => null,
+    };
   }
 
+  /// « Janvier 2027 », « 2026 », « Du 28 décembre au 3 janvier »
+  String nomPeriode() {
+    final b = bornes();
+    if (b == null) return '';
+    final (a, z) = b;
+    if (period == 1) return '${kMonthsLong[a.month - 1][0].toUpperCase()}${kMonthsLong[a.month - 1].substring(1)} ${a.year}';
+    if (period == 2) return '${a.year}';
+    final d = DateTime(z.year, z.month, z.day - 1);
+    return 'Du ${a.day}${a.month == d.month ? '' : ' ${kMonthsLong[a.month - 1]}'} au ${d.day} ${kMonthsLong[d.month - 1]}${d.year == DateTime.now().year ? '' : ' ${d.year}'}';
+  }
+
+  /// Inutile de reculer avant la toute première sortie
+  bool get reculPossible {
+    final b = bornes(), p = premiere;
+    return b != null && p != null && p.isBefore(b.$1);
+  }
+
+  DateTime? premiere;
+
   void reload() {
-    setState(() => loading = true);
-    myStats(since: since()).then((v) {
-      if (mounted) setState(() {
+    final n = ++demande, b = bornes();
+    setState(() => calcul = true);
+    myStats(since: b?.$1, until: b?.$2).then((v) {
+      if (!mounted || n != demande) return; // on a changé de période entre-temps
+      setState(() {
         st = v;
-        loading = false;
+        premiere = v?.premiere ?? premiere;
+        loading = calcul = false;
       });
     }).catchError((_) {
-      if (mounted) setState(() => loading = false);
+      if (mounted && n == demande) setState(() => loading = calcul = false);
     });
+  }
+
+  bool calcul = false;
+
+  void bouge(int d) {
+    recul += d;
+    reload();
   }
 
   @override
   void initState() {
     super.initState();
-    myStats().then((v) {
-      if (mounted) setState(() {
-        st = v;
-        loading = false;
-      });
-    }).catchError((_) {
-      if (mounted) setState(() => loading = false);
-    });
+    reload();
   }
 
   Widget cell(String v, String l) => Expanded(
@@ -1441,6 +1473,7 @@ class _StatsCardState extends State<StatsCard> {
                     child: GestureDetector(
                       onTap: () {
                         period = i;
+                        recul = 0;
                         reload();
                       },
                       child: Container(
@@ -1452,16 +1485,28 @@ class _StatsCardState extends State<StatsCard> {
                     ),
                   ),
               ]),
-              const SizedBox(height: 14),
-              if (!has)
+              if (period < 3)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(children: [
+                    IconButton(tooltip: 'Période précédente', onPressed: reculPossible ? () => bouge(-1) : null, icon: Icon(Icons.chevron_left, size: 32, color: reculPossible ? kYellow : kMuted.withValues(alpha: .35))),
+                    Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: Text(nomPeriode(), maxLines: 1, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)))),
+                    IconButton(tooltip: 'Période suivante', onPressed: recul < 0 ? () => bouge(1) : null, icon: Icon(Icons.chevron_right, size: 32, color: recul < 0 ? kYellow : kMuted.withValues(alpha: .35))),
+                  ]),
+                ),
+              SizedBox(height: 14, child: calcul ? Center(child: LinearProgressIndicator(minHeight: 2, color: kYellow)) : null),
+              if (!has && period < 3 && premiere != null)
+                const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('Aucune sortie sur cette période.', style: TextStyle(color: kMuted, fontSize: 16)))
+              else if (!has)
                 const Text('Fais ta première sortie avec « Courir seul » ou une sortie du village : tes statistiques se calculeront automatiquement.', style: TextStyle(color: kMuted))
               else ...[
-                Row(children: [cell('${x.count}', 'sorties'), cell(km1(x.totalKm), 'km au total'), cell(fmtTime(x.totalSec), 'temps total')]),
+                Row(children: [cell('${x.count}', x.count > 1 ? 'sorties' : 'sortie'), cell(km1(x.totalKm), 'km au total'), cell(fmtTime(x.totalSec), 'temps total')]),
                 const SizedBox(height: 14),
                 Row(children: [
-                  cell(x.recentPace > 0 ? fmtPace(x.recentPace) : '—', 'allure moyenne\n(5 dernières)'),
+                  // sur une période, la moyenne de toute la période ; au total, la forme du moment
+                  period < 3 ? cell(x.totalKm > 0 ? fmtPace(x.totalSec / x.totalKm) : '—', 'allure\nmoyenne') : cell(x.recentPace > 0 ? fmtPace(x.recentPace) : '—', 'allure moyenne\n(5 dernières)'),
                   cell(x.bestPace > 0 ? fmtPace(x.bestPace) : '—', 'meilleure\nallure /km'),
-                  cell(km1(x.weekKm), 'km cette\nsemaine'),
+                  period < 3 ? cell(km1(x.totalKm / x.count), 'km par sortie\nen moyenne') : cell(km1(x.weekKm), 'km cette\nsemaine'),
                 ]),
                 const SizedBox(height: 14),
                 Row(children: [

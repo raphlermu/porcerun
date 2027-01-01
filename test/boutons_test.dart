@@ -10,6 +10,7 @@ import 'package:runapp/coach_plan.dart';
 import 'package:runapp/cockpit.dart';
 import 'package:runapp/data.dart';
 import 'package:runapp/intro.dart';
+import 'package:runapp/sondages.dart';
 import 'package:runapp/village.dart';
 import 'package:runapp/main.dart';
 import 'package:runapp/montre.dart';
@@ -123,7 +124,7 @@ void main() {
     });
   }
 
-  for (final nom in ['DÉMARRER LA COURSE', 'Mon coach', 'Créer ma boucle', 'Suivre un parcours', 'Radio', 'Chaussures', 'Proposer une sortie', 'Créer un événement']) {
+  for (final nom in ['DÉMARRER LA COURSE', 'Mon coach', 'Créer ma boucle', 'Suivre un parcours', 'Radio', 'Chaussures', 'Proposer une sortie', 'Créer un événement', 'Faire un sondage']) {
     testWidgets('Courir : $nom', (t) async {
       await ecran(t, courir());
       await t.scrollUntilVisible(find.text(nom), 120, scrollable: find.byType(Scrollable).last);
@@ -196,6 +197,40 @@ void main() {
     expect(find.text('Belle course'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     ennuis.removeWhere((x) => x.contains('by 14 pixels')); // police d'essai deux fois plus large : la rangée Bravo / Commenter, inchangée, ne dépasse qu'ici
+  });
+  testWidgets('Sondage : un exemple remplit tout, puis confirmation', (t) async {
+    await ecran(t, const SondagePage());
+    await _garde(t, () async {
+      await t.tap(find.text('🌙 Sortie nocturne'));
+      await attend(t);
+      expect(find.text('Samedi'), findsOneWidget);
+      await t.scrollUntilVisible(find.text('Envoyer à tout le monde'), 200, scrollable: find.byType(Scrollable).first);
+      await t.tap(find.text('Envoyer à tout le monde'));
+      await attend(t);
+      expect(find.text('Envoyer à tout le monde ?'), findsOneWidget);
+      return true;
+    });
+  });
+  testWidgets('Sondage : résultats et gagnant', (t) async {
+    final n = DateTime.now();
+    final s = Sondage('p', 'autre', 'Quel jour ?', ['Samedi', 'Dimanche'], false, true, n.subtract(const Duration(hours: 1)), n.subtract(const Duration(days: 3)), [{'moi', 'autre'}, {}]);
+    expect(s.tete, {0});
+    await ecran(t, Scaffold(body: SingleChildScrollView(child: SondageCarte(s))));
+    expect(find.text('Samedi 🏆'), findsOneWidget);
+    expect(await appuie(t, find.text('2 votants'), reagit()), isTrue);
+  });
+  testWidgets('Statistiques : le mois s\'affiche', (t) async {
+    await ecran(t, const Scaffold(body: SingleChildScrollView(child: StatsCard())));
+    await _garde(t, () async {
+      await attend(t, 2000);
+      await t.tap(find.text('Année'));
+      await attend(t);
+      expect(find.text('${DateTime.now().year}'), findsOneWidget);
+      await t.tap(find.text('Mois'));
+      await attend(t);
+      expect(find.textContaining('${DateTime.now().year}'), findsOneWidget);
+      return true;
+    });
   });
   testWidgets('La présentation ne se passe pas', (t) async {
     await t.pumpWidget(MaterialApp(home: Builder(builder: (c) => TextButton(onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const IntroVideoPage())), child: const Text('ouvre')))));

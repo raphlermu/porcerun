@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 import 'look.dart';
 import 'posts.dart';
+import 'sondages.dart';
 import 'vocal.dart';
 import 'main.dart';
 import 'cockpit.dart';
@@ -32,6 +33,7 @@ class _FeedPageState extends State<FeedPage> {
   List<String> news = [];
   Map<String, dynamic>? annonce;
   List<Post> posts = [];
+  List<Sondage> sondages = [];
   bool tousPosts = false;
   Map<String, Set<String>> kudos = {};
   Map<String, List<Map<String, dynamic>>> coms = {};
@@ -68,7 +70,11 @@ class _FeedPageState extends State<FeedPage> {
       coms = cm;
       try {
         final an = await sb.from('announcements').select().gte('created_at', now.subtract(const Duration(hours: 24)).toUtc().toIso8601String()).order('created_at', ascending: false).limit(1);
-        annonce = an.isEmpty ? null : Map<String, dynamic>.from(an.first);
+        // un sondage s'affiche lui-même plus bas : pas deux fois
+        annonce = an.isEmpty || '${an.first['title']}'.startsWith('📊') ? null : Map<String, dynamic>.from(an.first);
+      } catch (_) {}
+      try {
+        sondages = await chargeSondages();
       } catch (_) {}
       try {
         posts = await loadPosts();
@@ -178,12 +184,17 @@ class _FeedPageState extends State<FeedPage> {
           const Divider(height: 12),
           ListTile(tileColor: Colors.transparent, leading: Icon(Icons.event_available, color: kYellow, size: 28), title: const Text('Proposer une sortie', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)), subtitle: const Text('Courir à plusieurs'), onTap: () => Navigator.pop(c, 2)),
           ListTile(tileColor: Colors.transparent, leading: Icon(Icons.celebration, color: kYellow, size: 28), title: const Text('Créer un événement', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)), subtitle: const Text('Nocturne, sortie à thème…'), onTap: () => Navigator.pop(c, 3)),
+          ListTile(tileColor: Colors.transparent, leading: Icon(Icons.how_to_vote, color: kYellow, size: 28), title: const Text('Faire un sondage', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)), subtitle: const Text('Samedi ou dimanche ? Tout le monde vote'), onTap: () => Navigator.pop(c, 4)),
           const SizedBox(height: 8),
         ]),
       ),
     );
     if (!mounted || c == null) return;
     if (c == 0) return publier();
+    if (c == 4) {
+      if (await creerSondage(context)) load();
+      return;
+    }
     if (c >= 2) {
       if (await ouvreProposition(context, c == 3) && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(c == 3 ? 'Événement publié ✅ Il est sur l\u2019accueil.' : 'Sortie publiée ✅ Elle est sur l\u2019accueil.')));
@@ -198,6 +209,8 @@ class _FeedPageState extends State<FeedPage> {
   Widget neuf(BuildContext context) {
     bool ok(String id, String texte) => q.isEmpty || '${people[id]?.full ?? ''} $texte'.toLowerCase().contains(q);
     final fil = <(DateTime, Widget)>[
+      for (final x in sondages)
+        if ((!x.ouvert || q.isNotEmpty) && ok(x.userId, x.question)) (x.at, SondageCarte(x, key: ValueKey(x.id), onChange: load)),
       for (final p in posts)
         if (ok(p.userId, '${p.titre} ${p.body}')) (p.at, PostCard(key: ValueKey(p.id), p: p, onDeleted: load)),
       for (final a in acts)
@@ -263,6 +276,8 @@ class _FeedPageState extends State<FeedPage> {
                         ]),
                       ),
                 ],
+                for (final x in sondages)
+                  if (x.ouvert) Padding(padding: const EdgeInsets.only(top: 10), child: SondageCarte(x, key: ValueKey(x.id), onChange: load)),
                 const SizedBox(height: 10),
                 PodiumCarte([for (final m in month) if (people[m['id']] != null) (people[m['id']]!, m['km'] as double)]),
                   ],
@@ -318,6 +333,8 @@ class _FeedPageState extends State<FeedPage> {
                       if (me?.admin == true) IconButton(tooltip: 'Enlever l\u2019annonce', onPressed: enleverAnnonce, icon: const Icon(Icons.close, color: Colors.white)),
                     ]),
                   ),
+                for (final x in sondages)
+                  if (x.ouvert) Padding(padding: const EdgeInsets.only(top: 12), child: SondageCarte(x, key: ValueKey(x.id), onChange: load)),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(backgroundColor: kYellow, foregroundColor: Colors.white, minimumSize: const Size(0, 54), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
@@ -1029,16 +1046,10 @@ class _PostEditorState extends State<PostEditor> {
     final note = [if (ctl.text.trim().isNotEmpty) ctl.text.trim(), if (avec.isNotEmpty) '$_avec${avec.join(', ')}'].join('\n');
     var souci = '';
     for (var essai = 0; essai < 2; essai++) {
-      try {
-        final r = await sb.from('activities').update({'note': note, 'photo': photo}).eq('id', widget.a['id']).select('id').timeout(const Duration(seconds: 15));
-        if (r.isNotEmpty) return true;
-        souci = 'refus';
-        break;
-      } on PostgrestException catch (e) {
-        souci = e.code ?? e.message;
-      } catch (_) {
-        souci = 'réseau';
-      }
+      final e = await modifierSortie('${widget.a['id']}', note, image: true, photo: photo);
+      if (e == null) return true;
+      souci = e;
+      if (souci == 'refus') break;
       await Future.delayed(const Duration(seconds: 1));
     }
     // la sortie elle-même n'accepte pas le texte ou la photo : on en fait une publication dans les Actus
@@ -1140,6 +1151,26 @@ String noteAvec(String texte, Iterable<String> ids) {
   return [if (texte.trim().isNotEmpty) texte.trim(), if (noms.isNotEmpty) '$_avec${noms.join(', ')}'].join('\n');
 }
 
+/// Enregistre le texte (et la photo si [image]) d'une de mes sorties. Null si c'est fait, sinon la raison
+Future<String?> modifierSortie(String id, String note, {bool image = false, String? photo}) async {
+  try {
+    final ok = await sb.rpc('modifier_sortie', params: {'sortie': id, 'texte': note, 'image': photo, 'avec_image': image}).timeout(const Duration(seconds: 15));
+    if (ok == true) return null;
+  } on PostgrestException catch (_) {
+    // fonction pas encore installée : ancienne méthode juste après
+  } catch (_) {
+    return 'réseau';
+  }
+  try {
+    final r = await sb.from('activities').update({'note': note, if (image) 'photo': photo}).eq('id', id).select('id').timeout(const Duration(seconds: 15));
+    return r.isNotEmpty ? null : 'refus';
+  } on PostgrestException catch (e) {
+    return e.code ?? e.message;
+  } catch (_) {
+    return 'réseau';
+  }
+}
+
 /// Choisir avec qui on a couru ; les nouveaux reçoivent un message. Renvoie true si c'est enregistré
 Future<bool> choisirAvec(BuildContext context, Map<String, dynamic> a) async {
   final avant = idsAvec(a['note']);
@@ -1149,14 +1180,12 @@ Future<bool> choisirAvec(BuildContext context, Map<String, dynamic> a) async {
   void dit(String t) => messager.showSnackBar(SnackBar(content: Text(t)));
   final note = noteAvec(noteSansAvec(a['note']), s);
   if (note == '${a['note'] ?? ''}'.trim()) return false;
-  try {
-    final r = await sb.from('activities').update({'note': note}).eq('id', a['id']).select('id').timeout(const Duration(seconds: 15));
-    if (r.isEmpty) throw Exception();
-    a['note'] = note;
-  } catch (_) {
-    dit('Pas enregistré : vérifie ta connexion et réessaie.');
+  final souci = await modifierSortie('${a['id']}', note);
+  if (souci != null) {
+    dit(souci == 'réseau' ? 'Pas enregistré : vérifie ta connexion et réessaie.' : 'Le serveur a refusé ($souci). Préviens l\u2019organisateur.');
     return false;
   }
+  a['note'] = note;
   final km = (a['km'] as num?)?.toDouble() ?? 0;
   for (final id in s.difference(avant)) {
     try {

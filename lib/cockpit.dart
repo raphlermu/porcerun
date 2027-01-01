@@ -21,6 +21,7 @@ import 'radio.dart';
 import 'sante.dart';
 import 'shoes.dart';
 import 'social.dart';
+import 'sondages.dart';
 import 'vocal.dart';
 import 'weather.dart';
 
@@ -339,6 +340,7 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
       const SizedBox(height: 10),
       const LiveBanner(),
       ValueListenableBuilder<Plan?>(valueListenable: CoachStore.plan, builder: (_, p, __) => semaine(p)),
+      const SondageAccueil(),
       if (mois.isNotEmpty) ...[
         Rubrique('Podium du mois', action: 'Voir tout', onAction: widget.onActus),
         GestureDetector(
@@ -489,6 +491,7 @@ class _CourirPageState extends State<CourirPage> {
             Tuile(Icons.event_available, 'Proposer une sortie', 'Courir à plusieurs', onTap: () => widget.onProposer(false)),
             Tuile(Icons.celebration, 'Créer un événement', 'Nocturne, sortie à thème…', onTap: () => widget.onProposer(true)),
           ]),
+          rangee([Tuile(Icons.how_to_vote, 'Faire un sondage', 'Tout le monde vote', onTap: () => creerSondage(context))]),
           const Rubrique('Modes'),
           rangee([
             ValueListenableBuilder<Plan?>(
