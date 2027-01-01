@@ -70,17 +70,26 @@ class Relief {
 
   static List<Montee> _cherche(List<double> y, double pas) {
     final out = <Montee>[];
-    final saut = math.max(1, (50 / pas).round());
-    void garde(int a, int b) {
-      // le faux plat avant et après ne fait pas partie de la côte
-      while (b - a > saut && (y[a + saut] - y[a]) / (saut * pas) < .015) {
-        a++;
-      }
-      while (b - a > saut && (y[b] - y[b - saut]) / (saut * pas) < .015) {
-        b--;
-      }
+    final saut = math.max(1, (50 / pas).round()), trou = math.max(1, (150 / pas).round());
+    void note(int a, int b) {
       final m = Montee(a * pas, b * pas, y[b] - y[a]);
       if (m.gain >= 8 && m.pente >= 2.5) out.add(m);
+    }
+
+    // un long plat coupe la côte en deux ; le faux plat avant et après n'en fait pas partie
+    void garde(int a, int b) {
+      int? de, a2;
+      for (var i = a; i < b; i++) {
+        final g = math.max(a, i - saut ~/ 2), h = math.min(b, g + saut);
+        if (h <= g || (y[h] - y[g]) / ((h - g) * pas) < .015) continue;
+        if (de != null && i - a2! > trou) {
+          note(de, a2);
+          de = null;
+        }
+        de ??= i;
+        a2 = i + 1;
+      }
+      if (de != null) note(de, a2!);
     }
 
     var bas = 0, haut = 0;
