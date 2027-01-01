@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
 import 'data.dart';
 import 'look.dart';
+import 'ciel.dart';
 import 'main.dart';
 import 'nav.dart';
 import 'prefs.dart';
@@ -123,19 +124,14 @@ class SettingsPage extends StatelessWidget {
         Glass(
           child: ValueListenableBuilder<int>(
             valueListenable: themeIdx,
-            builder: (_, cur, __) => Row(children: [
-              const Text('🎨 Couleurs', style: TextStyle(fontWeight: FontWeight.w700)),
-              const Spacer(),
-              DropdownButton<int>(
-                value: cur,
-                underline: const SizedBox(),
-                borderRadius: BorderRadius.circular(14),
-                items: [
-                  for (var i = 0; i < kThemes.length; i++)
-                    DropdownMenuItem(value: i, child: Row(children: [CircleAvatar(backgroundColor: kThemes[i].accent, radius: 7), const SizedBox(width: 8), Text(kThemes[i].name)])),
-                ],
-                onChanged: (i) => i == null ? null : setTheme(i),
-              ),
+            builder: (_, cur, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('🎨 Fond de l\u2019appli', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                for (final (i, t) in [(0, 'Standard'), (1, 'Météo en live')]) ChoiceChip(label: Text(t), selected: cur == i, onSelected: (_) => setTheme(i)),
+              ]),
+              if (cur == 1) const Padding(padding: EdgeInsets.only(top: 6), child: Text('Clair le jour, sombre la nuit, d\u2019après le lever et le coucher du soleil.', style: TextStyle(color: kMuted, fontSize: 13.5))),
+              TextButton.icon(onPressed: () => ouvreChoixTheme(context), icon: const Icon(Icons.water_drop), label: const Text('Essayer les météos', style: TextStyle(fontWeight: FontWeight.w800))),
             ]),
           ),
         ),

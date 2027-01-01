@@ -45,6 +45,8 @@ import 'cockpit.dart';
 import 'coach_live.dart';
 import 'coach_plan.dart' show Seance;
 import 'guard.dart';
+import 'ciel.dart';
+import 'fete.dart';
 import 'sondages.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'gpx.dart';
@@ -156,6 +158,8 @@ class _PorceRunAppState extends State<PorceRunApp> {
   }
 
   ThemeMode _mode(int m) {
+    // Météo en live : clair le jour, sombre la nuit, d'après le soleil
+    if (themeIdx.value == 1) return ciel.value.$2 ? ThemeMode.light : ThemeMode.dark;
     if (m == 1) return ThemeMode.system;
     if (m == 2) return ThemeMode.light;
     if (m == 3 || Prefs.nouvelleVue.value) return ThemeMode.dark;
@@ -165,7 +169,7 @@ class _PorceRunAppState extends State<PorceRunApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(valueListenable: Prefs.nouvelleVue, builder: (_, nv, __) => ValueListenableBuilder<int>(valueListenable: Prefs.darkMode, builder: (_, dm, __) => ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, ti, __) => MaterialApp(
+    return ValueListenableBuilder<bool>(valueListenable: Prefs.nouvelleVue, builder: (_, nv, __) => ValueListenableBuilder<int>(valueListenable: Prefs.darkMode, builder: (_, dm, __) => ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, ti, __) => ValueListenableBuilder<(Temps, bool)>(valueListenable: ciel, builder: (_, ce, __) => MaterialApp(
       title: "Porce'run",
       locale: const Locale('fr', 'FR'),
       supportedLocales: const [Locale('fr', 'FR')],
@@ -174,9 +178,13 @@ class _PorceRunAppState extends State<PorceRunApp> {
       themeMode: _mode(dm),
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      builder: (context, child) => Stack(children: [const Positioned.fill(child: StripesBackdrop()), if (child != null) Positioned.fill(child: child)]),
+      builder: (context, child) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (e) => dernierAppui = e.position,
+        child: Stack(children: [const Positioned.fill(child: StripesBackdrop()), if (child != null) Positioned.fill(child: child)]),
+      ),
       home: const SplashGate(child: Root()),
-    ))));
+    )))));
   }
 }
 
@@ -347,6 +355,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       await showWhatsNew(context, silent: intro);
       if (!mounted) return;
       await checkUpdate(context);
+      if (!mounted) return;
+      if (!intro) await choixThemeOnce(context);
       if (!mounted) return;
       // jamais deux vidéos d'affilée : au lancement suivant pour les nouveaux
       if (!intro) await showBoucleVideoOnce(context);
@@ -598,7 +608,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       body: SafeArea(
         bottom: false,
         child: Stack(children: [
-        Positioned.fill(child: ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, i, __) => kThemes[i].snow ? const Snow() : const SizedBox())),
         Positioned.fill(child: Footsteps(trigger: tab, forward: stepsFwd)),
         Positioned.fill(child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 380),
@@ -686,7 +695,6 @@ class _RunsListState extends State<RunsList> {
         if (!widget.onlyMine) ...[
           if (widget.haut != null) widget.haut!(open) else ...[
           Stack(clipBehavior: Clip.none, children: [
-            Positioned(left: -6, right: -6, top: -6, bottom: -12, child: ValueListenableBuilder<int>(valueListenable: themeIdx, builder: (_, i, __) => i > 0 ? Garland(key: ValueKey(i)) : const SizedBox())),
             GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WeekWeatherPage())), child: const WeatherHeader()),
           ]),
           const SizedBox(height: 14),
@@ -1469,6 +1477,7 @@ class _RunDetailState extends State<RunDetail> {
             onPressed: () async {
               try {
                 await joinRun(r);
+                if (context.mounted) explose(context);
               } catch (_) {
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Inscription impossible : vérifie ta connexion et réessaie.')));
               }
@@ -1677,6 +1686,7 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     ouverts++;
+    cielPause++;
     cd = countdown();
     centrer();
     if (Prefs.radioAuto.value) {
@@ -1923,6 +1933,7 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   void dispose() {
     ouverts--;
+    cielPause--;
     timer?.cancel();
     sub?.cancel();
     voice.stop();
@@ -2669,7 +2680,7 @@ class Glass extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return BordCiel(child: Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
         gradient: LinearGradient(
@@ -2685,7 +2696,7 @@ class Glass extends StatelessWidget {
         ],
       ),
       child: Material(type: MaterialType.transparency, child: Padding(padding: padding, child: child)),
-    );
+    ));
   }
 }
 

@@ -162,7 +162,16 @@ Future<void> initLocation() async {
   } catch (_) {}
 }
 
+/// Dernière météo reçue, partagée par toute l'appli
+final meteoActuelle = ValueNotifier<WeatherNow?>(null);
+
 Future<WeatherNow?> fetchWeather() async {
+  final w = await _litMeteo();
+  if (w != null) meteoActuelle.value = w;
+  return w;
+}
+
+Future<WeatherNow?> _litMeteo() async {
   try {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     final req = await client.getUrl(Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=$wLat&longitude=$wLon'

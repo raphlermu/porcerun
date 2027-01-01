@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
+import 'fete.dart';
 import 'look.dart';
 import 'main.dart';
 import 'social.dart';
@@ -110,6 +111,7 @@ class _SondageCarteState extends State<SondageCarte> {
       busy = true;
       pose(apres);
     });
+    if (apres.length > avant.length || (!s.plusieurs && apres.isNotEmpty)) explose(context);
     try {
       await sb.rpc('voter', params: {'sondage': s.id, 'reponses': apres.toList()}).timeout(const Duration(seconds: 15));
     } on PostgrestException catch (e) {

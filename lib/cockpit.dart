@@ -12,6 +12,7 @@ import 'fichiers.dart';
 import 'glucose.dart';
 import 'gpx.dart';
 import 'look.dart';
+import 'fete.dart';
 import 'main.dart';
 import 'map.dart';
 import 'meteo.dart';
@@ -31,7 +32,7 @@ import 'weather.dart';
 // ---------------------------------------------------------------------------
 
 /// Texte secondaire, lisible sur les cartes sombres
-Color doux(BuildContext c) => isDark(c) ? const Color(0xFFA9B2C0) : kMuted;
+Color doux(BuildContext c) => themeIdx.value == 1 ? (isDark(c) ? const Color(0xFFC6CEDA) : const Color(0xFF47525D)) : isDark(c) ? const Color(0xFFA9B2C0) : kMuted;
 
 String niveauAllure(double a) => a <= 0 ? '—' : a < 270 ? 'Expert' : a < 330 ? 'Confirmé' : a < 400 ? 'Intermédiaire' : 'Débutant';
 
@@ -201,6 +202,7 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
     maj(() => inscription = true);
     try {
       await joinRun(r);
+      if (mounted) explose(context);
       await loadAll(light: true);
       snack('Tu es inscrit ✅');
       widget.onChanged();
