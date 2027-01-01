@@ -101,7 +101,7 @@ ThemeData buildTheme(Brightness b) {
         side: BorderSide(color: dark ? const Color(0x24FFFFFF) : const Color(0x14000000)),
       ),
     ),
-    chipTheme: ChipThemeData(elevation: 2, pressElevation: 6, shadowColor: Color(0x33000000), selectedColor: kYellow, checkmarkColor: kAsphalt, secondaryLabelStyle: const TextStyle(color: kAsphalt, fontWeight: FontWeight.w700), labelStyle: TextStyle(color: ink)),
+    chipTheme: ChipThemeData(backgroundColor: dark ? const Color(0xD92A3444) : null, side: dark ? const BorderSide(color: Color(0x24FFFFFF)) : null, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)), elevation: 2, pressElevation: 6, shadowColor: Color(0x33000000), selectedColor: kYellow, checkmarkColor: kAsphalt, secondaryLabelStyle: const TextStyle(color: kAsphalt, fontWeight: FontWeight.w700), labelStyle: TextStyle(color: ink)),
     scaffoldBackgroundColor: Colors.transparent,
     colorScheme: ColorScheme.fromSeed(seedColor: kYellow, brightness: b, primary: kYellow, onPrimary: Colors.white, surface: dark ? (Prefs.nouvelleVue.value ? const Color(0xFF121722) : const Color(0xFF121418)) : const Color(0xFFF2F2F0), onSurface: ink),
     appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0, systemOverlayStyle: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark), // heure et batterie lisibles en clair
@@ -1290,7 +1290,7 @@ class _RunDetailState extends State<RunDetail> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(r.slot.replaceAll(' – ', ' → '), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                  Text('${r.long} · ${(() { final d = DateTime(r.date.year, r.date.month, r.date.day).difference(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day)).inDays; return d == 0 ? "aujourd\u2019hui" : d == 1 ? "demain" : d > 1 ? "dans $d jours" : "passée"; })()}', style: const TextStyle(color: kMuted)),
+                  Text('${r.long} · ${(() { final d = DateTime(r.date.year, r.date.month, r.date.day).difference(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day)).inDays; return d == 0 ? "aujourd\u2019hui" : d == 1 ? "demain" : d > 1 ? "dans $d jours" : "passée"; })()}', style: TextStyle(color: doux(context))),
                 ]),
               ),
             ]),
