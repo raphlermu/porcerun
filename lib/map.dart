@@ -337,7 +337,7 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
                   Polyline(points: _ptsSmooth, color: routeColor, strokeWidth: live ? 5 : 3, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]),
               if (_trailSmooth.length > 1)
-                PolylineLayer(polylines: [
+                PolylineLayer(simplificationTolerance: 0, polylines: [ // sinon tout le trait se redessine autrement à chaque nouveau point, et tremble
                   Polyline(points: _trailSmooth, color: Colors.white, strokeWidth: 8, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                   Polyline(points: _trailSmooth, color: kTrailOrange, strokeWidth: 5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]),
@@ -369,7 +369,8 @@ class _SatMapState extends State<SatMap> with SingleTickerProviderStateMixin {
                   animation: widget.progress!,
                   builder: (_, __) {
                     final d = _trace.total * widget.progress!.value;
-                    if (d <= 0) return const SizedBox.shrink();
+                    // à la fin, on retrouve le tracé entier avec ses montées
+                    if (d <= 0 || widget.progress!.value >= 1) return const SizedBox.shrink();
                     return Stack(fit: StackFit.expand, children: [
                       PolylineLayer(simplificationTolerance: 0, polylines: [
                         Polyline(points: _trace.jusque(d), color: kRouteBlue, strokeWidth: 4.5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),

@@ -8,6 +8,7 @@ import 'posts.dart';
 import 'sondages.dart';
 import 'vocal.dart';
 import 'main.dart';
+import 'map.dart';
 import 'cockpit.dart';
 import 'prefs.dart';
 import 'social.dart';
@@ -1379,15 +1380,6 @@ class AnimTrace extends StatefulWidget {
 class _AnimTraceState extends State<AnimTrace> with SingleTickerProviderStateMixin {
   late final AnimationController c = AnimationController(vsync: this, duration: const Duration(seconds: 10), animationBehavior: AnimationBehavior.preserve);
 
-  /// Part du tracé parcourue à chaque point, de 0 à 1
-  late final List<double> part = () {
-    final l = <double>[0];
-    for (var i = 1; i < widget.trace.length; i++) {
-      l.add(l.last + hav(widget.trace[i - 1].lat, widget.trace[i - 1].lon, widget.trace[i].lat, widget.trace[i].lon));
-    }
-    return [for (final x in l) l.last <= 0 ? 0.0 : x / l.last];
-  }();
-
   @override
   void initState() {
     super.initState();
@@ -1426,13 +1418,8 @@ class _AnimTraceState extends State<AnimTrace> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) => Stack(children: [
-        AnimatedBuilder(
-          animation: c,
-          builder: (_, __) {
-            final n = c.value >= 1 ? widget.trace.length : part.indexWhere((x) => x > c.value);
-            return RouteMap(points: widget.trace, trail: widget.trace.sublist(0, n < 1 ? 1 : n), height: widget.height, haut: widget.haut, relief: widget.relief, curseur: widget.curseur);
-          },
-        ),
+        // la carte ne bouge pas : seuls le trait bleu et sa flèche avancent
+        SatMap(points: widget.trace, height: widget.height, haut: widget.haut, relief: widget.relief, progress: c),
         Positioned(
           right: 10,
           bottom: 28,

@@ -277,7 +277,8 @@ void main() {
       c.value = .5;
       await attend(t, 500);
       expect(c.value, .5);
-      expect(find.byIcon(Icons.terrain), findsOneWidget);
+      expect(find.byIcon(Icons.navigation), findsOneWidget); // un seul repère
+      expect(find.byIcon(Icons.terrain), findsNothing);
       await t.tap(find.byIcon(Icons.play_arrow));
       await attend(t, 500);
       expect(c.value, greaterThan(.5));
