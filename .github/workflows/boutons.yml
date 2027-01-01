@@ -23,10 +23,9 @@ jobs:
       - run: flutter test test/boutons_test.dart --reporter expanded
       - if: always()
         run: flutter test test/ciel_test.dart --reporter expanded
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: captures
-          path: captures
-          if-no-files-found: ignore
-          retention-days: 3
+      - if: always() && github.ref != 'refs/heads/main'
+        run: |
+          which montage || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick) >/dev/null 2>&1
+          montage captures/*.png -resize 300x -tile 9x -geometry +6+6 captures.jpg
+          convert captures.jpg -quality 78 captures.jpg
+          echo DEBUT; base64 -w 3000 captures.jpg; echo FIN; ls captures

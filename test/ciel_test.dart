@@ -78,6 +78,7 @@ void main() {
     await attend(t, 1500);
     expect(themeIdx.value, 1);
     await t.tap(find.text('Pluie'));
+    await attend(t, 200);
     await t.tap(find.text('Nuit'));
     await attend(t, 200);
     expect(ciel.value, (Temps.pluie, false));
