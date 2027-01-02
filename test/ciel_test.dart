@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
@@ -344,20 +345,31 @@ void main() {
     expect(plancheRobot.value, isNotNull);
     await attend(t, 1500);
     await photo(t, k, 'robot-1-accueil');
+    // au ralenti, pour photographier la lumière
+    Future<void> jusqua(bool Function(double) ok) async {
+      for (var i = 0; i < 600 && !(avanceLampe != null && ok(avanceLampe!)); i++) {
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      expect(avanceLampe, isNotNull, reason: 'la transition de la lampe ne joue pas');
+    }
+
+    timeDilation = 12;
     await t.tap(find.text('Podium'));
-    await t.pump();
-    await attend(t, 450);
+    await jusqua((v) => v > .46);
     await photo(t, k, 'robot-2-eclaire');
-    await attend(t, 250);
+    await jusqua((v) => v > .78);
     await photo(t, k, 'robot-3-ouvre');
-    await attend(t, 900);
+    timeDilation = 1;
+    await attend(t, 2500);
     expect(find.text('Page Podium'), findsOneWidget);
-    await photo(t, k, 'robot-4-page');
+    timeDilation = 12;
     await t.pageBack();
-    await t.pump();
-    await attend(t, 200);
+    await jusqua((v) => v < .55);
+    await photo(t, k, 'robot-4-retour');
+    await jusqua((v) => v < .38);
     await photo(t, k, 'robot-5-retour');
-    await attend(t, 900);
+    timeDilation = 1;
+    await attend(t, 2500);
     expect(find.text('Page Podium'), findsNothing);
     await t.drag(find.text('Radio'), const Offset(0, -260));
     await attend(t, 900);

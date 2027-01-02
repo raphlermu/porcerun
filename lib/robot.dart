@@ -550,6 +550,9 @@ class _Passage {
 
 _Passage? _passage;
 
+/// Avancée de la transition en cours (pour les contrôles)
+double? get avanceLampe => _passage?.animation.value;
+
 class LampeTransition extends PageTransitionsBuilder {
   const LampeTransition();
 
