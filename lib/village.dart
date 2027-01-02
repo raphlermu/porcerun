@@ -436,8 +436,9 @@ class _BadgesRowState extends State<BadgesRow> {
       try {
         await Rues.refresh();
       } catch (_) {}
+      final tour = await mesBadgesDefi(r);
       if (!mounted) return;
-      setState(() => badges.value = computeBadges(r));
+      setState(() => badges.value = [...computeBadges(r), ...tour]);
       await feterBadges(context, b);
     }).catchError((_) {});
   }
@@ -465,7 +466,7 @@ class _BadgesRowState extends State<BadgesRow> {
         maxChildSize: .95,
         builder: (_, sc) => ValueListenableBuilder(valueListenable: badges, builder: (_, b, __) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
           Text('🏅 Tous les badges · ${b.where((x) => x.$3).length}/${b.length}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-          for (final pack in ['Les essentiels', ...badgePacks.keys]) ...[
+          for (final pack in ['Tour de France du village', 'Les essentiels', ...badgePacks.keys]) ...[
             if (b.any((x) => packOf(x.$2) == pack)) ...[
               const SizedBox(height: 14),
               Text(pack, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: kMuted)),
@@ -1272,7 +1273,7 @@ class ActivityCard extends StatelessWidget {
   Widget stat(String l, String v) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kMuted, fontSize: 12)),
-          Padding(padding: const EdgeInsets.only(right: 6), child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(v, maxLines: 1, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)))),
+          Padding(padding: const EdgeInsets.only(right: 14), child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(v, maxLines: 1, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)))),
         ]),
       );
 

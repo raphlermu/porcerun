@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'data.dart';
+import 'defi.dart';
 import 'look.dart';
 import 'main.dart';
 import 'prefs.dart';
@@ -142,6 +143,7 @@ const badgePacks = <String, List<String>>{
 
 String packOf(String label) {
   final n = label.split('\n').first;
+  if (infoBadgeDefi(n) != null) return 'Tour de France du village';
   for (final e in badgePacks.entries) {
     if (e.value.contains(n)) return e.key;
   }
@@ -157,8 +159,22 @@ Future<List<(String, String, bool)>> myBadges() async {
     // jamais bloquant : la fin d'une course ne doit pas attendre le serveur de cartes
     await Rues.refresh().timeout(const Duration(seconds: 6));
   } catch (_) {}
-  return computeBadges(r);
+  return [...computeBadges(r), ...await mesBadgesDefi(r)];
 }
+
+/// Badges du Tour de France du village (vide si le serveur ne répond pas)
+Future<List<(String, String, bool)>> mesBadgesDefi(List r) async {
+  final uid = sb.auth.currentUser?.id;
+  if (uid == null) return const [];
+  try {
+    return defiBadges(await chargeDefi().timeout(const Duration(seconds: 8)), uid, r);
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Explication d'un badge, ceux du défi compris
+String infoBadge(String nom) => badgeInfo[nom] ?? infoBadgeDefi(nom) ?? '';
 
 /// Condition de chaque badge (affichée quand on le touche)
 const badgeInfo = <String, String>{
@@ -240,7 +256,7 @@ void showBadgeInfo(BuildContext context, (String, String, bool) x) {
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         Text(x.$3 ? '✅ Débloqué' : '🔒 Pas encore débloqué', style: TextStyle(fontWeight: FontWeight.w700, color: x.$3 ? kOrange : kMuted)),
         const SizedBox(height: 8),
-        Text(badgeInfo[name] ?? '', textAlign: TextAlign.center),
+        Text(infoBadge(name), textAlign: TextAlign.center),
         if (!x.$3 && progress != null) ...[const SizedBox(height: 8), Text('Progression : $progress', style: const TextStyle(color: kMuted))],
       ]),
       actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
@@ -382,7 +398,8 @@ class _BadgePopState extends State<BadgePop> with SingleTickerProviderStateMixin
             final wobble = calm ? 0.0 : math.sin(t * math.pi * 5) * 0.18 * (1 - t);
             // chaque pack a son arrivée : le badge tombe, traverse, tourne, monte…
             final reste = calm ? 0.0 : 1 - Curves.easeOutBack.transform((t / 0.5).clamp(0.0, 1.0));
-            final (depart, tour) = switch (packOf(widget.label)) {
+            final duDefi = infoBadgeDefi(widget.label) != null, arrivee = arriveeBadgeDefi(widget.label);
+            final (depart, tour) = duDefi ? (arrivee.$1, arrivee.$2) : switch (packOf(widget.label)) {
               'Météo de Porcelette' => (const Offset(0, -230), 0.0),
               'Distances & sorties' => (const Offset(-260, 0), 0.0),
               'Reprise & endurance' => (const Offset(0, 230), 0.0),
@@ -410,11 +427,11 @@ class _BadgePopState extends State<BadgePop> with SingleTickerProviderStateMixin
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Text(widget.revoir ? 'BADGE DÉBLOQUÉ' : widget.total > 1 ? 'NOUVEAU BADGE ${widget.index}/${widget.total}' : 'NOUVEAU BADGE', style: TextStyle(color: kYellow, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
                       const SizedBox(height: 14),
-                      Transform.translate(offset: depart * reste, child: Transform.rotate(angle: wobble + tour * reste, child: Transform.scale(scale: pop, child: Text(widget.emoji, style: const TextStyle(fontSize: 96, height: 1.1))))),
+                      Transform.translate(offset: depart * reste, child: Transform.rotate(angle: wobble + tour * reste, child: Transform.scale(scale: duDefi ? 1 + (arrivee.$3 - 1) * reste : pop, child: Text(widget.emoji, style: const TextStyle(fontSize: 96, height: 1.1))))),
                       const SizedBox(height: 10),
                       Text(widget.label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
                       const SizedBox(height: 4),
-                      Text(widget.revoir ? (badgeInfo[widget.label] ?? '') : 'Bien joué, continue comme ça !', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                      Text(widget.revoir ? infoBadge(widget.label) : 'Bien joué, continue comme ça !', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
                       const SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,

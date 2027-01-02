@@ -111,24 +111,57 @@ void main() {
   });
 
   test('Défi du village : où on en est', () {
-    final j = DateTime(2027, 1, 15);
-    expect(Defi(0, j).avancee, 0);
-    expect(Defi(0, j).prochaine!.$1, 'Metz');
-    final d = Defi(150, j);
-    expect((d.but.$1, d.passees, d.prochaine!.$1), ('Paris', 2, 'Reims'));
+    expect(Defi(0).avancee, 0);
+    expect(Defi(0).prochaine!.nom, 'Metz');
+    final d = Defi(150);
+    expect((d.but.nom, d.passees, d.prochaine!.nom), ('Paris', 2, 'Reims'));
     expect(d.avancee, inInclusiveRange(.3, .6));
-    expect(Defi(370, j).but.$1, 'la mer à Deauville');
-    expect(Defi(9999, j).part, 1);
-    expect(Defi(9999, j).prochaine, isNull);
-    for (var m = 1; m <= 12; m++) {
-      expect(Defi(100, DateTime(2027, m)).avancee, inInclusiveRange(0, 1));
+    // après Paris, le Tour continue sans remise à zéro
+    expect((Defi(370).but.nom, Defi(370).numero, Defi(370).prochaine!.nom), ('Nantes', 2, 'Lille'));
+    expect(Defi(370).etapes.map((e) => e.nom), ['Lille', 'Rouen', 'Rennes', 'Nantes']);
+    expect((Defi(9999).part, Defi(9999).fini, Defi(9999).prochaine), (1, true, null));
+    expect(Defi(1800).avance(DateTime(2027, 7, 2, 12)).abs(), lessThan(15));
+    for (var i = 1; i < kTour.length; i++) {
+      expect(kTour[i].km, greaterThan(kTour[i - 1].km));
     }
+    expect({for (final e in kTour) e.emoji}.length, kTour.length);
+    for (final e in kTour) {
+      expect(arriveeBadgeDefi(badgeVille(e)), isNot((Offset.zero, 0.0, 1.0)), reason: 'animation de ${e.nom}');
+    }
+    expect({for (final e in kTour) arriveeBadgeDefi(badgeVille(e))}.length, kTour.length);
+  });
+
+  test('Trophées : qui a couru l\u2019étape, avec les coureurs sans l\u2019appli', () {
+    people = {'moi': Profile(id: 'moi', prenom: 'Essai', nom: 'Test', age: 36, niveau: 'Débutant'), 'a': Profile(id: 'a', prenom: 'Un', nom: 'Autre', age: 40, niveau: 'Rapide')};
+    final rows = [
+      {'user_id': 'moi', 'km': 20, 'created_at': '2027-01-02T09:00:00Z'},
+      {'user_id': 'a', 'km': 30, 'created_at': '2027-01-04T09:00:00Z'},
+      {'user_id': 'moi', 'km': 50, 'created_at': '2026-12-30T09:00:00Z'}, // avant le départ
+      {'user_id': 'moi', 'km': 9, 'sport': 'marche', 'created_at': '2027-01-02T15:00:00Z'},
+      {'user_id': 'parti', 'km': 9, 'created_at': '2027-01-02T15:00:00Z'},
+    ];
+    final j = DateTime(2027, 1, 3, 12);
+    final i = DefiInfo.de(rows, [Ajout(id: '1', prenom: 'Julie ', km: 10, le: j), Ajout(id: '2', prenom: 'julie', km: 5, le: j), Ajout(id: '3', prenom: 'Moi aussi', km: 2, le: j, userId: 'moi')]);
+    expect(i.total, 67);
+    expect(i.coureurs.length, 3);
+    final t = i.trophees.single;
+    expect(t.etape.nom, 'Metz');
+    expect({for (final c in t.coureurs) c.nom: c.km}, {'Essai': 22, 'Julie': 15, 'Un': 5});
+    expect(t.coureurs.fold(0.0, (s, c) => s + c.km), 42);
+    expect(t.ouvreur.nom, 'Un');
+    final b = {for (final x in defiBadges(i, 'a', rows)) x.$2.split('\n').first: x.$3};
+    expect((b['Étape Metz'], b['Ouvreur de ville'], b['Étape Verdun'], b['Grand voyageur']), (true, true, false, false));
+    // une seule sortie peut ouvrir deux villes
+    expect(DefiInfo.de([{'user_id': 'moi', 'km': 110, 'created_at': '2027-02-01T09:00:00Z'}], const []).trophees.length, 2);
+    expect(DefiInfo.de([for (var k = 0; k < 40; k++) {'user_id': 'moi', 'km': 100, 'created_at': DateTime.utc(2027, 2, 1 + k).toIso8601String()}], const []).trophees.length, kTour.length);
+    expect((litKm('10,5'), litKm('10.5'), litKm('0'), litKm('-3'), litKm('abc'), litKm('NaN')), (10.5, 10.5, null, null, null, null));
   });
 
   testWidgets('Bilan du mois et défi du village', (t) async {
     await t.binding.setSurfaceSize(const Size(390, 1100));
     await setTheme(0);
-    me = Profile(id: 'moi', prenom: 'Essai', nom: 'Test', age: 36, niveau: 'Débutant');
+    me = Profile(id: 'moi', prenom: 'Essai', nom: 'Test', age: 36, niveau: 'Débutant', admin: true);
+    people = {'moi': me!};
     final trace = [for (var i = 0; i < 200; i++) [49.157 + .012 * math.sin(i / 32) + .003 * math.sin(i / 9), 6.657 + .02 * math.cos(i / 32)]];
     final b = Bilan.de([
       {'user_id': 'moi', 'km': 9.4, 'seconds': 3600, 'elev': 80, 'created_at': '2026-12-05T10:00:00Z', 'trace': trace},
@@ -151,11 +184,15 @@ void main() {
     expect(find.text('Novembre 2026'), findsWidgets);
     final avant = FlutterError.onError;
     FlutterError.onError = (d) => debugPrint('NOTE ${d.exceptionAsString().split('\n').first}');
-    await t.pumpWidget(appli(Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: DefiCarte([(me!, 150.0)])))));
+    await t.pumpWidget(appli(Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: DefiCarte(DefiInfo.de([{'user_id': 'moi', 'km': 60, 'created_at': '2027-01-02T09:00:00Z'}], const []))))));
     await attend(t, 1300);
     expect(find.textContaining('jusqu'), findsWidgets);
     await t.tap(find.byType(DefiCarte));
     await attend(t, 3500);
+    expect(find.text('Metz est à nous !'), findsOneWidget);
+    await photo(t, k, 'trophee');
+    await t.tap(find.text('Bravo à tous !'));
+    await attend(t, 2500);
     expect(find.text('Défi du village'), findsOneWidget);
     await photo(t, k, 'defi');
     await t.pumpWidget(const SizedBox());

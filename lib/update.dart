@@ -63,10 +63,9 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Défi du village : tous vos kilomètres s\u2019additionnent. En janvier, direction Paris !',
-  'Bilan du mois en image, avec ton tracé, prêt à partager (Profil › statistiques)',
-  'Le groupe est prévenu quand quelqu\u2019un fait sa première course : un petit Bravo ?',
-  'Météo en live : sorties, discussions et membres bien plus lisibles',
+  'Le défi du village devient un Tour de France : après Paris, on continue jusqu\u2019à revenir à Porcelette !',
+  'Un trophée à chaque grande ville, avec tous ceux qui ont couru l\u2019étape et leurs km',
+  'De nouveaux badges animés : un par ville, et d\u2019autres pour ceux qui courent seuls',
 ];
 
 Future<void> showWhatsNew(BuildContext context, {bool silent = false}) async {

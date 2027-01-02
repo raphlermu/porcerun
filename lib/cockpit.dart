@@ -144,6 +144,7 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
   static (int, int)? badges;
   static DateTime? badgesLe;
   static List<(Profile, double)> mois = const [];
+  static DefiInfo defi = DefiInfo();
   static WeatherNow? meteo;
   static bool dexcom = false;
   bool fichier = false, inscription = false;
@@ -165,6 +166,7 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
   void charge() {
     myStats().then((v) => maj(() => stats = v)).catchError((_) {});
     classementMois().then((v) => maj(() => mois = v)).catchError((_) {});
+    chargeTour();
     fetchWeather().then((v) => maj(() => meteo = v ?? meteo)).catchError((_) {});
     CoachStore.charger().catchError((_) {});
     glucoseEnabled().then((v) {
@@ -178,6 +180,8 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
       }).catchError((_) {});
     }
   }
+
+  void chargeTour() => chargeDefi().then((v) => maj(() => defi = v)).catchError((_) {});
 
   void snack(String t) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
@@ -348,7 +352,7 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
       const BilanAccueil(),
       const SondageAccueil(),
       const Rubrique('Défi du village'),
-      DefiCarte(mois),
+      DefiCarte(defi, onRetour: chargeTour),
       if (mois.isNotEmpty) ...[
         Rubrique('Podium du mois', action: 'Voir tout', onAction: widget.onActus),
         GestureDetector(
