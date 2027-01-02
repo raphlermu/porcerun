@@ -94,6 +94,16 @@ ThemeData buildTheme(Brightness b) {
       textColor: ink,
       iconColor: ink,
     ),
+    // liens posés sur le décor « Météo en live » : un fond, pour toujours les lire
+    textButtonTheme: TextButtonThemeData(
+      style: themeIdx.value != 1
+          ? null
+          : TextButton.styleFrom(
+              backgroundColor: dark ? const Color(0xD92A3444) : const Color(0xEBFFFFFF),
+              foregroundColor: dark ? const Color(0xFFFF9A6E) : const Color(0xFFC23F0B),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            ),
+    ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         backgroundColor: dark ? const Color(0xD92A3444) : const Color(0xF2FFFFFF),
