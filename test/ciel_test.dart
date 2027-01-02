@@ -1,5 +1,6 @@
 // Dessine le fond « Météo en live » pour chaque météo, jour et nuit, et garde les images pour contrôle.
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -7,7 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+import 'package:runapp/bilan.dart';
 import 'package:runapp/ciel.dart';
+import 'package:runapp/defi.dart';
 import 'package:runapp/data.dart';
 import 'package:runapp/social.dart';
 import 'package:runapp/fete.dart';
@@ -105,6 +108,60 @@ void main() {
     t.takeException();
     cielEssai = null;
     cielVoile.value = false;
+  });
+
+  test('Défi du village : où on en est', () {
+    final j = DateTime(2027, 1, 15);
+    expect(Defi(0, j).avancee, 0);
+    expect(Defi(0, j).prochaine!.$1, 'Metz');
+    final d = Defi(150, j);
+    expect((d.but.$1, d.passees, d.prochaine!.$1), ('Paris', 2, 'Reims'));
+    expect(d.avancee, inInclusiveRange(.3, .6));
+    expect(Defi(370, j).but.$1, 'la mer à Deauville');
+    expect(Defi(9999, j).part, 1);
+    expect(Defi(9999, j).prochaine, isNull);
+    for (var m = 1; m <= 12; m++) {
+      expect(Defi(100, DateTime(2027, m)).avancee, inInclusiveRange(0, 1));
+    }
+  });
+
+  testWidgets('Bilan du mois et défi du village', (t) async {
+    await t.binding.setSurfaceSize(const Size(390, 1100));
+    await setTheme(0);
+    me = Profile(id: 'moi', prenom: 'Essai', nom: 'Test', age: 36, niveau: 'Débutant');
+    final trace = [for (var i = 0; i < 200; i++) [49.157 + .012 * math.sin(i / 32) + .003 * math.sin(i / 9), 6.657 + .02 * math.cos(i / 32)]];
+    final b = Bilan.de([
+      {'user_id': 'moi', 'km': 9.4, 'seconds': 3600, 'elev': 80, 'created_at': '2026-12-05T10:00:00Z', 'trace': trace},
+      {'user_id': 'moi', 'km': 6.1, 'seconds': 2400, 'elev': 45, 'created_at': '2026-12-12T10:00:00Z'},
+      {'user_id': 'moi', 'km': 4.0, 'seconds': 2400, 'sport': 'marche', 'created_at': '2026-12-20T10:00:00Z'},
+    ]);
+    expect((b.sorties, b.km, b.deniv), (2, 15.5, 125));
+    expect(b.trace.length, lessThan(200)); // départ et arrivée retirés
+    final k = GlobalKey();
+    Widget appli(Widget w) => RepaintBoundary(key: k, child: MaterialApp(theme: buildTheme(Brightness.light), builder: (c, x) => Stack(children: [const Positioned.fill(child: StripesBackdrop()), Positioned.fill(child: x!)]), home: w));
+    await t.pumpWidget(appli(BilanPage(mois: DateTime(2026, 12), charge: (_) async => b)));
+    await attend(t, 800);
+    expect(t.takeException(), isNull);
+    expect(find.text('15,5 km'), findsOneWidget);
+    await photo(t, k, 'bilan');
+    await t.tap(find.text('Montrer mon tracé'));
+    await attend(t, 300);
+    await t.tap(find.byTooltip('Mois précédent'));
+    await attend(t, 300);
+    expect(find.text('Novembre 2026'), findsWidgets);
+    final avant = FlutterError.onError;
+    FlutterError.onError = (d) => debugPrint('NOTE ${d.exceptionAsString().split('\n').first}');
+    await t.pumpWidget(appli(Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: DefiCarte([(me!, 150.0)])))));
+    await attend(t, 1300);
+    expect(find.textContaining('jusqu'), findsWidgets);
+    await t.tap(find.byType(DefiCarte));
+    await attend(t, 3500);
+    expect(find.text('Défi du village'), findsOneWidget);
+    await photo(t, k, 'defi');
+    await t.pumpWidget(const SizedBox());
+    await attend(t, 300);
+    FlutterError.onError = avant;
+    t.takeException();
   });
 
   testWidgets('Choix du thème : essayer, puis garder', (t) async {

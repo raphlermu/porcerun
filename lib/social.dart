@@ -17,6 +17,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 import 'vocal.dart';
 import 'push.dart';
+import 'bilan.dart';
 import 'ciel.dart';
 import 'main.dart';
 import 'village.dart';
@@ -1520,6 +1521,16 @@ class _StatsCardState extends State<StatsCard> {
                   cell(endurance, 'distance\nmaîtrisée'),
                   cell(x.recentPace > 0 ? niveauAllure(x.recentPace) : '—', 'ton niveau'),
                 ]),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 13)),
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BilanPage(mois: period == 1 ? bornes()!.$1 : null))),
+                    icon: const Icon(Icons.auto_awesome),
+                    label: const Text('Mon bilan du mois en image', style: TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                ),
               ],
             ]),
     );

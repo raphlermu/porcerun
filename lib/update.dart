@@ -63,9 +63,10 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Une sortie se lit mieux : tout est dans un cadre, avec les inscrits dans une seule carte',
-  'Météo en live : discussions, membres et liens bien lisibles sur le décor',
-  'Profil : la page ne remonte plus toute seule',
+  'Défi du village : tous vos kilomètres s\u2019additionnent. En janvier, direction Paris !',
+  'Bilan du mois en image, avec ton tracé, prêt à partager (Profil › statistiques)',
+  'Le groupe est prévenu quand quelqu\u2019un fait sa première course : un petit Bravo ?',
+  'Météo en live : sorties, discussions et membres bien plus lisibles',
 ];
 
 Future<void> showWhatsNew(BuildContext context, {bool silent = false}) async {

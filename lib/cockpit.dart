@@ -14,6 +14,8 @@ import 'gpx.dart';
 import 'look.dart';
 import 'fete.dart';
 import 'ciel.dart';
+import 'bilan.dart';
+import 'defi.dart';
 import 'main.dart';
 import 'map.dart';
 import 'meteo.dart';
@@ -343,7 +345,10 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
       const SizedBox(height: 10),
       const LiveBanner(),
       ValueListenableBuilder<Plan?>(valueListenable: CoachStore.plan, builder: (_, p, __) => semaine(p)),
+      const BilanAccueil(),
       const SondageAccueil(),
+      const Rubrique('Défi du village'),
+      DefiCarte(mois),
       if (mois.isNotEmpty) ...[
         Rubrique('Podium du mois', action: 'Voir tout', onAction: widget.onActus),
         GestureDetector(
