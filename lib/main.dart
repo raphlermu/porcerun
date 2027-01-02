@@ -376,7 +376,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       // une seule chose à la fois : vidéo de présentation, puis nouveautés (déjà dans la vidéo si elle vient de passer)
       final intro = await showIntroOnce(context);
       if (!mounted) return;
-      final meteo = intro ? false : await showMeteoVideoOnce(context);
+      final meteo = intro ? false : await showNouveautesOnce(context);
       if (!mounted) return;
       await showWhatsNew(context, silent: intro);
       if (!mounted) return;

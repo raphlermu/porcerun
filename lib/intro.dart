@@ -24,20 +24,28 @@ Future<bool> showIntroOnce(BuildContext context) async {
   return false;
 }
 
-/// Vidéo « Météo en live » : tout ce qui change, et où choisir son fond. Montrée une fois ; true si elle vient de passer
-Future<bool> showMeteoVideoOnce(BuildContext context) async {
+/// Vidéo des nouveautés : seulement ce qui s'ajoute dans cette version.
+/// À chaque mise à jour pour tous : remplacer assets/tour/nouveautes.mp4 et changer ce nom (vide : pas de vidéo).
+const kVideoNouveautes = 'defi-bilan-accueil';
+
+/// Montrée une fois par version ; true si elle vient de passer
+Future<bool> showNouveautesOnce(BuildContext context) async {
+  if (kVideoNouveautes.isEmpty) return false;
   try {
     final p = await SharedPreferences.getInstance();
-    if (p.getString('meteo_video') == 'v2' || !context.mounted) return false;
-    await p.setString('meteo_video', 'v2');
+    if (p.getString('video_nouveautes') == kVideoNouveautes || !context.mounted) return false;
+    await p.setString('video_nouveautes', kVideoNouveautes);
     if (!context.mounted) return false;
-    await showMeteoVideo(context);
+    await showNouveautes(context);
     return true;
   } catch (_) {
     return false;
   }
 }
 
+Future<void> showNouveautes(BuildContext context) => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<bool>(fullscreenDialog: true, builder: (_) => const IntroVideoPage(asset: 'assets/tour/nouveautes.mp4', canSkip: true)));
+
+/// Vidéo « Météo en live », à revoir depuis Préférences › Thème
 Future<void> showMeteoVideo(BuildContext context) => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<bool>(fullscreenDialog: true, builder: (_) => const IntroVideoPage(asset: 'assets/tour/meteo.mp4', canSkip: true)));
 
 /// Vidéo « Créer ma boucle », montrée une seule fois ; on peut la passer
