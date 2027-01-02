@@ -2,6 +2,11 @@ name: Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      store:
+        description: Version pour les stores (sans Dexcom ni liens de test)
+        type: boolean
+        default: false
   push:
     branches: [main, dev]
     paths-ignore:
@@ -90,10 +95,21 @@ jobs:
           printf 'storeFile=porcerun.jks\nstorePassword=%s\nkeyAlias=porcerun\nkeyPassword=%s\n' "$KP" "$KP" > android/key.properties
           python3 tools/sign_android.py android/app/build.gradle.kts
           grep -n "fixe" android/app/build.gradle.kts
+      - name: Fichier pour Google Play
+        if: ${{ inputs.store }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flutter build appbundle --release --build-number=$((1000 + ${{ github.run_number }})) --dart-define=BUILD=${{ github.run_number }} --dart-define=STORE=true --build-name=1.0.0
+          cp build/app/outputs/bundle/release/app-release.aab porcerun-google-play.aab
+          ls -la porcerun-google-play.aab
+          gh release view store >/dev/null 2>&1 || gh release create store --prerelease --title "Porce'run pour les stores" --notes "Fichier à envoyer dans Google Play Console"
+          gh release upload store porcerun-google-play.aab --clobber
       - name: Compiler l'APK
+        if: ${{ !inputs.store }}
         run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
       - name: Publier l'APK
-        if: github.ref == 'refs/heads/main'
+        if: ${{ github.ref == 'refs/heads/main' && !inputs.store }}
         env:
           GH_TOKEN: ${{ github.token }}
           MSG: ${{ github.event.head_commit.message }}

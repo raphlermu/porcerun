@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'data.dart';
 import 'look.dart';
 import 'main.dart';
 import 'social.dart';
+import 'store.dart';
 
 // Règlement, signalement, blocage et tracés privés (voir supabase/securite-2.sql)
 
@@ -52,7 +54,7 @@ const _reglement = <(String, String)>[
   ('Les photos des autres', 'Publie une photo ou une vidéo de quelqu\u2019un seulement s\u2019il est d\u2019accord. Pour un enfant, il faut l\u2019accord de ses parents.'),
   ('Un problème ? Dis-le', 'Chaque profil, message et publication a un bouton « Signaler ». L\u2019organisateur regarde sous 24 h. Tu peux aussi bloquer quelqu\u2019un : il ne peut plus t\u2019écrire et tu ne vois plus ce qu\u2019il publie.'),
   ('Ta sécurité', 'Tu cours sous ta responsabilité, à ton rythme. Respecte le code de la route, reste visible la nuit, et garde au moins une oreille libre. En cas de doute sur ta santé, demande d\u2019abord l\u2019avis d\u2019un médecin. En cas d\u2019urgence, appelle le 112.'),
-  ('Ce que l\u2019appli ne remplace pas', 'Le coach, les allures, le cardio et la glycémie affichés sont indicatifs. Ils ne remplacent ni un médecin, ni l\u2019appli de ton capteur, ni ses alarmes.'),
+  ('Ce que l\u2019appli ne remplace pas', 'Le coach, les allures et le cardio${kStore ? '' : ', comme la glycémie,'} sont indicatifs. Ils ne remplacent ni un médecin, ni l\u2019appli de ton capteur, ni ses alarmes.'),
   ('À partir de 15 ans', 'Avant 15 ans, il faut l\u2019accord d\u2019un parent pour créer un compte.'),
 ];
 
@@ -60,7 +62,7 @@ const _donnees = <(String, String)>[
   ('Ce qui est enregistré', 'Ton adresse e-mail, ton profil, tes sorties (distance, temps, tracé, et cardio si tu relies une montre), tes messages et tes publications. L\u2019âge et le téléphone sont facultatifs.'),
   ('Qui voit quoi', 'Les membres voient ton nom, ton profil, tes sorties et tes publications. Le départ et l\u2019arrivée de tes sorties (200 m) sont cachés, sauf si tu choisis de les montrer. Une sortie privée n\u2019est visible que par toi. Ton âge et ton téléphone ne sont visibles que par toi et l\u2019organisateur.'),
   ('Ta position', 'Elle est utilisée pendant ta sortie, même écran verrouillé, pour mesurer les km. Pendant une sortie de groupe, les participants peuvent voir où tu es.'),
-  ('Ta santé', 'Les données de ta montre servent seulement à tes statistiques. Elles ne sont ni vendues, ni utilisées pour de la publicité. Tes identifiants Dexcom restent sur ton téléphone.'),
+  ('Ta santé', 'Les données de ta montre servent seulement à tes statistiques. Elles ne sont ni vendues, ni utilisées pour de la publicité.${kStore ? '' : ' Tes identifiants Dexcom restent sur ton téléphone.'}'),
   ('Où c\u2019est rangé', 'Chez Supabase (base de données) et Google Firebase (notifications). Les photos des villes viennent de Wikimedia, les cartes d\u2019Esri et d\u2019OpenStreetMap.'),
   ('Tes droits', 'Tu peux corriger ton profil, supprimer une sortie, ou effacer ton compte et tes données dans Préférences. Pour toute question, écris à l\u2019organisateur depuis Messages. Tu peux aussi saisir la CNIL.'),
 ];
@@ -88,6 +90,12 @@ class ReglementPage extends StatelessWidget {
         const Text('Tes données', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
         bloc(_donnees),
+        const SizedBox(height: 16),
+        for (final (ic, t, u) in const [(Icons.privacy_tip_outlined, 'Politique de confidentialité', kConfidentialite), (Icons.help_outline, 'Aide et contact', kAssistance)])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: ListTile(leading: Icon(ic, color: kYellow), title: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)), trailing: const Icon(Icons.open_in_new, size: 20), onTap: () => launchUrl(Uri.parse(u), mode: LaunchMode.externalApplication)),
+          ),
       ]),
     );
   }

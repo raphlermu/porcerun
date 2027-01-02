@@ -29,6 +29,7 @@ import 'account.dart';
 import 'shoes.dart';
 import 'cockpit.dart';
 import 'prefs.dart';
+import 'store.dart';
 
 final kAvatarColors = [kYellow, Color(0xFF6BA5D6), Color(0xFF8FBF7F), Color(0xFFE08A6B), Color(0xFFB59AD6)];
 
@@ -340,7 +341,7 @@ class _MessagesPageState extends State<MessagesPage> {
 
   Future<void> remind(Profile p) async {
     try {
-      await sb.from('messages').insert({'from_id': me!.id, 'to_id': p.id, 'body': '🔔 Une nouvelle version de Porce\u2019run est dispo ! Pense à la mettre à jour (${p.platform == 'ios' ? 'dans TestFlight' : 'en ouvrant l\u2019appli'}) 🙂'});
+      await sb.from('messages').insert({'from_id': me!.id, 'to_id': p.id, 'body': '🔔 Une nouvelle version de Porce\u2019run est dispo ! Pense à la mettre à jour (${kStore ? 'dans ton magasin d\u2019applis' : p.platform == 'ios' ? 'dans TestFlight' : 'en ouvrant l\u2019appli'}) 🙂'});
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Rappel envoyé à ${p.prenom}')));
     } catch (_) {}
   }
@@ -752,7 +753,7 @@ class BubbleList extends StatelessWidget {
                           final r = await importSante().catchError((e) => 'Erreur : $e');
                           if (context.mounted) await showSanteResult(context, r);
                         } else {
-                          await launchUrl(Uri.parse(Platform.isIOS ? 'itms-beta://' : kApkUrl), mode: LaunchMode.externalApplication);
+                          await launchUrl(Uri.parse(kStore ? lienStore : Platform.isIOS ? 'itms-beta://' : kApkUrl), mode: LaunchMode.externalApplication);
                         }
                       },
                       icon: Icon(m.text.startsWith('📲 ') ? Icons.favorite : Icons.system_update),
@@ -1248,7 +1249,7 @@ class _ProfilePageState extends State<ProfilePage> {
       if (neuf) ...[const ChaussuresCarte(), const Connectes(), const SizedBox(height: 4)],
       const SanteTile(),
       const FichiersTile(),
-      const Glass(padding: EdgeInsets.zero, child: GlucoseTile()),
+      if (!kStore) const Glass(padding: EdgeInsets.zero, child: GlucoseTile()),
       const SizedBox(height: 10),
       if (!neuf) Glass(
         padding: EdgeInsets.zero,
@@ -1758,7 +1759,9 @@ class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateM
 
 /// Partage du lien d'installation (iPhone ou Android)
 Future<void> invite(BuildContext context) async {
-  const text = "🏃 Sorties course à Porcelette et alentours, tous niveaux : inscrivez-vous sur l\u2019appli gratuite Porce\u2019run pour être informés !\n\n🍎 iPhone (avec TestFlight) : https://testflight.apple.com/join/SZtgeNuT\n\n🤖 Android (acceptez l\u2019installation si on vous le demande) : https://github.com/raphlermu/porcerun/releases/download/android-latest/porcerun.apk";
+  const text = kStore
+      ? "🏃 Sorties course à Porcelette et alentours, tous niveaux : inscrivez-vous sur l\u2019appli gratuite Porce\u2019run pour être informés !\n\n🍎 iPhone : $kAppStore\n\n🤖 Android : $kPlayStore"
+      : "🏃 Sorties course à Porcelette et alentours, tous niveaux : inscrivez-vous sur l\u2019appli gratuite Porce\u2019run pour être informés !\n\n🍎 iPhone (avec TestFlight) : https://testflight.apple.com/join/SZtgeNuT\n\n🤖 Android (acceptez l\u2019installation si on vous le demande) : https://github.com/raphlermu/porcerun/releases/download/android-latest/porcerun.apk";
   await Clipboard.setData(ClipboardData(text: text));
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lien copié ✅ Colle-le dans un message (SMS, WhatsApp, Messenger…)')));

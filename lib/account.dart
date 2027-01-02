@@ -168,6 +168,20 @@ class SettingsPage extends StatelessWidget {
   }
 }
 
+/// Photos, vidéos et vocaux envoyés par ce compte
+Future<void> effaceFichiers(String uid) async {
+  for (final b in ['posts', 'chat', 'avatars']) {
+    try {
+      for (var i = 0; i < 50; i++) {
+        final l = await sb.storage.from(b).list(path: uid);
+        if (l.isEmpty) break;
+        final r = await sb.storage.from(b).remove([for (final f in l) '$uid/${f.name}']);
+        if (r.isEmpty) break; // effacement non autorisé : on n'insiste pas
+      }
+    } catch (_) {}
+  }
+}
+
 /// Suppression définitive du compte et des données (fonction delete_my_account côté Supabase)
 Future<void> deleteAccount(BuildContext context, VoidCallback onReset) async {
   final first = await showDialog<bool>(
@@ -207,12 +221,14 @@ Future<void> deleteAccount(BuildContext context, VoidCallback onReset) async {
   try {
     await unregisterPush();
   } catch (_) {}
+  final uid = sb.auth.currentUser?.id;
   try {
     await sb.rpc('delete_my_account');
   } catch (e) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Suppression impossible pour le moment : $e')));
     return;
   }
+  if (uid != null) await effaceFichiers(uid);
   try {
     await sb.auth.signOut(scope: SignOutScope.local);
   } catch (_) {}

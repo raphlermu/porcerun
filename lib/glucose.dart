@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'store.dart';
 import 'package:http/http.dart' as http;
 
 /// Glycémie Dexcom (Dexcom Share, comme LoopFollow). Identifiants gardés uniquement sur le téléphone.
@@ -25,7 +26,7 @@ class Glucose {
 final glucoseNow = ValueNotifier<Glucose?>(null);
 String? _session;
 
-Future<bool> glucoseEnabled() async => (await _store.read(key: 'dex_on')) == '1';
+Future<bool> glucoseEnabled() async => !kStore && (await _store.read(key: 'dex_on')) == '1';
 /// Option : alerte si la glycémie chute de 0,20 g/L (20 mg/dL) d'un coup
 Future<bool> glucoseDropOn() async => await _store.read(key: 'dex_drop') == '1';
 void Function(int drop)? onGlucoseDrop;

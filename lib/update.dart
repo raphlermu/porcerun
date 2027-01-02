@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'look.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'store.dart';
 
 // Numéro de build injecté à la compilation (--dart-define=BUILD=...)
 const kBuild = int.fromEnvironment('BUILD', defaultValue: 0);
@@ -26,7 +27,7 @@ Future<Map<String, int>> latestBuilds() async {
 }
 
 Future<void> checkUpdate(BuildContext context) async {
-  if (_shown || kBuild == 0) return;
+  if (_shown || kBuild == 0 || kStore) return; // les stores s'occupent des mises à jour
   try {
     final file = Platform.isIOS ? 'ios-build.txt' : 'android-build.txt';
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);

@@ -2,6 +2,11 @@ name: iOS TestFlight
 
 on:
   workflow_dispatch:
+    inputs:
+      store:
+        description: Version pour les stores (sans Dexcom ni liens de test)
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths-ignore: ['README.md', '.github/workflows/check-builds.yml', '.github/workflows/deals.yml', 'tools/**', 'test/**', '.github/workflows/boutons.yml', '.github/workflows/toutes-pages.yml']
@@ -92,7 +97,7 @@ jobs:
           grep -m2 IPHONEOS_DEPLOYMENT_TARGET ios/Runner.xcodeproj/project.pbxproj
 
       - name: Build Flutter (sans signature)
-        run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
+        run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} ${{ inputs.store && '--dart-define=STORE=true --build-name=1.0.0' || '' }}
 
       - name: Apple Watch (cible montre + lien avec l'iPhone)
         run: |
