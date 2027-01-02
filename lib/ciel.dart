@@ -57,6 +57,36 @@ Future<void> chargeCiel() async {
   majCiel();
 }
 
+/// Sur les pages ouvertes par-dessus l'accueil, un voile adoucit le décor : on y lit plus de texte
+final cielVoile = ValueNotifier<bool>(false);
+final cielPages = _Pages();
+
+class _Pages extends NavigatorObserver {
+  final pile = <Route<dynamic>>[];
+  void _maj() => WidgetsBinding.instance.addPostFrameCallback((_) => cielVoile.value = pile.length > 1 && pile.last.settings.name != 'essaiMeteo');
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute) pile.add(route);
+    _maj();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => didRemove(route, previousRoute);
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pile.remove(route);
+    _maj();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final i = pile.indexWhere((r) => r == oldRoute);
+    if (i >= 0) pile.removeAt(i);
+    if (newRoute is PageRoute) pile.insert(i < 0 ? pile.length : i, newRoute);
+    _maj();
+  }
+}
+
 /// Écrans de course ouverts : le fond se fige, pour la lisibilité et la batterie
 int cielPause = 0;
 
@@ -804,7 +834,17 @@ class _CielFondState extends State<CielFond> with WidgetsBindingObserver {
             final pal = (etat.$2 ? _jour : _nuit)[etat.$1]!;
             return ColoredBox(
               color: _c(pal.ciel[1]),
-              child: d == null ? const SizedBox.expand() : RepaintBoundary(child: CustomPaint(size: Size.infinite, painter: _CielPeintre(monde, d, image))),
+              child: Stack(fit: StackFit.expand, children: [
+                if (d != null) RepaintBoundary(child: CustomPaint(size: Size.infinite, painter: _CielPeintre(monde, d, image))),
+                ValueListenableBuilder<bool>(
+                  valueListenable: cielVoile,
+                  builder: (_, v, __) => AnimatedOpacity(
+                    opacity: v ? 1 : 0,
+                    duration: const Duration(milliseconds: 250),
+                    child: ColoredBox(color: etat.$2 ? const Color(0x80F4F7F9) : const Color(0x6B0C131D)),
+                  ),
+                ),
+              ]),
             );
           }),
         ),
@@ -843,7 +883,7 @@ Future<void> ouvreChoixTheme(BuildContext context, {bool propose = false}) async
   final avant = themeIdx.value;
   if (propose) await setTheme(1);
   if (!context.mounted) return;
-  final garde = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(builder: (_) => const ChoixThemePage()));
+  final garde = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(settings: const RouteSettings(name: 'essaiMeteo'), builder: (_) => const ChoixThemePage()));
   cielEssai = null;
   majCiel();
   if (garde != true && themeIdx.value != avant) await setTheme(avant); // fermé sans choisir : rien ne change

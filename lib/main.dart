@@ -196,6 +196,7 @@ class _PorceRunAppState extends State<PorceRunApp> {
         onPointerDown: (e) => dernierAppui = e.position,
         child: Stack(children: [const Positioned.fill(child: StripesBackdrop()), if (child != null) Positioned.fill(child: child)]),
       ),
+      navigatorObservers: [cielPages],
       home: const SplashGate(child: Root()),
     )))));
   }
@@ -1275,8 +1276,9 @@ class _RunDetailState extends State<RunDetail> {
             ),
         ]),
         Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+          // tout le détail dans un cadre : lisible quel que soit le fond
+          child: Glass(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -1341,11 +1343,11 @@ class _RunDetailState extends State<RunDetail> {
             ],
             if (r.description != null && r.description!.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text(r.description!, style: const TextStyle(fontSize: 15, height: 1.35)),
+              Text(r.description!, style: const TextStyle(fontSize: 17, height: 1.4)),
             ],
             const SizedBox(height: 14),
             ClipRRect(borderRadius: BorderRadius.circular(16), child: RouteMap(key: ValueKey(startPt), points: route, start: startPt)),
-          ]),
+          ])),
         ),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SizedBox(height: 14),

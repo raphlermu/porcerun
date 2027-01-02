@@ -83,16 +83,17 @@ void main() {
     people = {'moi': me!, 'a': Profile(id: 'a', prenom: 'Un', nom: 'Autre', age: 40, niveau: 'Rapide'), 'b': Profile(id: 'b', prenom: 'Une', nom: 'Troisième', age: 40, niveau: 'Régulier')};
     await b.setSurfaceSize(const Size(390, 1500));
     await setTheme(1);
-    cielEssai = (Temps.pluie, false);
+    cielEssai = (Temps.nuages, true);
+    cielVoile.value = true;
     majCiel();
     final k = GlobalKey(), avant = FlutterError.onError;
     FlutterError.onError = (d) => debugPrint('NOTE ${d.exceptionAsString().split('\n').first}');
     await t.pumpWidget(RepaintBoundary(
       key: k,
       child: MaterialApp(
-        theme: buildTheme(Brightness.dark),
+        theme: buildTheme(Brightness.light),
         builder: (c, w) => Stack(children: [const Positioned.fill(child: StripesBackdrop()), Positioned.fill(child: w!)]),
-        home: RunDetail(run: Run(id: 'r1', organizer: 'moi', date: DateTime.now().add(const Duration(days: 2)), slot: '9h30 – 11h', km: 7, kmMax: 9, level: 'Tous niveaux', ids: {'moi', 'a', 'b'}, joined: true)),
+        home: RunDetail(run: Run(id: 'r1', organizer: 'moi', date: DateTime.now().add(const Duration(days: 2)), slot: '9h30 – 11h', km: 7, kmMax: 9, level: 'Tous niveaux', description: 'Je vous propose une sortie tranquille, entre 7 et 9 km.\nOn fera peut-être pas mal de chemins de forêt : prévoyez des baskets qui accrochent.\nÀ dimanche !', ids: {'moi', 'a', 'b'}, joined: true)),
       ),
     ));
     await attend(t, 2500);
@@ -103,6 +104,7 @@ void main() {
     FlutterError.onError = avant;
     t.takeException();
     cielEssai = null;
+    cielVoile.value = false;
   });
 
   testWidgets('Choix du thème : essayer, puis garder', (t) async {
