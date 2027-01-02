@@ -716,6 +716,7 @@ class _RunsListState extends State<RunsList> {
   Widget build(BuildContext context) {
     final list = widget.onlyMine ? runs.where((r) => r.joined).toList() : runs;
     return ListView(
+      cacheExtent: 3000, // les blocs restent ouverts : la page ne saute pas en défilant
       padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.paddingOf(context).bottom),
       children: [
         if (!widget.onlyMine) ...[

@@ -479,7 +479,7 @@ class _CourirPageState extends State<CourirPage> {
         child: SatMap(key: ValueKey(ici != null), me: ici, start: ici, height: (MediaQuery.sizeOf(context).height * .28).clamp(160.0, 300.0).toDouble()),
       ),
       Expanded(
-        child: ListView(padding: EdgeInsets.fromLTRB(16, 14, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
+        child: ListView(cacheExtent: 3000, padding: EdgeInsets.fromLTRB(16, 14, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
           DecoratedBox(
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), boxShadow: [BoxShadow(color: kYellow.withValues(alpha: .5), blurRadius: 24)]),
             child: FilledButton.icon(

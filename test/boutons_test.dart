@@ -340,6 +340,22 @@ void main() {
     }
   }
 
+  testWidgets('Profil : en bas de page, on y reste', (t) async {
+    await ecran(t, Scaffold(body: ProfilePage(onReset: () {})));
+    await attend(t, 1500);
+    final l = find.byType(Scrollable).first;
+    for (var i = 0; i < 6; i++) {
+      await t.drag(l, const Offset(0, -900));
+      await attend(t, 300);
+    }
+    final p = t.state<ScrollableState>(l).position, bas = p.maxScrollExtent;
+    expect(bas, greaterThan(400));
+    expect(p.pixels, moreOrLessEquals(bas, epsilon: 1));
+    await attend(t, 2500);
+    expect(p.maxScrollExtent, moreOrLessEquals(bas, epsilon: 1));
+    expect(p.pixels, moreOrLessEquals(bas, epsilon: 1));
+    expect(find.text('Me déconnecter').hitTestable(), findsOneWidget);
+  });
   testWidgets('Sortie : la fourchette de distance', (t) async {
     expect(ecrisFourchette(7, 9, 'En forêt'), '📏 Entre 7 et 9 km\nEn forêt');
     expect(lisFourchette('📏 Entre 7 et 9 km\nEn forêt\nA dimanche'), (9.0, 'En forêt\nA dimanche'));

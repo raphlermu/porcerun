@@ -1187,7 +1187,10 @@ class _ProfilePageState extends State<ProfilePage> {
         child: saving ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Enregistrer', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
       ),
     ];
-    return ListView(padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.paddingOf(context).bottom), children: [
+    // tous les blocs restent ouverts : sinon ils se rechargent en défilant et la page saute
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.paddingOf(context).bottom),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (!neuf) ...[
         Container(width: 48, height: 6, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(3))),
         const SizedBox(height: 12),
@@ -1315,7 +1318,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ...formulaire,
       const SizedBox(height: 8),
       OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(foregroundColor: kOrange, side: const BorderSide(color: kOrange), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
         onPressed: () async {
           await unregisterPush();
           await sb.auth.signOut();
@@ -1325,7 +1328,7 @@ class _ProfilePageState extends State<ProfilePage> {
         icon: const Icon(Icons.logout),
         label: const Text('Me déconnecter'),
       ),
-    ]);
+    ]));
   }
 }
 
