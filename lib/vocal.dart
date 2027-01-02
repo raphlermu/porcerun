@@ -9,6 +9,7 @@ import 'data.dart';
 import 'look.dart';
 import 'main.dart';
 import 'social.dart';
+import 'robot.dart';
 
 const _titreVocal = '🎤 Message vocal';
 
@@ -111,6 +112,7 @@ Future<void> encouragerTous(BuildContext context, List<Profile> qui) async {
   if (qui.isEmpty) return;
   final n = await showModalBottomSheet<int>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => _Encourager(qui));
   if (n == null || !context.mounted) return;
+  if (n > 0) gagneRobot('casque');
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n == 0 ? 'Encouragement non envoyé. Réessaie.' : qui.length == 1 ? 'Encouragement envoyé à ${qui.first.prenom} 🎉' : 'Encouragement envoyé à $n personne${n > 1 ? 's' : ''} 🎉')));
 }
 

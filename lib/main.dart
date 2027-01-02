@@ -54,6 +54,7 @@ import 'gpx.dart';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:geolocator/geolocator.dart';
+import 'robot.dart';
 
 const kAsphalt = Color(0xFF2A2D32);
 const kCream = Color(0xFFF2F2F0);
@@ -88,6 +89,7 @@ ThemeData buildTheme(Brightness b) {
       hintStyle: const TextStyle(color: kMuted),
     ),
     textTheme: TextTheme(bodyMedium: TextStyle(fontSize: 15, color: ink), bodySmall: TextStyle(fontSize: 13, color: ink), bodyLarge: TextStyle(color: ink), titleMedium: TextStyle(color: ink)),
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {TargetPlatform.android: LampeTransition(), TargetPlatform.iOS: LampeTransition()}),
     // jamais de bloc noir à angles droits : même verre arrondi que les cartes
     listTileTheme: ListTileThemeData(
       tileColor: dark ? (themeIdx.value == 1 ? const Color(0xC22A3646) : Prefs.nouvelleVue.value ? const Color(0xE6222A38) : const Color(0xE61E2126)) : const Color(0xF2FFFFFF),
@@ -204,7 +206,10 @@ class _PorceRunAppState extends State<PorceRunApp> {
       darkTheme: buildTheme(Brightness.dark),
       builder: (context, child) => Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: (e) => dernierAppui = e.position,
+        onPointerDown: (e) {
+          dernierAppui = e.position;
+          noteAppui(context, e.position);
+        },
         child: Stack(children: [const Positioned.fill(child: StripesBackdrop()), if (child != null) Positioned.fill(child: child)]),
       ),
       navigatorObservers: [cielPages],
@@ -634,7 +639,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     ];
     if (tab >= pages.length) tab = 0;
     return Scaffold(
-      body: SafeArea(
+      body: Stack(children: [SafeArea(
         bottom: false,
         child: Stack(children: [
         Positioned.fill(child: Footsteps(trigger: tab, forward: stepsFwd)),
@@ -649,7 +654,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           child: KeyedSubtree(key: ValueKey(tab), child: pages[tab]),
         )),
         ]),
-      ),
+      ), if (neuf && tab == 0) const Positioned.fill(child: RobotFlottant())]),
       extendBody: true,
       bottomNavigationBar: GlassBar(
             child: NavigationBar(

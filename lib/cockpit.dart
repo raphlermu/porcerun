@@ -28,6 +28,7 @@ import 'social.dart';
 import 'sondages.dart';
 import 'vocal.dart';
 import 'weather.dart';
+import 'robot.dart';
 
 // ---------------------------------------------------------------------------
 // Nouvelle présentation : cockpit d'accueil, onglet Courir, podium, profil
@@ -281,8 +282,9 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
             ]),
           ],
         ]),
-          // le robot du coach, dans le coin libre à droite : il salue, respire et cligne des yeux
-          Positioned(top: -18, right: -6, child: RobotCoach(hauteur: 88, content: part >= 1)),
+          // place de mon robot, dessiné par-dessus la page (voir robot.dart) ; en attendant ses images, celui du coach
+          const Positioned(top: -26, right: -10, child: AncreRobot()),
+          Positioned(top: -18, right: -6, child: ValueListenableBuilder(valueListenable: plancheRobot, builder: (_, p, __) => p == null ? RobotCoach(hauteur: 88, content: part >= 1) : const SizedBox())),
         ]),
       ),
     );
@@ -368,7 +370,14 @@ class _CockpitHautState extends State<CockpitHaut> with AutomaticKeepAliveClient
                     const SizedBox(width: 8),
                     Avatar(mois[i].$1, size: 30),
                     const SizedBox(width: 10),
-                    Expanded(child: Text(mois[i].$1.full, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700))),
+                    Expanded(
+                      child: Row(children: [
+                        Flexible(child: Text(mois[i].$1.full, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700))),
+                        const SizedBox(width: 8),
+                        PetitMaillot(niveauMaillot(defi.coureurs.where((c) => c.cle == mois[i].$1.id).firstOrNull?.km ?? 0)),
+                        const SizedBox(width: 6),
+                      ]),
+                    ),
                     Text('${km1(mois[i].$2)} km', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
                   ]),
                 ),

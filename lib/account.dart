@@ -12,6 +12,7 @@ import 'prefs.dart';
 import 'radio.dart';
 import 'push.dart';
 import 'social.dart';
+import 'robot.dart';
 
 /// Préférences : thème, carte, voix, badges, confidentialité, compte
 class SettingsPage extends StatelessWidget {
@@ -140,6 +141,10 @@ class SettingsPage extends StatelessWidget {
             ]),
           ),
         ),
+        const SizedBox(height: 16),
+        const SectionTitle('Mon robot', Icons.smart_toy_outlined),
+        const SizedBox(height: 8),
+        const ReglagesRobot(),
         const SizedBox(height: 16),
         const SectionTitle('Confidentialité', Icons.lock_outline),
         const SizedBox(height: 8),

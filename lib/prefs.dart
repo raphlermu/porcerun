@@ -48,6 +48,12 @@ class Prefs {
   /// Flouter le départ et l'arrivée de mes sorties pour les autres (actif par défaut)
   static final blurEnds = ValueNotifier<bool>(true);
 
+  /// La lampe du robot éclaire ce qu'on touche et ouvre les pages
+  static final lampe = ValueNotifier<bool>(true);
+
+  /// Le robot reste en haut à droite quand on descend sur l'accueil
+  static final robotFixe = ValueNotifier<bool>(true);
+
   static Future<void> load() async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -62,6 +68,8 @@ class Prefs {
       humorBadges.value = p.getBool('pf_humor') ?? true;
       liveShare.value = p.getBool('pf_live') ?? true;
       batterySaver.value = p.getBool('pf_saver') ?? false;
+      lampe.value = p.getBool('pf_lampe') ?? true;
+      robotFixe.value = p.getBool('pf_robot_fixe') ?? true;
       blurEnds.value = p.getBool('pf_blur') ?? true;
       radioAuto.value = p.getBool('pf_radio_auto') ?? true;
       autoPause.value = p.getBool('pf_autopause') ?? true;

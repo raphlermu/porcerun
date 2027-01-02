@@ -17,6 +17,8 @@ import 'package:runapp/fete.dart';
 import 'package:runapp/look.dart';
 import 'package:runapp/main.dart';
 import 'package:runapp/securite.dart';
+import 'package:runapp/prefs.dart';
+import 'package:runapp/robot.dart';
 
 void main() {
   LiveTestWidgetsFlutterBinding.ensureInitialized();
@@ -276,6 +278,111 @@ void main() {
     await attend(t, 2600);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
+  });
+
+  test('Robot : maillots et accessoires', () {
+    expect([for (final k in [0.0, 24.9, 25.0, 99.0, 500.0, 900.0]) niveauMaillot(k)], [0, 0, 1, 2, 6, 6]);
+    Map<String, dynamic> s(DateTime fin, double km, {int min = 40, String? source, String? sport}) => {'created_at': fin.toUtc().toIso8601String(), 'km': km, 'seconds': min * 60, 'source': source, 'sport': sport};
+    expect(accessoiresGagnes([s(DateTime(2026, 12, 20, 12, 30), 12)]), isEmpty); // avant 2027
+    expect(accessoiresGagnes([s(DateTime(2027, 1, 2, 10, 30), 5)]), {'chaussures'});
+    expect(accessoiresGagnes([s(DateTime(2027, 1, 2, 19), 10.2)]), {'chaussures', 'lampe', 'medaille'});
+    expect(accessoiresGagnes([s(DateTime(2027, 1, 2, 12, 20), 4, source: 'sante')]), {'chaussures', 'lunettes', 'montre'});
+    expect(accessoiresGagnes([for (final j in [5, 12, 19, 26]) s(DateTime(2027, 1, j, 10, 30), 4)]), {'chaussures', 'bandeau', 'cape'});
+    expect(accessoiresGagnes([for (final j in [5, 12, 26, 30]) s(DateTime(2027, 1, j, 10, 30), 4)]), {'chaussures', 'bandeau'});
+    expect(accessoiresGagnes([s(DateTime(2027, 1, 2, 10, 30), 5, sport: 'marche')]), isEmpty);
+    expect(kmAnnee([s(DateTime(2027, 1, 2), 5), s(DateTime(2026, 5, 2), 50), s(DateTime(2027, 2, 2), 7, sport: 'marche')], DateTime(2027, 3)), 5);
+  });
+
+  testWidgets('Robot : il éclaire, ouvre la page, revient, et se coupe', (t) async {
+    await t.binding.setSurfaceSize(const Size(390, 844));
+    SharedPreferences.setMockInitialValues({'robotKm': 210.0, 'robotGagnes': ['chaussures', 'bandeau', 'lampe', 'montre'], 'robotGenre': 'H', 'robotConnu': true});
+    await setTheme(1);
+    cielEssai = (Temps.nuages, false);
+    nuitEssai = true;
+    majCiel();
+    final k = GlobalKey(), erreurs = <String>[], avant = FlutterError.onError;
+    FlutterError.onError = (d) => erreurs.add(d.exceptionAsString().split('\n').first);
+    Widget carte(String n) => Builder(
+          builder: (c) => Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Bounce(onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: Text('Page $n')), body: ListView(padding: const EdgeInsets.all(16), children: [for (var i = 0; i < 4; i++) const Padding(padding: EdgeInsets.only(bottom: 14), child: Glass(child: SizedBox(height: 70, width: 300)))])))), child: Glass(child: SizedBox(height: 90, width: 340, child: Text(n, style: const TextStyle(fontSize: 20))))),
+          ),
+        );
+    await t.pumpWidget(RepaintBoundary(
+      key: k,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        navigatorObservers: [cielPages],
+        builder: (c, w) => Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (e) {
+            dernierAppui = e.position;
+            noteAppui(c, e.position);
+          },
+          child: Stack(children: [const Positioned.fill(child: StripesBackdrop()), Positioned.fill(child: w!)]),
+        ),
+        home: Scaffold(
+          body: Stack(children: [
+            SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 70, 16, 20),
+                child: Column(children: [
+                  const Glass(child: Stack(clipBehavior: Clip.none, children: [SizedBox(height: 130, width: 340, child: Text('MA SEMAINE')), Positioned(top: -26, right: -10, child: AncreRobot())])),
+                  const SizedBox(height: 14),
+                  for (final n in ['Défi', 'Podium', 'Sortie', 'Radio', 'Outils', 'Météo', 'Fin', 'Encore']) carte(n),
+                ]),
+              ),
+            ),
+            const Positioned.fill(child: RobotFlottant()),
+          ]),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 200 && plancheRobot.value == null; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(plancheRobot.value, isNotNull);
+    await attend(t, 1500);
+    await photo(t, k, 'robot-1-accueil');
+    await t.tap(find.text('Podium'));
+    await t.pump();
+    await attend(t, 450);
+    await photo(t, k, 'robot-2-eclaire');
+    await attend(t, 250);
+    await photo(t, k, 'robot-3-ouvre');
+    await attend(t, 900);
+    expect(find.text('Page Podium'), findsOneWidget);
+    await photo(t, k, 'robot-4-page');
+    await t.pageBack();
+    await t.pump();
+    await attend(t, 200);
+    await photo(t, k, 'robot-5-retour');
+    await attend(t, 900);
+    expect(find.text('Page Podium'), findsNothing);
+    await t.drag(find.text('Radio'), const Offset(0, -260));
+    await attend(t, 900);
+    await photo(t, k, 'robot-6-descend');
+    // coupé dans les réglages : la page s'ouvre quand même
+    Prefs.lampe.value = false;
+    await t.tap(find.text('Radio'));
+    await attend(t, 800);
+    expect(find.text('Page Radio'), findsOneWidget);
+    await t.pageBack();
+    await attend(t, 800);
+    Prefs.lampe.value = true;
+    await t.pumpWidget(RepaintBoundary(
+      key: k,
+      child: MaterialApp(theme: buildTheme(Brightness.dark), builder: (c, w) => Stack(children: [const Positioned.fill(child: StripesBackdrop()), Positioned.fill(child: w!)]), home: const RobotPage()),
+    ));
+    await attend(t, 2500);
+    await photo(t, k, 'robot-7-page');
+    await t.pumpWidget(const SizedBox());
+    await attend(t, 300);
+    FlutterError.onError = avant;
+    debugPrint('NOTE robot : $erreurs');
+    expect(erreurs, isEmpty);
+    nuitEssai = null;
+    cielEssai = null;
   });
 
   test('Jour, nuit et saisons', () {

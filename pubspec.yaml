@@ -43,6 +43,7 @@ flutter:
   assets:
     - assets/tour/
     - assets/coach/
+    - assets/robot/
 
 flutter_launcher_icons:
   android: true

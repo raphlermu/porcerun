@@ -68,6 +68,8 @@ const kWhatsNew = <String>[
   'Un trophée à chaque grande ville, avec tous ceux qui ont couru l\u2019étape et leurs km',
   'De nouveaux badges animés : un par ville, et d\u2019autres pour ceux qui courent seuls',
   'Ton adresse mieux protégée : le départ et l\u2019arrivée de tes sorties ne quittent plus ton compte',
+  'Ton robot : son maillot change de couleur avec tes km, jusqu\u2019à l\u2019or, et tu lui gagnes des accessoires en courant',
+  'La nuit, il éclaire ce que tu touches et ouvre les pages avec sa lampe (à couper dans Préférences, Mon robot)',
   'Un règlement simple, et un bouton pour signaler ou bloquer quelqu\u2019un',
 ];
 
