@@ -180,20 +180,29 @@ Future<List<Ajout>> chargeAjouts() async => [
         Ajout(id: '${r['id']}', prenom: '${r['prenom']}', km: (r['km'] as num).toDouble(), le: DateTime.parse('${r['le']} 12:00:00'), userId: r['user_id'] as String?),
     ];
 
-Future<DefiInfo> chargeDefi() async {
+Future<List<Map<String, dynamic>>> _sorties(String colonnes) async {
   final rows = <Map<String, dynamic>>[];
   // le serveur rend 1000 lignes au plus à la fois
   for (var i = 0; ; i += 1000) {
     final l = await sb
         .from('activities')
-        .select('user_id,km,created_at,sport,source,private')
+        .select(colonnes)
         .gte('created_at', kTourDebut.toUtc().toIso8601String())
         .lt('created_at', kTourFin.toUtc().toIso8601String())
         .order('created_at')
         .order('id')
         .range(i, i + 999);
     rows.addAll(l);
-    if (l.length < 1000) break;
+    if (l.length < 1000) return rows;
+  }
+}
+
+Future<DefiInfo> chargeDefi() async {
+  List<Map<String, dynamic>> rows;
+  try {
+    rows = await _sorties('user_id,km,created_at,sport,source,private');
+  } catch (_) {
+    rows = await _sorties('user_id,km,created_at,sport,source'); // ancienne base
   }
   var ajouts = <Ajout>[];
   try {
