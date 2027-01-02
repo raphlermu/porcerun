@@ -63,17 +63,9 @@ Future<void> checkUpdate(BuildContext context) async {
 // Nouveautés affichées une fois, à la première ouverture après une mise à jour
 // Uniquement les nouveautés de CETTE version (à remplacer à chaque build)
 const kWhatsNew = <String>[
-  'Thème « Météo en live » : le fond suit la pluie, la neige, le soleil, le jour et la nuit',
-  'Notification d\u2019un sondage : elle ouvre directement le sondage',
-  'Proposer une sortie : une fourchette de distance, par exemple de 7 à 9 km',
-  'Dénivelé : la courbe de chaque sortie et de chaque parcours, avec les montées en couleur sur la carte',
-  'Voix : sur un parcours, elle annonce les montées et prévient avant la plus dure',
-  'Voix : elle parle par-dessus ta musique, qui baisse puis remonte (à tester dans Préférences)',
-  'Montre : ta course arrive plus vite, même si l\u2019appli est restée ouverte',
-  'Montres sur Android : tes courses arrivent toutes seules en fin de journée, appli fermée, une fois l\u2019autorisation donnée',
-  'Sondages : pose ta question à tout le village et chacun vote (Actus › Publier, ou Courir)',
-  'Profil : tes statistiques montrent le mois ou l\u2019année, avec des flèches pour revenir en arrière',
-  'Actus : « Ajouter avec qui tu as couru » est réparé',
+  'Une sortie se lit mieux : tout est dans un cadre, avec les inscrits dans une seule carte',
+  'Météo en live : discussions, membres et liens bien lisibles sur le décor',
+  'Profil : la page ne remonte plus toute seule',
 ];
 
 Future<void> showWhatsNew(BuildContext context, {bool silent = false}) async {

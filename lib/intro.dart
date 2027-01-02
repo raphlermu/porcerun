@@ -28,8 +28,8 @@ Future<bool> showIntroOnce(BuildContext context) async {
 Future<bool> showMeteoVideoOnce(BuildContext context) async {
   try {
     final p = await SharedPreferences.getInstance();
-    if (p.getString('meteo_video') == 'v1' || !context.mounted) return false;
-    await p.setString('meteo_video', 'v1');
+    if (p.getString('meteo_video') == 'v2' || !context.mounted) return false;
+    await p.setString('meteo_video', 'v2');
     if (!context.mounted) return false;
     await showMeteoVideo(context);
     return true;
