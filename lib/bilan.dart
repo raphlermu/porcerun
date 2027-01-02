@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'cockpit.dart';
 import 'data.dart';
+import 'gpx.dart';
 import 'look.dart';
 import 'main.dart';
 import 'privacy.dart';
