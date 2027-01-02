@@ -66,6 +66,8 @@ const kWhatsNew = <String>[
   'Le défi du village devient un Tour de France : après Paris, on continue jusqu\u2019à revenir à Porcelette !',
   'Un trophée à chaque grande ville, avec tous ceux qui ont couru l\u2019étape et leurs km',
   'De nouveaux badges animés : un par ville, et d\u2019autres pour ceux qui courent seuls',
+  'Ton adresse mieux protégée : le départ et l\u2019arrivée de tes sorties ne quittent plus ton compte',
+  'Un règlement simple, et un bouton pour signaler ou bloquer quelqu\u2019un',
 ];
 
 Future<void> showWhatsNew(BuildContext context, {bool silent = false}) async {

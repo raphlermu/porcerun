@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'gpx.dart';
 import 'main.dart';
 import 'prefs.dart';
+import 'securite.dart';
 import 'social.dart';
 
 const kSupaUrl = 'https://udvfkjmnnbpxbcmdvwzv.supabase.co';
@@ -93,6 +94,7 @@ Future<void> loadAll({bool light = false}) async {
     crew
       ..clear()
       ..addAll(map.values.where((p) => p.id != uid));
+    await chargeBlocages();
     await _loadPrivate(uid);
     if (privateTable && (map[uid]?.admin ?? false)) {
       // l'admin voit l'âge et le téléphone de tous (règle côté Supabase : voir security.sql)
@@ -413,7 +415,7 @@ Future<void> loadConvs() async {
     for (final m in dm) {
       final other = (m['from_id'] == uid ? m['to_id'] : m['from_id']) as String;
       final key = 'dm:$other';
-      if (out.containsKey(key)) continue;
+      if (out.containsKey(key) || bloques.contains(other)) continue;
       final p = people[other];
       out[key] = Conv(key: key, person: p, title: p?.full ?? 'Coureur', last: '${m['body']}', at: DateTime.parse('${m['created_at']}').toLocal(), lastFromMe: m['from_id'] == uid, lastSender: m['from_id'] as String?);
     }
@@ -423,7 +425,7 @@ Future<void> loadConvs() async {
     for (final m in rm) {
       final rid = m['run_id'] as String;
       final key = 'run:$rid';
-      if (out.containsKey(key)) continue;
+      if (out.containsKey(key) || bloques.contains('${m['user_id']}')) continue;
       Run? r;
       for (final x in [...runs, ...pastRuns]) {
         if (x.id == rid) r = x;

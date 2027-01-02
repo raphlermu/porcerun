@@ -17,6 +17,7 @@ import 'badges.dart';
 import 'rues.dart';
 import 'guard.dart';
 import 'privacy.dart';
+import 'securite.dart';
 import 'relief.dart';
 import 'sante.dart' show santeOublier;
 import 'package:image_picker/image_picker.dart';
@@ -53,7 +54,7 @@ class _FeedPageState extends State<FeedPage> {
       final since = now.subtract(const Duration(days: 14)).toUtc().toIso8601String();
       final m0 = DateTime(now.year, now.month).toUtc().toIso8601String();
       final a0 = await sb.from('activities').select().gte('created_at', since).order('created_at', ascending: false).limit(120);
-      final a = dedupeActs(a0).where((r) => r['private'] != true || r['user_id'] == me?.id).take(40).toList();
+      final a = dedupeActs(a0).where((r) => (r['private'] != true || r['user_id'] == me?.id) && !bloques.contains('${r['user_id']}')).take(40).toList();
       final b = dedupeActs(await sb.from('activities').select('user_id,km,created_at,sport,source').gte('created_at', m0));
       final l = await loadEnCourse();
       Map<String, Set<String>> k = {};
@@ -522,7 +523,7 @@ class _ActivityPageState extends State<ActivityPage> {
   Future<void> loadComs() async {
     try {
       final r = await sb.from('comments').select().eq('activity_id', widget.id).order('created_at');
-      if (mounted) setState(() => coms = [for (final x in r) Map<String, dynamic>.from(x)]);
+      if (mounted) setState(() => coms = [for (final x in r) if (!bloques.contains('${x['user_id']}')) Map<String, dynamic>.from(x)]);
     } catch (_) {}
   }
 
@@ -543,8 +544,10 @@ class _ActivityPageState extends State<ActivityPage> {
   void initState() {
     super.initState();
     loadComs();
-    sb.from('activities').select().eq('id', widget.id).maybeSingle().then((r) {
-      if (mounted) setState(() => a = r == null ? {} : Map<String, dynamic>.from(r));
+    sb.from('activities').select().eq('id', widget.id).maybeSingle().then((r) async {
+      // ma sortie : le tracé complet, que les autres ne reçoivent pas
+      final moi = r != null && r['user_id'] == me?.id && r['trace_coupee'] == true ? (await mesTraces(widget.id))[widget.id] : null;
+      if (mounted) setState(() => a = r == null ? {} : {...r, if (moi != null) 'trace': moi});
       prepareRelief();
     }).catchError((_) {
       if (mounted) setState(() => a = {});
@@ -566,7 +569,7 @@ class _ActivityPageState extends State<ActivityPage> {
     final x = a;
     if (x == null || x['trace'] is! List) return;
     final raw = [for (final q in x['trace'] as List) [for (final v in q as List) (v as num).toDouble()]];
-    final vus = shownTrace([for (final q in raw) Pt(q[0], q[1])], '${x['user_id']}', showEnds: x['show_ends'] == true);
+    final vus = shownTrace([for (final q in raw) Pt(q[0], q[1])], '${x['user_id']}', showEnds: x['show_ends'] == true || x['trace_coupee'] == true);
     if (vus.length < 4) return;
     final i = vus.length == raw.length ? 0 : raw.indexWhere((q) => q[0] == vus.first.lat && q[1] == vus.first.lon);
     final r = (i < 0 ? null : reliefEnregistre(raw.sublist(i, math.min(raw.length, i + vus.length)))) ?? await reliefReseau(vus);
@@ -615,7 +618,7 @@ class _ActivityPageState extends State<ActivityPage> {
     final p = people['${x['user_id']}'];
     final km = (x['km'] as num?)?.toDouble() ?? 0, sec = (x['seconds'] as num?)?.toInt() ?? 0;
     final raw = [for (final q in (x['trace'] as List? ?? [])) [for (final v in q as List) (v as num).toDouble()]];
-    final trace = shownTrace([for (final q in raw) Pt(q[0], q[1])], '${x['user_id']}', showEnds: x['show_ends'] == true);
+    final trace = shownTrace([for (final q in raw) Pt(q[0], q[1])], '${x['user_id']}', showEnds: x['show_ends'] == true || x['trace_coupee'] == true);
     final splits = [for (final v in (x['splits'] as List? ?? [])) (v as num).toInt()];
     final d = DateTime.tryParse('${x['created_at']}')?.toLocal();
     final start = (d ?? DateTime.now()).subtract(Duration(seconds: sec));
@@ -721,6 +724,11 @@ class _ActivityPageState extends State<ActivityPage> {
         foregroundColor: Colors.white,
         leading: Padding(padding: const EdgeInsets.all(6), child: CircleAvatar(backgroundColor: Colors.black54, child: IconButton(icon: const Icon(Icons.arrow_back, color: Colors.white), onPressed: () => Navigator.pop(context)))),
         actions: [
+          if (x['user_id'] != me?.id)
+            Padding(
+              padding: const EdgeInsets.all(6),
+              child: CircleAvatar(backgroundColor: Colors.black54, child: MenuMembre(userId: '${x['user_id']}', genre: 'sortie', cible: widget.id, extrait: '${x['note'] ?? ''}', couleur: Colors.white)),
+            ),
           if (x['user_id'] == me?.id)
             Padding(
               padding: const EdgeInsets.all(6),
@@ -744,7 +752,7 @@ class _ActivityPageState extends State<ActivityPage> {
                   onPressed: () async {
                     await Navigator.push(context, MaterialPageRoute(builder: (_) => PostEditor(a: x)));
                     final r = await sb.from('activities').select().eq('id', widget.id).maybeSingle();
-                    if (mounted && r != null) setState(() => a = Map<String, dynamic>.from(r));
+                    if (mounted && r != null) setState(() => a = {...r, if (r['trace_coupee'] == true && x['trace'] != null) 'trace': x['trace']});
                   },
                 ),
               ),
@@ -883,7 +891,7 @@ class _ActivityPageState extends State<ActivityPage> {
                             await sb.from('comments').delete().eq('id', c['id']);
                             loadComs();
                           }
-                        : null,
+                        : () => signaler(context, '${c['user_id']}', 'commentaire', cible: '${c['id']}', extrait: '${c['body']}'),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       if (people['${c['user_id']}'] != null) Avatar(people['${c['user_id']}']!, size: 30),
                       const SizedBox(width: 8),
@@ -1283,7 +1291,7 @@ class ActivityCard extends StatelessWidget {
     final km = (a['km'] as num?)?.toDouble() ?? 0, sec = (a['seconds'] as num?)?.toInt() ?? 0;
     final end = DateTime.parse('${a['created_at']}').toLocal();
     final start = end.subtract(Duration(seconds: sec));
-    final trace = shownTrace([for (final q in (a['trace'] as List? ?? [])) Pt(((q as List)[0] as num).toDouble(), (q[1] as num).toDouble())], '${a['user_id']}', showEnds: a['show_ends'] == true);
+    final trace = shownTrace([for (final q in (a['trace'] as List? ?? [])) Pt(((q as List)[0] as num).toDouble(), (q[1] as num).toDouble())], '${a['user_id']}', showEnds: a['show_ends'] == true || a['trace_coupee'] == true);
     final src = a['source'] == null ? 'Porce\u2019run' : (a['source'] == 'sante' ? 'Apple Santé' : 'Health Connect');
     return GestureDetector(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ActivityPage(id: '${a['id']}'))).then((_) => onBack?.call()),

@@ -136,7 +136,7 @@ class DefiInfo {
     final pas = <(DateTime, String, String, double)>[];
     for (final r in rows) {
       final p = people['${r['user_id']}'], d = DateTime.tryParse('${r['created_at']}')?.toLocal(), km = (r['km'] as num?)?.toDouble() ?? 0;
-      if (p == null || d == null || km <= 0 || r['sport'] == 'marche' || d.isBefore(kTourDebut) || !d.isBefore(kTourFin)) continue;
+      if (p == null || d == null || km <= 0 || r['sport'] == 'marche' || r['private'] == true || d.isBefore(kTourDebut) || !d.isBefore(kTourFin)) continue;
       pas.add((d, p.id, p.prenom, km));
     }
     for (final a in ajouts) {
@@ -186,7 +186,7 @@ Future<DefiInfo> chargeDefi() async {
   for (var i = 0; ; i += 1000) {
     final l = await sb
         .from('activities')
-        .select('user_id,km,created_at,sport,source')
+        .select('user_id,km,created_at,sport,source,private')
         .gte('created_at', kTourDebut.toUtc().toIso8601String())
         .lt('created_at', kTourFin.toUtc().toIso8601String())
         .order('created_at')

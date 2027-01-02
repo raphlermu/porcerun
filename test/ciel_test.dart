@@ -16,6 +16,7 @@ import 'package:runapp/social.dart';
 import 'package:runapp/fete.dart';
 import 'package:runapp/look.dart';
 import 'package:runapp/main.dart';
+import 'package:runapp/securite.dart';
 
 void main() {
   LiveTestWidgetsFlutterBinding.ensureInitialized();
@@ -139,6 +140,7 @@ void main() {
       {'user_id': 'moi', 'km': 50, 'created_at': '2026-12-30T09:00:00Z'}, // avant le départ
       {'user_id': 'moi', 'km': 9, 'sport': 'marche', 'created_at': '2027-01-02T15:00:00Z'},
       {'user_id': 'parti', 'km': 9, 'created_at': '2027-01-02T15:00:00Z'},
+      {'user_id': 'a', 'km': 9, 'private': true, 'created_at': '2027-01-02T15:00:00Z'},
     ];
     final j = DateTime(2027, 1, 3, 12);
     final i = DefiInfo.de(rows, [Ajout(id: '1', prenom: 'Julie ', km: 10, le: j), Ajout(id: '2', prenom: 'julie', km: 5, le: j), Ajout(id: '3', prenom: 'Moi aussi', km: 2, le: j, userId: 'moi')]);
@@ -199,6 +201,32 @@ void main() {
     await attend(t, 300);
     FlutterError.onError = avant;
     t.takeException();
+  });
+
+  testWidgets('Règlement, signaler et bloquer', (t) async {
+    await t.binding.setSurfaceSize(const Size(390, 2300));
+    me = Profile(id: 'moi', prenom: 'Essai', nom: 'Test', age: 36, niveau: 'Débutant');
+    people = {'moi': me!, 'a': Profile(id: 'a', prenom: 'Un', nom: 'Autre', age: 40, niveau: 'Rapide')};
+    final k = GlobalKey();
+    Widget appli(Widget w) => RepaintBoundary(key: k, child: MaterialApp(theme: buildTheme(Brightness.light), home: w));
+    await t.pumpWidget(appli(const ReglementPage()));
+    await attend(t, 500);
+    expect(t.takeException(), isNull);
+    await photo(t, k, 'reglement');
+    await t.pumpWidget(appli(Scaffold(appBar: AppBar(actions: const [MenuMembre(userId: 'moi', genre: 'membre')]))));
+    await attend(t, 300);
+    expect(find.byIcon(Icons.more_vert), findsNothing); // rien sur soi-même
+    await t.pumpWidget(appli(Scaffold(appBar: AppBar(actions: const [MenuMembre(userId: 'a', genre: 'membre')]))));
+    await attend(t, 300);
+    await t.tap(find.byIcon(Icons.more_vert));
+    await attend(t, 600);
+    expect(find.text('Bloquer Un'), findsOneWidget);
+    await t.tap(find.text('Signaler'));
+    await attend(t, 600);
+    expect(find.text('Insultes ou harcèlement'), findsOneWidget);
+    expect(alea(), isNot(alea()));
+    await t.pumpWidget(const SizedBox());
+    await attend(t, 300);
   });
 
   testWidgets('Choix du thème : essayer, puis garder', (t) async {

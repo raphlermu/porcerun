@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
+import 'securite.dart';
 import 'vocal.dart';
 import 'push.dart';
 import 'bilan.dart';
@@ -136,6 +137,7 @@ class _SignupScreenState extends State<SignupScreen> {
   int colorIdx = 0;
   bool login = false;
   bool busy = false;
+  bool accepte = false;
   String? error;
 
   @override
@@ -151,13 +153,17 @@ class _SignupScreenState extends State<SignupScreen> {
   Future<void> submit() async {
     setState(() => error = null);
     final mail = email.text.trim();
-    if (!mail.contains('@') || pass.text.length < 6) {
-      setState(() => error = 'Entre un e-mail valide et un mot de passe de 6 caractères minimum.');
+    if (!mail.contains('@') || pass.text.length < (login ? 6 : 10)) {
+      setState(() => error = login ? 'Vérifie ton e-mail et ton mot de passe.' : 'Entre un e-mail valide et un mot de passe de 10 caractères minimum.');
       return;
     }
     final a = int.tryParse(age.text.trim());
     if (!login && (prenom.text.trim().isEmpty || nom.text.trim().isEmpty || (age.text.trim().isNotEmpty && (a == null || a < 10 || a > 99)))) {
       setState(() => error = 'Vérifie ton prénom et ton nom (l\u2019âge est facultatif).');
+      return;
+    }
+    if (!login && !accepte) {
+      setState(() => error = 'Lis et accepte le règlement pour créer ton compte.');
       return;
     }
     setState(() => busy = true);
@@ -178,6 +184,7 @@ class _SignupScreenState extends State<SignupScreen> {
         if (ville.text.trim().isNotEmpty) row['ville'] = ville.text.trim();
         if (genre != null) row['genre'] = genre;
         await sb.from('profiles').insert(row);
+        await accepteReglement();
         // âge et téléphone restent privés (table à part)
         if (a != null || tel.text.trim().isNotEmpty) {
           try {
@@ -230,7 +237,7 @@ class _SignupScreenState extends State<SignupScreen> {
           ],
           TextField(controller: email, keyboardType: TextInputType.emailAddress, autocorrect: false, decoration: deco('Adresse e-mail')),
           const SizedBox(height: 10),
-          TextField(controller: pass, obscureText: true, decoration: deco('Mot de passe (6 caractères minimum)')),
+          TextField(controller: pass, obscureText: true, decoration: deco(login ? 'Mot de passe' : 'Mot de passe (10 caractères minimum)')),
           if (!login) ...[
             const SizedBox(height: 10),
             Row(children: [
@@ -261,6 +268,17 @@ class _SignupScreenState extends State<SignupScreen> {
               'Régulier': 'Allure entre 5\'30 et 6\'30 /km (9,2 à 10,9 km/h).',
               'Rapide': 'Allure plus rapide que 5\'30 /km (plus de 10,9 km/h).',
             }[niveau] ?? '', style: const TextStyle(fontSize: 13, color: kMuted)),
+          ],
+          if (!login) ...[
+            const SizedBox(height: 10),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: accepte,
+              onChanged: (v) => setState(() => accepte = v ?? false),
+              title: const Text('J\u2019ai lu et j\u2019accepte le règlement. J\u2019ai 15 ans ou plus, ou l\u2019accord d\u2019un parent.', style: TextStyle(fontSize: 15)),
+            ),
+            TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReglementPage())), child: const Text('Lire le règlement')),
           ],
           if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: kOrange))),
           const SizedBox(height: 20),
@@ -894,6 +912,7 @@ class _ChatScreenState extends State<ChatScreen> {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [PName(widget.who, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)), Text(widget.who.seenText, style: TextStyle(fontSize: 12, color: widget.who.online ? const Color(0xFF38E08C) : kMuted, fontWeight: widget.who.online ? FontWeight.w700 : FontWeight.w400))])),
           ]),
         ),
+        actions: [MenuMembre(userId: widget.who.id, genre: 'message', extrait: msgs.where((m) => !m.mine).lastOrNull?.text, onChange: () => Navigator.maybePop(context))],
       ),
       body: Column(children: [
         Expanded(
@@ -1685,7 +1704,7 @@ Future<String?> pickChatPhoto(BuildContext context) async {
     final bytes = await x.readAsBytes();
     final uid = sb.auth.currentUser?.id;
     if (uid == null) return null;
-    final path = '$uid/${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final path = '$uid/${DateTime.now().millisecondsSinceEpoch}_${alea()}.jpg';
     await sb.storage.from('chat').uploadBinary(path, bytes, fileOptions: const FileOptions(contentType: 'image/jpeg'));
     return '[img]${sb.storage.from('chat').getPublicUrl(path)}';
   } catch (_) {
@@ -1815,7 +1834,7 @@ class _MemberPageState extends State<MemberPage> {
     final p = widget.p;
     final admin = me?.admin ?? false;
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(actions: [MenuMembre(userId: p.id, genre: 'membre', onChange: () => setState(() {}))]),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 30), children: [
         Center(child: Avatar(p, size: 110)),
         const SizedBox(height: 12),

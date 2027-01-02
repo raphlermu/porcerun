@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
 import 'data.dart';
+import 'securite.dart';
 import 'look.dart';
 import 'main.dart';
 import 'past_runs.dart';
@@ -40,7 +41,7 @@ Future<List<Post>> loadPosts({String? runId}) async {
   final since = DateTime.now().subtract(const Duration(days: 14)).toUtc().toIso8601String();
   final q = sb.from('posts').select('id,user_id,body,media,run_label,created_at,post_likes(user_id)');
   final rows = await (runId == null ? q.gte('created_at', since) : q.contains('media', jsonEncode([{'run': runId}]))).order('created_at', ascending: false).limit(60);
-  final l = [for (final r in rows) _lire(r)];
+  final l = [for (final r in rows) if (!bloques.contains('${r['user_id']}')) _lire(r)];
   return runId == null ? [for (final p in l) if (!p.commentaire) p] : l;
 }
 
@@ -201,7 +202,7 @@ class _NewPostPageState extends State<NewPostPage> {
         final type = video
             ? (ext == 'mov' ? 'video/quicktime' : ext == 'webm' ? 'video/webm' : ext == '3gp' ? 'video/3gpp' : 'video/mp4')
             : (ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' : ext == 'gif' ? 'image/gif' : ext == 'heic' ? 'image/heic' : 'image/jpeg');
-        final path = '${me!.id}/${DateTime.now().millisecondsSinceEpoch}_$i.$ext';
+        final path = '${me!.id}/${DateTime.now().millisecondsSinceEpoch}_${i}_${alea()}.$ext';
         await store.upload(path, File(x.path), fileOptions: FileOptions(contentType: type));
         envoyes.add(path);
         media.add({'url': store.getPublicUrl(path), 'video': video});
@@ -447,6 +448,7 @@ class _PostCardState extends State<PostCard> {
     final p = widget.p, u = people[p.userId], aime = p.likes.contains(me?.id);
     final sortie = [...runs, ...pastRuns].where((r) => r.id == p.runId).firstOrNull;
     final avec = [for (final i in p.tags) if (people[i] != null) people[i]!];
+    if (bloques.contains(p.userId)) return const SizedBox.shrink();
     return Glass(
       padding: EdgeInsets.zero,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -462,6 +464,7 @@ class _PostCardState extends State<PostCard> {
               ]),
             ),
             if (p.userId == me?.id || me?.admin == true) IconButton(tooltip: 'Supprimer', onPressed: supprimer, icon: const Icon(Icons.delete_outline, color: kMuted)),
+            MenuMembre(userId: p.userId, genre: 'publication', cible: p.id, extrait: p.body, couleur: kMuted, onChange: () => setState(() {})),
           ]),
         ),
         if (p.runLabel != null)

@@ -127,7 +127,7 @@ void main() {
   final b = LiveTestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
-    SharedPreferences.setMockInitialValues({'intro_seen': 'v2', 'aideMontreVue': true, 'watchKind': 'aucune'});
+    SharedPreferences.setMockInitialValues({'intro_seen': 'v2', 'reglement': 1, 'aideMontreVue': true, 'watchKind': 'aucune'});
     b.defaultBinaryMessenger.allMessagesHandler = (canal, h, m) {
       if (!canal.startsWith('flutter/') && !canal.contains('path_provider')) appels++;
       if (canal == 'flutter/platform' && m != null) {

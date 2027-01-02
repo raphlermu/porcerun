@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
+import 'securite.dart';
 
 /// Rues de Porcelette déjà parcourues par moi (d'après le tracé de mes sorties)
 class Rues {
@@ -82,12 +83,13 @@ class Rues {
   static Future<void> refresh() async {
     final uid = sb.auth.currentUser?.id;
     if (uid == null) return;
-    final rows = await sb.from('activities').select('trace,created_at').eq('user_id', uid).not('trace', 'is', null);
+    final rows = await sb.from('activities').select('id,trace,created_at').eq('user_id', uid).not('trace', 'is', null);
     final key = '${rows.length}-${rows.isEmpty ? '' : rows.map((r) => '${r['created_at']}').reduce((a, b) => a.compareTo(b) > 0 ? a : b)}';
     if (key == _key && total > 0) return;
     final st = await streets();
     if (st.isEmpty) return;
-    final grid = _grille([for (final r in rows) if (r['trace'] is List) r['trace'] as List]);
+    final complets = await mesTraces(); // avec le départ et l'arrivée
+    final grid = _grille([for (final r in rows) if ((complets['${r['id']}'] ?? r['trace']) case final List t) t]);
     var n = 0;
     final reste = <String, (List<List<double>>, int, int)>{};
     for (final e in st.entries) {

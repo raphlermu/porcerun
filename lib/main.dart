@@ -36,6 +36,7 @@ import 'nav.dart';
 import 'parcours.dart';
 import 'prefs.dart';
 import 'privacy.dart';
+import 'securite.dart';
 import 'radio.dart';
 import 'alerts.dart';
 import 'shoes.dart';
@@ -372,6 +373,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     splashDone.then((_) => Future.delayed(const Duration(milliseconds: 1500))).then((_) async {
+      if (!mounted) return;
+      await reglementOnce(context);
       if (!mounted) return;
       // une seule chose à la fois : vidéo de présentation, puis nouveautés (déjà dans la vidéo si elle vient de passer)
       final intro = await showIntroOnce(context);
@@ -1270,7 +1273,7 @@ class _RunDetailState extends State<RunDetail> {
                 final b = await Navigator.push<Uint8List>(context, MaterialPageRoute(builder: (_) => CropScreen(bytes: raw, aspect: 3)));
                 if (b == null) return;
                 try {
-                  final path = '${me!.id}/run_${DateTime.now().millisecondsSinceEpoch}.png';
+                  final path = '${me!.id}/run_${DateTime.now().millisecondsSinceEpoch}_${alea()}.png';
                   await sb.storage.from('chat').uploadBinary(path, b, fileOptions: const FileOptions(contentType: 'image/png'));
                   final url = sb.storage.from('chat').getPublicUrl(path);
                   final up = await sb.from('runs').update({'photo': url}).eq('id', r.id).select('id');
@@ -2844,7 +2847,7 @@ class _RunChatScreenState extends State<RunChatScreen> {
     try {
       final rows = await sb.from('run_messages').select().eq('run_id', widget.run.id).order('created_at', ascending: true);
       final list = <Bubble>[
-        for (final m in rows) Bubble(text: '${m['body']}', mine: m['user_id'] == me?.id, at: DateTime.parse('${m['created_at']}').toLocal(), sender: people[m['user_id']]),
+        for (final m in rows) if (!bloques.contains('${m['user_id']}')) Bubble(text: '${m['body']}', mine: m['user_id'] == me?.id, at: DateTime.parse('${m['created_at']}').toLocal(), sender: people[m['user_id']]),
       ];
       final grew = list.length != msgs.length;
       if (mounted) setState(() {

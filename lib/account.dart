@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
 import 'data.dart';
+import 'securite.dart';
 import 'look.dart';
 import 'ciel.dart';
 import 'intro.dart';
@@ -146,9 +147,12 @@ class SettingsPage extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Les 200 premiers et derniers mètres de tes sorties sont masqués aux autres coureurs : ton domicile reste discret.', style: TextStyle(height: 1.3)),
             SizedBox(height: 10),
-            Text('Ton âge et ton téléphone ne sont visibles que par toi.', style: TextStyle(height: 1.3)),
+            Text('Ton âge et ton téléphone ne sont visibles que par toi et l\u2019organisateur.', style: TextStyle(height: 1.3)),
           ]),
         ),
+        const SizedBox(height: 16),
+        for (final (ic, t, p) in const [(Icons.gavel, 'Règlement et données', ReglementPage()), (Icons.block, 'Membres bloqués', BloquesPage())])
+          ListTile(leading: Icon(ic, color: kYellow), title: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)), trailing: const Icon(Icons.chevron_right), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => p))),
         const SizedBox(height: 16),
         const SectionTitle('Compte', Icons.person_outline),
         const SizedBox(height: 8),

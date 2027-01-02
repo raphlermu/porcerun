@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import 'look.dart';
 import 'package:geolocator/geolocator.dart';
 import 'data.dart';
+import 'securite.dart';
 import 'gpx.dart';
 import 'main.dart';
 import 'map.dart';
@@ -702,7 +703,7 @@ Future<void> askSaveParcours(BuildContext context, double km, List<Pt> trail, {i
   String? url;
   if (photo != null) {
     try {
-      final path = '${me!.id}/parcours_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final path = '${me!.id}/parcours_${DateTime.now().millisecondsSinceEpoch}_${alea()}.jpg';
       await sb.storage.from('chat').uploadBinary(path, photo!, fileOptions: const FileOptions(contentType: 'image/jpeg'));
       url = sb.storage.from('chat').getPublicUrl(path);
     } catch (_) {}
