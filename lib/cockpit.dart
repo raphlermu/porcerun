@@ -13,6 +13,7 @@ import 'glucose.dart';
 import 'gpx.dart';
 import 'look.dart';
 import 'fete.dart';
+import 'ciel.dart';
 import 'main.dart';
 import 'map.dart';
 import 'meteo.dart';
@@ -56,8 +57,8 @@ class Rubrique extends StatelessWidget {
   final VoidCallback? onAction;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(2, 18, 2, 8),
-        child: Row(children: [
+        padding: EdgeInsets.fromLTRB(themeIdx.value == 1 ? 0 : 2, 18, themeIdx.value == 1 ? 0 : 2, 8),
+        child: surDecor(context, Row(children: [
           Expanded(child: Text(texte.toUpperCase(), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: .8))),
           if (action != null)
             GestureDetector(
@@ -65,7 +66,7 @@ class Rubrique extends StatelessWidget {
               onTap: onAction,
               child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('$action \u2192', style: TextStyle(color: kYellow, fontSize: 14, fontWeight: FontWeight.w700))),
             ),
-        ]),
+        ])),
       );
 }
 

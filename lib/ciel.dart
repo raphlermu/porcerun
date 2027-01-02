@@ -90,6 +90,20 @@ class _Pages extends NavigatorObserver {
 /// Écrans de course ouverts : le fond se fige, pour la lisibilité et la batterie
 int cielPause = 0;
 
+/// Fond d'une ligne de liste ou d'un petit titre posé sur le décor ; null en thème standard
+Color? fondLisible(BuildContext c) => themeIdx.value != 1 ? null : isDark(c) ? const Color(0xD9222B39) : const Color(0xEBFFFFFF);
+
+/// Ligne de liste : une carte en « Météo en live », un simple trait dessous en standard
+BoxDecoration ligneListe(BuildContext c) => fondLisible(c) == null
+    ? BoxDecoration(border: Border(bottom: BorderSide(color: isDark(c) ? const Color(0x1FFFFFFF) : const Color(0xFFE2E2DE))))
+    : BoxDecoration(color: fondLisible(c), borderRadius: BorderRadius.circular(18));
+EdgeInsets margeListe() => EdgeInsets.only(bottom: themeIdx.value == 1 ? 8 : 0);
+
+/// Petit titre ou texte posé sur le décor : un fond clair ou foncé dessous
+Widget surDecor(BuildContext c, Widget child) => fondLisible(c) == null
+    ? child
+    : Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), decoration: BoxDecoration(color: fondLisible(c), borderRadius: BorderRadius.circular(14)), child: child);
+
 // ---------------------------------------------------------------- Cartes : la pluie y rebondit, la neige s'y pose
 
 final _bords = <_BordCielState>{};

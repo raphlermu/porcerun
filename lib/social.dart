@@ -17,6 +17,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 import 'vocal.dart';
 import 'push.dart';
+import 'ciel.dart';
 import 'main.dart';
 import 'village.dart';
 import 'glucose.dart';
@@ -416,21 +417,22 @@ class _MessagesPageState extends State<MessagesPage> {
     final on = people.values.where((p) => p.online).length;
     return [
       Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Row(children: [
+        padding: const EdgeInsets.only(bottom: 8),
+        child: surDecor(context, Row(children: [
           const Icon(Icons.circle, size: 10, color: Color(0xFF38E08C)),
           const SizedBox(width: 6),
           Expanded(child: Text('${people.length} membre${people.length > 1 ? 's' : ''}${on > 0 ? ' · $on en ligne' : ''}', style: const TextStyle(fontWeight: FontWeight.w700))),
           if (me?.admin ?? false) const Text('appui long = retirer', style: TextStyle(fontSize: 12, color: kMuted)),
-        ]),
+        ])),
       ),
       for (final p in all)
         InkWell(
           onTap: p.id == me?.id ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => MemberPage(p: p))).then((_) => refresh()),
           onLongPress: (me?.admin ?? false) && p.id != me?.id ? () => removeMember(p) : null,
           child: Container(
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: isDark(context) ? const Color(0x1FFFFFFF) : const Color(0xFFE2E2DE)))),
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            decoration: ligneListe(context),
+            margin: margeListe(),
+            padding: EdgeInsets.symmetric(vertical: 10, horizontal: themeIdx.value == 1 ? 12 : 4),
             child: Row(children: [
               Avatar(p, size: 48),
               const SizedBox(width: 12),
@@ -487,8 +489,9 @@ class _MessagesPageState extends State<MessagesPage> {
       borderRadius: BorderRadius.circular(16),
       onTap: () => openConv(c),
       child: Container(
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: isDark(context) ? const Color(0x1FFFFFFF) : const Color(0xFFE2E2DE)))),
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        decoration: ligneListe(context),
+            margin: margeListe(),
+        padding: EdgeInsets.symmetric(vertical: 10, horizontal: themeIdx.value == 1 ? 12 : 4),
         child: Row(children: [
           avatar,
           const SizedBox(width: 12),
@@ -575,7 +578,7 @@ class _MessagesPageState extends State<MessagesPage> {
                   child: Column(children: [
                     Avatar(c, size: 56),
                     const SizedBox(height: 4),
-                    Text(c.prenom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                    Container(padding: const EdgeInsets.symmetric(horizontal: 6), decoration: BoxDecoration(color: fondLisible(context), borderRadius: BorderRadius.circular(8)), child: Text(c.prenom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.3, fontWeight: FontWeight.w600))),
                   ]),
                 ),
               ),
@@ -595,7 +598,7 @@ class _MessagesPageState extends State<MessagesPage> {
         ),
       if (!members) for (final c in list) convTile(c),
       if (!members) for (final p in others)
-        ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 4), leading: Avatar(p, size: 54), title: PName(p, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: const Text('Nouvelle discussion'), tileColor: Colors.transparent, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh())),
+        ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 4), leading: Avatar(p, size: 54), title: PName(p, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: const Text('Nouvelle discussion'), tileColor: fondLisible(context) ?? Colors.transparent, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(who: p))).then((_) => refresh())),
     ]);
   }
 }

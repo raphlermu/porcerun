@@ -1422,7 +1422,7 @@ class _RunDetailState extends State<RunDetail> {
           ]),
           const SizedBox(height: 16),
         ],
-        const Text('Coureurs inscrits', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        surDecor(context, const Text('Coureurs inscrits', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
         const SizedBox(height: 6),
         if (r.ids.any(people.containsKey))
           Glass(
@@ -2921,12 +2921,12 @@ class SectionTitle extends StatelessWidget {
   final IconData icon;
   @override
   Widget build(BuildContext context) {
-    return Row(children: [
+    return surDecor(context, Row(children: [
       Container(width: 4, height: 22, decoration: BoxDecoration(color: kYellow, borderRadius: BorderRadius.circular(2))),
       const SizedBox(width: 10),
       Icon(icon, size: 20, color: kYellow),
       const SizedBox(width: 8),
       Expanded(child: Text(text, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: .2))),
-    ]);
+    ]));
   }
 }
